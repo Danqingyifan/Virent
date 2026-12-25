@@ -1,159 +1,161 @@
-# Virent 用户使用手册（User Guide）
+# Virent User Guide
 
-欢迎使用 **Virent v1.0** —— 专为 CS2 饰品租赁与持仓玩家打造的**端侧隐私优先**资产账本。所有数据保存在你自己的手机本地 SQLite 中，不依赖任何中心化服务器。
+**English** | [简体中文](./USER_GUIDE.zh-CN.md)
 
-> **建议阅读顺序**：首次上手只需完成第 **1 → 2 → 4 → 8** 节，约 3 分钟即可跑通「同步账单 → 看净值走势 → 备份账本」完整闭环。  
-> 想了解安全与权限边界，请查看 [SECURITY.md](../SECURITY.md)。
+Welcome to **Virent v1.0** — a **local-first, privacy-preserving** portfolio ledger built for CS2 skin rental landlords and collectors. Every record lives inside SQLite on your phone with zero centralized servers.
 
----
-
-## 1. 首次启动与清空演示数据
-
-1. 安装 Virent APK 后首次打开，应用会默认载入一组**演示数据**，方便你先体验总净值曲线、持仓合并、周期涨跌与订单管理。
-2. 准备录入你自己的真实账本前，前往底部右侧 **同步（Sync）** 或首页右上角 **⚙ 设置（Settings）→ 数据维护（Maintenance）**，点击 **清空本地账本**。
-3. **安心提示**：清空本地账本**只会清空 SQLite 订单/持仓/历史缓存**，**不会**清除你已在内置网页端登录好的平台账号（WebView 登录态独立保存在系统沙盒中）。
+> **Suggested Reading Path**: Complete sections **1 → 2 → 4 → 8** (~3 minutes) to run the full loop: sync orders → view real K-line NAV → create an encrypted backup.  
+> For security guarantees and network allowlists, see [SECURITY.md](../SECURITY.md).
 
 ---
 
-## 2. 网页端安全同步（BUFF / 悠悠有品 / C5 / ECO）
+## 1. First Launch & Clearing Demo Data
 
-Virent 采用**同平台多账号平级管理**设计：新用户初始没有任何预设账号，每添加一个账户，就会生成一张独立的账户卡片与对应同步入口。
-
-### 操作步骤
-
-1. 切换到底部 **同步（Sync）** 页，在「交易平台网页端同步」区域点击 **添加账户**（支持为 BUFF / 悠悠有品 / C5GAME / ECOSteam 各添加主号与多个小号，Android 端通过独立 WebView Profile 隔离登录态）。
-2. 点击已添加账户卡片的 **网页同步** 按钮进入内置浏览器，使用官方网页正常登录（账号密码与 Cookie 始终留在你的手机 WebView 中）。
-3. 底部栏支持两种采集方式：
-   - **一键同步全部（推荐）**：自动按顺序访问买单、卖单、租单与钱包页，完成静默只读捕获。
-   - **单项采集 ▾**：展开抽屉后可单独切到「买单 / 卖单 / 租单 / 钱包」某一页，适合补录近期某几条订单或刷新钱包总资产。
-4. 捕获到记录后，底部主按钮会提示 **写入本地账本 (N)**，点击即可在单个事务中完成幂等入库（重复同步同一张订单**不会**重复记账）。
-5. 右上/底部 **⋯** 菜单提供常用辅助入口：返回平台首页、手动补抓当前页、粘贴 JSON 导入、查看本机诊断日志。
-
-### 同步后的对账队列与回收站
-
-- **待确认队列（Pending Match）**：如果某条卖单或租单缺乏足够磨损/模板特征、无法唯一对应到某一件饰品，系统会暂停自动绑定并放入待确认队列，避免“猜错枪皮”。你可以手动指定所属持仓或直接忽略。
-- **忽略名单 / 回收站（Recycle Bin）**：误忽略或误删的订单会保留在 **设置 → 数据维护 → 回收站**，支持单条或批量恢复。注意：为防止双计，已被绑定成「枪皮印花」并移出主账本的印花不会与原枪上的贴纸发生重复计算。
+1. On first launch, Virent loads a **demo portfolio** so you can explore the NAV curve, position grouping, period movers, and order workflows immediately.
+2. When ready to record your own data, open **Settings (⚙) → Maintenance** and tap **Clear Local Ledger**.
+3. **Good to know**: Clearing the local ledger wipes only SQLite orders, holdings, and caches. It **does not** log you out of your signed-in marketplace WebView sessions.
 
 ---
 
-## 3. Steam 多账号公开库存同步
+## 2. Safe Built-in WebView Sync (BUFF / UUYP / C5 / ECO)
 
-Steam 库存同步用于自动校准**在库状态、7~8 天交易冷却期（Trade Lock）、Steam AssetID 与饰品缩略图**。
+Virent treats every account on a marketplace as an equal peer: new users start with zero preset accounts, and each account you add creates its own isolated card and sync entry point.
 
-1. 在 Steam 隐私设置中，将 **库存（Inventory）** 设为 **公开（Public）**。
-2. 前往 **设置 → 账号与行情源（Accounts & Market）**，填写账户备注与 **17 位纯数字 SteamID64**（例如 `76561198...`）。
-3. 返回 **同步（Sync）** 页执行 Steam 库存扫描。
-4. **防污染默认策略**：默认情况下，Steam 扫描**只校准你账本里已有买单/持仓的饰品**，不会把日常掉落箱子、勋章或无关自用库存塞进账本；如确需把未入账的库存导入，可在设置中手动开启「导入新发现未关联饰品」。
-5. **网络提示**：部分网络直连 `steamcommunity.com` 可能超时，建议在开启加速器/代理后再点扫描。
+### Step-by-Step
 
----
+1. Open the **Sync** tab and tap **Add Account** under Marketplace Web Sync (supports multiple main and alt accounts on BUFF163, Youpin898/UUYP, C5GAME, and ECOSteam; Android isolates sessions via dedicated WebView Profiles).
+2. Tap **Web Sync** on an account card to open the built-in browser and sign in on the official website (credentials and cookies never leave your WebView sandbox).
+3. Choose between two capture modes in the bottom dock:
+   - **One-Tap Sync All (Recommended)**: Visits buy orders, sell orders, rental orders, and wallet pages automatically in read-only mode.
+   - **Single Category ▾**: Expands a drawer to capture just Buy, Sell, Rental, or Wallet on demand — handy for quick balance refreshes or missing recent orders.
+4. Once records are captured, the primary button switches to **Save to Ledger (N)**. Tapping it writes all orders idempotently inside a single database transaction (re-syncing never creates duplicates).
+5. The **⋯** overflow menu offers quick shortcuts to return home, manually capture the current page, import JSON, or inspect local diagnostic logs.
 
-## 4. 实时行情、真实历史曲线与周期涨跌
+### Pending Match Queue & Recycle Bin
 
-Virent **不会伪造或倒推**没有真实数据支撑的历史走势，也**严格排除 Steam 官方市场售价**（避免汇率失真）。
-
-### 配置行情 API Key
-
-1. 前往 **设置 → 账号与行情源**，填入你自行申请的 **SteamDT API Key** 和/或 **CSQAQ Token**（均保存在硬件安全存储中）。
-2. 若使用 **CSQAQ**，填好 Token 后可点击 **一键绑定当前 IP**（CSQAQ 接口要求白名单匹配当前公网 IP；切换 Wi-Fi / 流量 / 代理导致 IP 变化后重新点一次即可）。
-3. 应用优先请求 **SteamDT**（批量速度快，约 120 次/分钟），缺失部分自动由 **CSQAQ**（约 1 次/秒）补齐；本地实时行情缓存 **15 分钟**，避免浪费接口额度。
-
-### 底价与秒出双口径切换
-
-- **底价（Floor）**：取主估值平台当前最低在售价（`BUFF / UUYP / C5`）。
-- **秒出（Quick Sale）**：取主估值平台有效求购价，并自动过滤掉**高于同平台最低在售价的异常自定义求购**；如果当前平台无有效求购，会自动顺延参考其余人民币平台（`BUFF / UUYP / C5`）；若三平台均无求购，则诚实显示 `--`（记为 `0`），扣减卖出费率与提现费率后得出秒出净值。
-
-### 历史 K 线曲线与查点
-
-- 在 **总览（Overview）** 或 **同步（Sync）** 页触发历史 K 线同步后，应用会按 `1W / 1M / 3M / YTD / 1Y / MAX` 周期绘制基于真实历史日价格 + 钱包现金计算的账户总净值曲线。
-- **长按并左右拖动曲线**：出现白色十字准星，上方同步显示对应历史日期的总市值、周期涨跌幅与综合盈亏。
-- 曲线下方的横向指标卡片可左右滑动查看在持本金、平台现金、累计净租金与 XIRR。
-- **持仓周期涨跌（Holdings Movers）**：以列表展示每款饰品的迷你走势、现值与所选周期的真实涨跌金额/百分比，支持按市值、涨跌幅、涨跌额与名称排序。
-- **自定义总览模块**：点击总览右上角编辑按钮（铅笔图标），可自由删减、排序或通过极简「添加组件」面板重新加入 **账户总净值** 与 **持仓周期涨跌** 两个核心模块（全部模块平级，均支持移除与重新添加）。
+- **Pending Match Queue**: If a sell or rental order lacks sufficient float/pattern traits to identify a unique item, Virent holds it in the confirmation queue rather than guessing. You can manually assign the matching asset or ignore it.
+- **Ignored List / Recycle Bin**: Ignored or deleted entries are kept under **Settings → Maintenance → Recycle Bin** with single and batch restore. Stickers attached to weapon skins and removed from the main holdings list remain isolated so they are never double counted alongside the skin.
 
 ---
 
-## 5. 持仓、印花与订单日常管理
+## 3. Steam Multi-Account Public Inventory Sync
 
-### 持仓页（Holdings）
+Steam inventory sync automatically reconciles **in-inventory status, 7–8 day trade-lock expiry dates, Steam AssetIDs, and skin thumbnails**.
 
-- **合并 / 单品视图**：支持像股票一样将同款多件合并查看均价、合计盈亏与加权年化，也可点开查看每一把独立磨损单品的档案。
-- **多选与返回手势**：长按或进入多选后，可批量修改状态或资产性质；在多选模式下**右滑/按系统返回键**会先退出多选，而不是直接跳回总览。
-- **资产性质分类**：
-  - **租赁（Rental）**：长期持有赚取现金流的饰品；
-  - **增值（Appreciation）**：偏波段或收藏增值的饰品；
-  - **自用（Personal）**：选中后会引导移出账本，不干扰投资收益统计。
-- **单品资产档案**：点开任意单品可查看磨损/模板、实时多平台底价与求购对比、贴纸信息与完整租售历史。
-- **印花 / 挂件绑定与成本迁移**：在枪皮档案中可绑定仓库中已购入的印花，系统会将印花成本迁入该枪皮总成本，并把已贴上去的印花隔离出独立持仓列表，避免双重计价。
-
-### 订单页（Orders）
-
-- **统一补录与编辑界面**：无论是在订单页手动补录买单/卖单/租单，还是修改已有订单的平台、绑定饰品、日期与手续费，均使用同一套表单界面，改错平台或绑错枪皮无需“先删再补”。
-- **租单录入规则（毛租金优先）**：默认按交易平台直观展示的**扣费前日租金 × 租期天数**自动计算总毛租金（快捷天数预设为 `8天 / 10天 / 30天`），再结合平台费率推导净租金；起租日期采用滚轮/点选友好选择器，避免键盘遮挡。
-- **平台抽成与转租奖励分离（C5）**：编辑租单时可勾选 **是否租赁结束后转租**，平台抽成与转租奖励独立展示和计算（仅在发生转租时计入奖励），并支持在设置页对历史订单批量核对费率。
+1. In Steam privacy settings, set **Inventory** to **Public**.
+2. Go to **Settings → Accounts & Market** and add an account label plus its **17-digit SteamID64** (e.g., `76561198...`).
+3. Return to the **Sync** tab and run Steam Inventory Scan.
+4. **Anti-Clutter Default**: By default, Steam sync **only updates existing ledger holdings** and ignores unrelated drops, medals, or personal items. Toggle "Import newly discovered unlinked items" in Settings only if you explicitly want them imported.
+5. **Network Tip**: On networks where `steamcommunity.com` times out, enable an accelerator/proxy before scanning.
 
 ---
 
-## 6. 核心财务指标通俗解读
+## 4. Live Quotes, Real K-Line Curves & Period Movers
 
-| 指标 | 通俗含义 | 计算口径要点 |
+Virent **never fabricates historical curves** without real price data, and **strictly excludes Steam Official Market prices** to avoid distorted valuations.
+
+### Configuring Market API Keys
+
+1. Open **Settings → Accounts & Market** and enter your personal **SteamDT API Key** and/or **CSQAQ Token** (stored strictly in hardware-backed storage).
+2. If using **CSQAQ**, tap **Bind Current IP** after saving your token (CSQAQ requires IP whitelisting; re-bind after switching Wi-Fi, mobile data, or VPNs).
+3. Virent prioritizes **SteamDT** (~120 req/min) and automatically falls back to **CSQAQ** (~1 req/sec) for missing items. Live quotes cache locally for **15 minutes** to conserve API quota.
+
+### Floor vs. Quick-Sale Valuation
+
+- **Floor**: Uses the lowest listing ask on your primary valuation platform (`BUFF / UUYP / C5`).
+- **Quick Sale**: Uses a valid buy bid while automatically rejecting **abnormal custom bids higher than the same platform's lowest ask**. If the primary platform lacks a valid bid, Virent falls back across the other RMB platforms (`BUFF / UUYP / C5`). When no eligible bid exists anywhere, it honestly displays `--` (valued at `0`), then deducts configured sell and withdrawal fees.
+
+### Historical Curves, Scrubbing & Movers
+
+- Trigger historical K-line sync from **Overview** or **Sync** to plot `1W / 1M / 3M / YTD / 1Y / MAX` portfolio NAV curves from real daily item prices plus wallet cash.
+- **Press & drag across the curve** to summon the vertical white crosshair and inspect the historical date's NAV, period change, and open P&L.
+- Swipe the horizontal metric strip beneath the curve to browse Active Cost, Platform Cash, Cumulative Net Rent, and XIRR.
+- **Holdings Performance (Movers)** displays mini sparklines, current value, and real period gain/loss per skin with sorting by value, percentage, delta, or name.
+- **Customize Overview**: Tap the edit (pencil) icon in the top-right corner of Overview to remove, reorder, or re-add either peer-level v1.0.0 widget (**Total Net Asset Value** and **Holdings Performance**).
+
+---
+
+## 5. Holdings, Stickers & Orders Management
+
+### Holdings Tab
+
+- **Grouped / Single Views**: Group identical skins like stock shares to see average cost, combined P&L, and weighted APR, or drill into each individual float record.
+- **Multi-Select & Back Gesture**: Enter multi-select to update statuses or holding purposes in bulk; swiping back or pressing the system Back button exits multi-select first instead of jumping back to Overview.
+- **Holding Purpose Classification**:
+  - **Rental**: Cashflow-focused skins held to earn rent;
+  - **Appreciation**: Collector or swing-trade holdings;
+  - **Personal**: Play skins cleanly moved out of investment analytics.
+- **Asset Detail Sheet**: Inspect float/seed, multi-platform floor & bid quotes, attached stickers, and full trade/rental history.
+- **Sticker / Charm Cost Migration**: Bind purchased stickers directly onto a weapon skin to roll their cost into the skin's cost basis while isolating the sticker from standalone holdings.
+
+### Orders Tab
+
+- **Unified Create & Edit Form**: Creating manual buy/sell/rental orders and editing an existing order's platform, linked skin, dates, or fees share one unified form — fixing a wrong platform or skin never requires deleting and re-entering.
+- **Gross-First Rental Entry**: Defaults to **pre-fee daily rent × lease days** (quick presets: `8d / 10d / 30d`) to compute total gross rent automatically, then derives net rent using platform fee settings. Date pickers avoid mobile keyboard overlap.
+- **Separated Base Fee & Sublease Reward (C5)**: Toggle **Subleased after rental ended** when editing rentals so platform base fees and sublease rewards stay cleanly separated (rewards apply only when subleased), with batch recalculation available in Settings.
+
+---
+
+## 6. Core Financial Metrics Explained
+
+| Metric | Plain-Language Meaning | Calculation Basis |
 | :--- | :--- | :--- |
-| **总市值（含现金）** | 如果把手里饰品按当前口径估值，加上平台钱包余额一共多少钱 | 在持饰品市值（底价或扣费秒出）+ 各平台钱包现金 |
-| **在持本金** | 当前仍未卖出的饰品当初实际花了多少钱 | 买单实付净额（含绑定的印花成本） |
-| **累计净租金** | 历史和当前租单实际落袋的租金收入 | 毛租金 − 平台抽成 + 转租奖励 + 赔付（按配置扣提现费） |
-| **纯租金真实年化（Realized APR）** | “现金流股”视角：光靠收租一年能赚回成本的百分之多少 | 累计净租金 ÷ 购入成本 × (365 ÷ 总持有天数)，**完整计入冷却期与空置期** |
-| **综合年化（Comprehensive APR）** | “租金 + 股价涨跌”总回报视角：把饰品浮盈亏和租金都算进年化 | （累计净租金 + 浮盈亏）÷ 购入成本 × (365 ÷ 总持有天数) |
-| **账户 XIRR** | 考虑你分批加仓/提现时间点的资金加权年化收益率 | 基于 `cashflow_ledger` 全部现金流与当日估值求解内部收益率 |
-| **回本进度** | 累计净租金已经覆盖了这把饰品购入成本的多少 | 累计净租金 ÷ 购入成本（≥100% 即“零成本白嫖”） |
+| **Market Value (incl. Cash)** | Total value of held skins at the selected mode plus wallet cash | Held skins (Floor or net Quick Sale) + marketplace wallet balances |
+| **Active Cost Basis** | Total cash spent acquiring currently unsold holdings | Net buy order amounts (including migrated sticker costs) |
+| **Cumulative Net Rent** | Total rental income actually kept | Gross rent − base fee + sublease reward + compensation (less withdrawal fee if enabled) |
+| **Realized Rental APR** | Dividend-style yield from rent alone | Cumulative net rent ÷ cost basis × (365 ÷ total held days), **including cooldown & idle days** |
+| **Comprehensive APR** | Total-return yield combining rent and price movement | (Cumulative net rent + price P&L) ÷ cost basis × (365 ÷ total held days) |
+| **Account XIRR** | Money-weighted annualized return across deposits & timing | Internal rate of return solved across `cashflow_ledger` and current NAV |
+| **Payback Progress** | Share of purchase cost already recovered through rent | Cumulative net rent ÷ purchase cost (≥100% means fully paid off) |
 
 ---
 
-## 7. Android 桌面小组件（Widgets）
+## 7. Android Home Widgets
 
-长按手机桌面空白处 → 添加小组件 → 找到 **Virent**，v1.0 提供两个极简桌面组件：
+Long-press your home screen → Widgets → **Virent** to add either minimalist widget:
 
-1. **Virent · NAV**（`CSNavWidget`）：展示账户总净值（含钱包现金）、近 30 天涨跌与走势曲线。
-2. **Virent · Holdings**（`virent-holdings-widget`）：纯原生实现、无滚动条且**支持直接在桌面上下滑动**查看在持饰品清单、市值与近 30 天真实涨跌。
+1. **Virent · NAV** (`CSNavWidget`): Displays total NAV (including wallet cash), 30-day change, and curve.
+2. **Virent · Holdings** (`virent-holdings-widget`): Native Android scrollable list (no scrollbar) showing holdings, market values, and real 30-day changes right on the home screen.
 
-> **小提示**：小组件会随账本刷新与行情同步自动更新（系统周期约 30 分钟）；部分国产手机系统若限制后台刷新，打开一次 Virent 主界面即可立即刷新小组件快照。
-
----
-
-## 8. 加密备份、恢复、CSV 导出与账本健康检查
-
-强烈建议**每次大额同步或换机前**做一次本地加密备份。
-
-### 加密备份与恢复（`.cszbackup.json`）
-
-1. 前往 **设置 → 数据与备份（Data & Backup）→ 导出加密备份**。
-2. 设置至少 4 位加密密码（建议高强度密码），生成过程会展示实时进度条（本地 PBKDF2 密钥派生，不联网）。
-3. 完成后可直接通过系统分享转发（微信文件传输助手、网盘、电脑等），或点击 **保存到指定文件夹**；未转发时会提示文件保存位置。
-4. **恢复数据时**：在同一页面选择 **恢复加密备份**，选中 `.cszbackup.json` 文件并输入原密码即可带进度条解密覆盖恢复；老版本生成的 `CS_RENT_LEDGER_BACKUP` v1 格式文件保持向后兼容。
-5. **安全边界**：备份文件内不含你的 SteamDT / CSQAQ API Key 与网页登录态，恢复到新手机后只需重新填写 Key 与登录网页即可。
-
-### CSV 导出与账本一致性体检
-
-- **CSV 导出**：生成 UTF-8 BOM 编码的 `.csv` 账单（含「持仓明细」与「现金流台账」两部分），可直接用 Excel 打开复核。
-- **账本一致性体检（设置 → 数据维护）**：自动校验 6 项核心不变量（缺失成本、无报价饰品、待确认单、买卖/租单时间倒挂、疑似重复持仓、派生 `cashflow_ledger` 与原始订单的差额）。若发现现金流偏差，点击 **重建现金流台账** 即可从事实源无损重算修复。
+> **Tip**: Widgets refresh automatically on ledger updates and periodically (~30 min). If an aggressive Android OEM power saver pauses background updates, open Virent once to refresh snapshots immediately.
 
 ---
 
-## 9. 常见问题（FAQ）
+## 8. Encrypted Backup, Restore, CSV Export & Integrity Audit
 
-**Q1：为什么有些饰品的「秒出」价格显示为 `--`？**  
-A：表示当前在 `BUFF / UUYP / C5` 三个平台都没有检测到有效求购价（或平台求购价异常高于在售价，已被自动过滤）。此时按 `0` 计算秒出估值，避免虚高。
+Back up your ledger locally before major syncs or phone upgrades.
 
-**Q2：为什么刚打开 APP 时总净值曲线是空的？**  
-A：Virent 不再用购入时间做“虚假倒推”。在 **设置 → 账号与行情源** 填入 `SteamDT` 或 `CSQAQ` Key 并执行一次历史 K 线同步后，曲线就会根据真实日历史价格显示出来。
+### Encrypted Backup & Restore (`.cszbackup.json`)
 
-**Q3：为什么 C5 同步的钱包余额和网页里“可用余额”不一样？**  
-A：Virent 在 C5 同步时直接读取账户的**总资产**（`totalAmount` / `totalAssets` / `totalBalance` / `allAmount`；若接口未返回汇总字段，则将可用余额、闪现/快提金额、冻结/押金与待结算租金相加），不再拆分纠结“待结算”与“立即可用”，与平台主页总资产口径保持一致。
+1. Open **Settings → Data & Backup → Export Encrypted Backup**.
+2. Set a passphrase (minimum 4 characters; strong passphrase recommended). A live progress bar tracks offline PBKDF2 key derivation and encryption.
+3. Share immediately via the OS share sheet (cloud drive, messenger, PC) or tap **Save to Folder**; if skipped, the app reminds you where the file was saved.
+4. To restore, open **Restore Encrypted Backup**, pick the `.cszbackup.json` file, and enter the original passphrase. Legacy `CS_RENT_LEDGER_BACKUP` v1 backups remain supported.
+5. **Security Boundary**: API keys and WebView logins are intentionally excluded — re-enter keys and sign in again on a new device.
 
-**Q4：为什么同步了租单，持仓列表里却没有自动多出这把枪？**  
-A：这是 v1.0 的刻意单向设计——**租单永远不会自动新建持仓档案**。只有先通过买单/手动录入拥有了该饰品，租单才会绑定上去，从而彻底杜绝因未同步买单或重复抓单导致“凭空多出一把刀”。
+### CSV Export & Integrity Audit
 
-**Q5：为什么 CSQAQ 突然报错 IP 不在白名单？**  
-A：CSQAQ 要求绑定当前访问 API 的公网 IP。当你从 Wi-Fi 切到 5G 或开关代理后，公网 IP 会变化，前往 **设置 → 账号与行情源** 重新点击 **一键绑定当前 IP** 即可恢复。
+- **CSV Export**: Generates a UTF-8 BOM `.csv` file with Holdings and Cashflows sheets ready for Excel.
+- **Ledger Integrity Audit (Settings → Maintenance)**: Checks 6 core invariants (missing cost, unquoted holdings, pending orders, timeline anomalies, duplicate pairs, and `cashflow_ledger` drift vs. source orders). Tap **Rebuild Cashflow Ledger** anytime to deterministically recompute derived entries.
 
-**Q6：为什么系统提示发现新版本或怎么核对当前版本号？**  
-A：前往 **设置 → 系统（System）** 可查看当前版本号（如 `v1.0.0`）及是否启用了 OTA 热更新。从 GitHub Release 下载的正式版 APK 会保持相同的包名，直接覆盖安装即可保留全部本地账本数据。
+---
+
+## 9. FAQ
+
+**Q1: Why do some skins show `--` for Quick-Sale price?**  
+No valid buy bid was found on `BUFF / UUYP / C5` (or an abnormal bid exceeding the same platform's lowest ask was filtered out). Virent honestly values Quick Sale at `0` rather than inflating it.
+
+**Q2: Why is the portfolio NAV curve empty at first?**  
+Virent refuses to fake backward-extrapolated curves. Add a `SteamDT` or `CSQAQ` key in **Settings → Accounts & Market** and run a historical K-line sync to populate real daily history.
+
+**Q3: Why does the C5 wallet balance differ from "available balance" on the website?**  
+Virent reads C5 **total assets** (`totalAmount` / `totalAssets` / `totalBalance` / `allAmount`, or sums available, instant-withdraw, frozen/deposit, and pending-settlement fields if no total field is returned) so cash stays consistent with your C5 account overview.
+
+**Q4: Why didn't syncing a rental order automatically create a holding?**  
+By design, **rentals never auto-create asset records** in v1.0. Items must enter via a buy order or manual entry first so missing buy orders never produce duplicate "ghost knives".
+
+**Q5: Why did CSQAQ say my IP is not whitelisted?**  
+CSQAQ binds API tokens to your current public IP. After switching between Wi-Fi, 5G, or VPNs, open **Settings → Accounts & Market** and tap **Bind Current IP** again.
+
+**Q6: How do I check my version or upgrade safely?**  
+Check **Settings → System** for your current version (e.g., `v1.0.0`) and OTA status. Release APKs downloaded from GitHub keep the same package name, so installing over an existing build preserves all local ledger data.

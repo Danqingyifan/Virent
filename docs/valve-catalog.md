@@ -1,14 +1,16 @@
-# Valve 饰品目录
+# Valve Item Catalog
 
-Android 和 iOS 的饰品目录随 App 版本分发。App 启动时校验并自动安装当版目录，然后从本地读取名称和通用缩略图。「设置 → Valve 饰品目录」显示已安装的目录版本。目录独立于账本，清空或恢复账本无需重新安装目录。
+**English** | [简体中文](./valve-catalog.zh-CN.md)
 
-Expo Update 按内容识别已下载的资源。目录内容相同时，随后的代码更新可以复用手机上的目录资源。目录有变化时，发布包含新资源的 App 版本即可更新目录。
+The CS2 item catalog ships inside both Android and iOS app versions. On launch, the app verifies and installs the bundled catalog, then reads localized names and generic thumbnails locally. **Settings → Valve Item Catalog** displays the installed catalog build ID. Because the catalog is independent from your ledger, clearing or restoring ledger backups never requires reinstalling it.
 
-App 用完整款式名称匹配，允许名称含磨损等级或 StatTrak™ 等前缀。只有中文刀具型号、无法区分原版和涂装时，保留账本名称，有 Steam 库存原图时继续显示。通用图不包含单件饰品的实际磨损、模板编号和贴纸。
+Expo Updates deduplicates assets by content hash. When the catalog content stays unchanged, subsequent code updates reuse the catalog already stored on the device. When the catalog changes, ship an app release containing the updated assets.
 
-## 从本机 CS2 生成目录
+Items are matched by exact full model name (allowing wear grades and prefixes such as `StatTrak™`). If an entry only carries a generic Chinese knife name that cannot distinguish Vanilla from painted finishes, the ledger name is preserved and Steam inventory artwork is retained when available. Generic catalog thumbnails do not reflect per-item float values, pattern seeds, or stickers.
 
-准备 Node.js 22.13 或更新的版本，以及 [Source 2 Viewer CLI](https://github.com/ValveResourceFormat/ValveResourceFormat/releases/tag/21.2)。在本项目之外准备一个工具目录，并把 Sharp 安装到该目录。App 构建无需安装这两个工具。
+## Generating the Catalog from Local CS2 Files
+
+Install Node.js 22.13 or newer and [Source 2 Viewer CLI](https://github.com/ValveResourceFormat/ValveResourceFormat/releases/tag/21.2). Create a separate tools folder outside this repository and install `sharp` there (neither tool is needed to build the app itself).
 
 ```powershell
 $toolDir = 'D:\Tools\valve-catalog'
@@ -18,4 +20,4 @@ node scripts/build-valve-catalog.mjs $gameVpk "$toolDir/Source2Viewer-CLI.exe" "
 node scripts/bundle-valve-catalog.mjs "D:\Exports\CS2-Valve.sqlite"
 ```
 
-第一个命令从 Steam 安装包读取饰品定义、中英文文本和图标，生成 SQLite 目录。第二个命令把目录分成 Metro 能识别的资源文件，并更新引用、游戏构建号和校验值。生成后，发布 Android preview 使用项目原有的 `npm run ota:preview` 流程。只更新 App 功能时可以直接复用已有资源。
+The first command extracts item definitions, English/Chinese strings, and icons from your local Steam installation into an SQLite catalog. The second splits the catalog into Metro-compatible asset chunks and updates references, build ID, and checksums. Once generated, publish Android preview updates with `npm run ota:preview`. Feature-only updates can reuse the existing bundled assets directly.

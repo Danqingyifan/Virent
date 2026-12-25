@@ -1,5 +1,7 @@
 # CS2 饰品租赁资产管理 APP 技术架构与设计文档
 
+> **Language Note**: This archived design specification is maintained in Simplified Chinese. For the up-to-date English architecture guide, see [`ARCHITECTURE.md`](./ARCHITECTURE.md) ([简体中文](./ARCHITECTURE.zh-CN.md)).
+
 > **文档版本**：v1.0  
 > **目标形态**：Phase 1 Android 个人自用 MVP → Phase 2 Android / iOS 大众商业化产品  
 > **目标画像**：持有 10~50 件百元至千元级独立磨损单品（刀、手套、主战枪皮）的 CS2 租赁玩家（“包租公”），总持仓规模约 ¥5,000 ~ ¥100,000  
@@ -117,7 +119,7 @@ flowchart TB
 ### 2.3 推荐工程目录结构
 
 ```text
-CSInvestment/
+Virent/
 ├── docs/
 │   └── TECHNICAL_DESIGN.md              # 本技术架构与设计文档
 ├── assets/

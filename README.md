@@ -1,98 +1,101 @@
 # Virent
 
-面向 CS2 饰品租赁与持仓玩家的 **Local-First（端侧隐私优先）** 移动端资产账本与真实年化分析应用。
+**English** | [简体中文](./README.zh-CN.md)
 
-> **English Overview**: Virent is a local-first, privacy-preserving mobile portfolio ledger and yield analytics app for CS2 skin rental landlords. All trade/rental histories, SQLite data, and platform credentials stay strictly on your device. Zero business backend servers, zero credential uploads, strictly read-only WebView sync. Licensed under **AGPL-3.0-only** with an Open Core boundary (`src/services/cloud/`) reserved for optional v2.0 cloud features.
+A **local-first, privacy-preserving** mobile portfolio ledger and true-yield analytics app for CS2 skin rental landlords and collectors.
 
-- **新手快速上手**：[用户使用手册（docs/USER_GUIDE.md）](./docs/USER_GUIDE.md)
-- **安全承诺与代码自审**：[安全与隐私白皮书（SECURITY.md）](./SECURITY.md)
-- **开发者架构指南**：[架构文档（docs/ARCHITECTURE.md）](./docs/ARCHITECTURE.md)
+All trade and rental histories, SQLite records, and platform credentials stay strictly on your device — zero business backend servers, zero credential uploads, strictly read-only WebView sync. Licensed under **AGPL-3.0-only**, with an Open Core boundary (`src/services/cloud/`) reserved for optional v2.0 cloud features.
 
----
-
-## 3 分钟快速开始（普通用户）
-
-1. **安装应用**：前往 GitHub Releases 下载并安装最新的 `Virent v1.0.0` Android APK。
-2. **体验并清空演示数据**：首次打开可浏览内置演示账本，准备记账时在 **设置 → 数据维护** 中清空本地账本（不会退出已登录的平台网页账号）。
-3. **同步四大平台订单**：在 **同步** 页点击 **添加账户**，通过内置只读 WebView 登录 **网易 BUFF / 悠悠有品 / C5GAME / ECOSteam**，点击 **一键同步全部** 写入本地账本。
-4. **（可选）接入行情与库存**：在 **设置 → 账号与行情源** 填入自备 `SteamDT` / `CSQAQ` API Key 拉取实时底价、秒出价与真实历史 K 线；填入 17 位 `SteamID64` 校准交易冷却期。
-5. **做好加密备份**：前往 **设置 → 数据与备份** 导出 `.cszbackup.json` 加密备份文件并妥善保存密码。
-
-完整操作说明与常见问题见 [docs/USER_GUIDE.md](./docs/USER_GUIDE.md)。
+- **End-User Handbook**: [docs/USER_GUIDE.md](./docs/USER_GUIDE.md)
+- **Security & Audit Policy**: [SECURITY.md](./SECURITY.md)
+- **Architecture Guide**: [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md)
 
 ---
 
-## 安全与隐私承诺
+## 3-Minute Quick Start (Users)
 
-我们理解 CS2 饰品玩家的账号与资产高度敏感。Virent v1.0 在架构层面直接消除了“交出密码 / 上传账本”的风险：
+1. **Install the APK**: Download and install the latest `Virent v1.0.0` Android APK from GitHub Releases.
+2. **Explore & Clear Demo Data**: Browse the built-in sample portfolio on first launch; when ready for real data, go to **Settings → Maintenance** and clear the local ledger (your logged-in platform WebView sessions remain untouched).
+3. **Sync Marketplaces**: Open the **Sync** tab, tap **Add Account** for **BUFF163 / Youpin898 (UUYP) / C5GAME / ECOSteam**, sign in inside the read-only WebView, and tap **One-Tap Sync All** to commit orders locally.
+4. **(Optional) Market Quotes & Steam Inventory**: Enter your own `SteamDT` / `CSQAQ` API keys in **Settings → Accounts & Market** for live Floor/Quick-Sale quotes and real daily K-line history; add 17-digit `SteamID64` accounts to track 7–8 day trade locks.
+5. **Create an Encrypted Backup**: Export an encrypted `.cszbackup.json` file under **Settings → Data & Backup** and store your passphrase safely.
 
-| 承诺 | 具体实现 | 可审计源码 |
+See [docs/USER_GUIDE.md](./docs/USER_GUIDE.md) for the complete walkthrough and FAQ.
+
+---
+
+## Security & Privacy Pledge
+
+CS2 inventories and marketplace sessions are high-value targets. Virent v1.0 eliminates password sharing and ledger uploads at the architecture level:
+
+| Pledge | Implementation | Auditable Source |
 | :--- | :--- | :--- |
-| **零业务后端** | 开源 v1.0 默认启用 `NoopCloudService`，账本与持仓绝不离开本机 SQLite | [noopCloudService.ts](./src/services/cloud/noopCloudService.ts) |
-| **凭证硬件加密** | `SteamDT` / `CSQAQ` Key 仅存入 Android Keystore / iOS Keychain，绝不进 SQLite 或备份 | [vault.ts](./src/infra/security/vault.ts) |
-| **官方域名白名单 + 只读采集** | WebView 仅在四大平台官方域名下被动监听 JSON 响应，严禁任何自动交易、改价或提现 | [registry.ts](./src/adapters/platforms/registry.ts)、[webviewBridge.ts](./src/adapters/platforms/webviewBridge.ts) |
-| **备份离线强加密 + 强制脱敏** | `PBKDF2-HMAC-SHA256` + `SHA256-CTR` + `HMAC-SHA256`（Encrypt-then-MAC），强制置空 `secureCredKey` | [backupCrypto.ts](./src/engine/backupCrypto.ts)、[backupService.ts](./src/engine/backupService.ts) |
-| **生产环境零日志外传** | 诊断日志自动脱敏敏感键，且远程调试通道与 `console.*` 严格限定在 `__DEV__` 构建 | [diagLogger.ts](./src/utils/diagLogger.ts) |
+| **Zero Business Backend** | Open-source v1.0 ships with `NoopCloudService`; ledgers never leave local SQLite | [noopCloudService.ts](./src/services/cloud/noopCloudService.ts) |
+| **Hardware-Backed Secrets** | `SteamDT` / `CSQAQ` keys live strictly in Android Keystore / iOS Keychain, never SQLite or backups | [vault.ts](./src/infra/security/vault.ts) |
+| **Official Allowlist & Read-Only Sync** | WebView observes JSON responses only on official platform domains; zero auto-trading, repricing, or withdrawals | [registry.ts](./src/adapters/platforms/registry.ts), [webviewBridge.ts](./src/adapters/platforms/webviewBridge.ts) |
+| **Offline Encrypted Backups** | `PBKDF2-HMAC-SHA256` + `SHA256-CTR` + `HMAC-SHA256` (Encrypt-then-MAC), always stripping `secureCredKey` | [backupCrypto.ts](./src/engine/backupCrypto.ts), [backupService.ts](./src/engine/backupService.ts) |
+| **Zero Production Telemetry** | Diagnostic logs redact sensitive keys and restrict console/dev sinks strictly to `__DEV__` builds | [diagLogger.ts](./src/utils/diagLogger.ts) |
 
-完整出站网络域名表、数据存储边界与五分钟代码自审清单见 [SECURITY.md](./SECURITY.md)。
-
----
-
-## 核心特性（v1.0.0 Local-First）
-
-- **跨平台只读同步（零 OpenAPI 密钥）**：内置安全 WebView 一键同步 **网易 BUFF / 悠悠有品 / C5GAME / ECOSteam** 买单、卖单、租单与钱包总资产，同平台多账号通过独立 WebView Profile 隔离登录态。
-- **Steam 多账号库存与冷却核对**：扫描公开库存并自动识别 7~8 天交易冷却期；默认仅校准已购入持仓，避免无关掉落物污染账本。
-- **双行情源报价与真实历史 K 线**：接入 **SteamDT / CSQAQ**（主备降级、自动过滤高于在售价的异常求购、严格排除 Steam 官方市场报价），拉取真实日 K 线构建 `1W / 1M / 3M / YTD / 1Y / MAX` 账户总净值曲线（含长按十字准星查点）与持仓周期涨跌榜。
-- **极简总览与可自定义模块**：采用贴合背景的无缝视觉设计，v1.0 提供「账户总净值」与「持仓周期涨跌」两个平级核心模块，支持自由删减、排序与重新添加。
-- **资产性质分类与印花成本**：支持按「租赁 / 增值 / 自用」分类管理持仓（自用可移出账本）；支持将印花/挂件绑定至枪皮并迁移成本，自动隔离防双计。
-- **单向幂等对账与回收站**：三级指纹匹配引擎 + 五态防双计状态机（`IN_INVENTORY` / `LISTED` / `RENTING` / `COOLDOWN` / `SETTLED`），租单永不自动新建持仓档案，配合待确认队列、回收站与 C5 平台抽成/转租奖励分离。
-- **金融级真实财务指标**：
-  - `FLOOR`（底价市值）与 `LIQUIDATION`（扣卖出与提现费秒出净值）双口径总净值；
-  - 完整计入冷却与空置期的**纯租金真实年化（Realized APR）**、**综合年化**、回本进度与**股票式同款持仓合并**；
-  - 基于 `cashflow_ledger` 的账户级 **XIRR** 内部收益率与 6 项不变量账本一致性体检；
-  - **中英文全量双语界面**（系统文案、业务错误与饰品名本地化）。
-- **加密备份与导出**：带实时进度条的端侧加密备份（`.cszbackup.json`，向后兼容旧格式）与恢复、UTF-8 BOM CSV 账单导出。
-- **Android 原生桌面小组件**：内置 `Virent · NAV`（总净值与走势）与纯原生可上下滑动的 `Virent · Holdings`（近 30 天真实涨跌）。
+See [SECURITY.md](./SECURITY.md) for the full outbound network allowlist, storage boundaries, and 5-minute code audit checklist.
 
 ---
 
-## 项目目录结构
+## Core Features (v1.0.0 Local-First)
+
+- **Cross-Platform Read-Only Sync (No OpenAPI Keys Required)**: Built-in WebView sync for **BUFF163 / Youpin898 (UUYP) / C5GAME / ECOSteam** buy, sell, and rental orders plus wallet total assets, with isolated Android WebView Profiles for multi-account logins.
+- **Steam Multi-Account Inventory & Cooldown Tracking**: Scans public inventories and extracts 7–8 day trade-lock expiration times; calibrates existing holdings by default so unrelated drops stay out of the ledger.
+- **Dual Market Feeds & Real K-Line Curves**: Integrates **SteamDT / CSQAQ** with automatic fallback, abnormal buy-bid filtering, and strict exclusion of Steam Official Market prices; builds `1W / 1M / 3M / YTD / 1Y / MAX` portfolio NAV curves (with long-press crosshair scrubbing) and period movers from real daily history.
+- **Minimalist Overview**: Seamless full-bleed dark design featuring two peer-level core widgets in v1.0.0 (`Total Net Asset Value` and `Holdings Performance`), freely removable, reorderable, and re-addable.
+- **Holding Purpose & Sticker Cost Migration**: Classify items as **Rental / Appreciation / Personal** (personal items move cleanly out of investment tracking); attach stickers/charms to weapon skins and migrate their cost basis without double counting.
+- **One-Way Idempotent Reconciliation & Recycle Bin**: Three-tier physical fingerprint matching + five-state lifecycle machine (`IN_INVENTORY` / `LISTED` / `RENTING` / `COOLDOWN` / `SETTLED`). Rentals never auto-create asset records. Includes a pending confirmation queue, recycle bin, and separated C5 base fee vs. sublease reward tracking.
+- **Institutional-Grade Portfolio Metrics**:
+  - Dual valuation modes: `FLOOR` (lowest ask) and `LIQUIDATION` (quick-sale net of sell & withdrawal fees);
+  - **Realized Rental APR**, **Comprehensive APR**, payback progress, and stock-style position grouping that account for cooldown and idle days;
+  - Cashflow-weighted **XIRR** derived from `cashflow_ledger` plus a 6-invariant ledger integrity audit;
+  - Full **English & Simplified Chinese** localization (UI, business errors, and item names).
+- **Encrypted Backup & Export**: Progress-tracked `.cszbackup.json` export/restore (backward compatible with legacy v1 backups) and UTF-8 BOM CSV export.
+- **Native Android Home Widgets**: Includes `Virent · NAV` (portfolio value & 30-day curve) and native scrollable `Virent · Holdings` (real 30-day item changes).
+
+---
+
+## Repository Structure
 
 ```text
 Virent/
 ├── src/
-│   ├── app/              Expo Router 页面与路由（总览/持仓/订单/同步/设置/WebView/单品档案）
-│   ├── components/       业务 UI 组件（含 settings/ dashboard/ charts/ manual-order/ 等拆分目录）
-│   ├── stores/           Zustand 状态层与派生视图（slices/ 分片管理）
-│   ├── engine/           纯函数核心引擎（匹配、状态机、财务、XIRR、历史曲线、加密备份、体检）
-│   ├── adapters/         业务数据源适配器（platforms/ steam/ market/ ocr/）
-│   ├── db/               SQLite Schema（10 张表）、迁移与 9+1 个领域仓储
-│   ├── infra/            无业务语义基础设施（硬件安全 vault/、通用 sha256/、vlmClient/）
-│   ├── services/cloud/   Open Core v2.0 云端插件边界（默认 NoopCloudService）
-│   ├── widgets/          Android 桌面小组件数据快照与 React Native 小组件
-│   ├── i18n/             中英文全量国际化词条与错误本地化
-│   ├── hooks/            通用与 WebView 辅助 Hooks
-│   ├── theme/            极简深色主题设计 Token
-│   ├── types/            领域模型与共享类型
-│   └── utils/            日期、导出、提醒、版本与脱敏诊断日志工具
+│   ├── app/              Expo Router screens (Overview / Holdings / Orders / Sync / Settings / WebView / Asset Detail)
+│   ├── components/       Modular UI components (settings/, dashboard/, charts/, manual-order/, etc.)
+│   ├── stores/           Zustand state slices and derived view selectors (slices/)
+│   ├── engine/           Pure core engines (matching, state machine, finance, XIRR, K-line NAV, crypto, audit)
+│   ├── adapters/         Domain adapters (platforms/, steam/, market/, ocr/)
+│   ├── db/               SQLite schema (10 tables), migrations, and acyclic domain repositories
+│   ├── infra/            Domain-agnostic infrastructure (hardware vault/, sha256/, vlmClient/)
+│   ├── services/cloud/   Open Core v2.0 cloud boundary (defaults to NoopCloudService)
+│   ├── widgets/          Android widget snapshot builder and React Native NAV widget
+│   ├── i18n/             Full English & Simplified Chinese strings and error localization
+│   ├── hooks/            Shared and WebView helper hooks
+│   ├── theme/            Minimalist dark theme design tokens
+│   ├── types/            Domain models and shared TypeScript contracts
+│   └── utils/            Date parsing, file export, reminders, versioning, and redacted logger
 ├── modules/
-│   ├── virent-holdings-widget/   Android 原生可滚动持仓桌面小组件模块
-│   └── virent-webview-profile/   Android 多 WebView Profile 隔离原生模块
-├── plugins/              Expo Config Plugins（原生小组件与多 Profile 补丁）
-├── assets/               应用图标与自适应图标资源
-├── docs/                 用户使用手册、架构文档与技术设计文档
-├── scripts/              开发与构建辅助脚本
-├── SECURITY.md           安全与隐私白皮书（含出站域名表与自审清单）
-├── app.json              通用应用元数据与原生配置
-├── app.config.js         动态注入环境变量（OWNER / EAS_PROJECT_ID / OTA URL）
-└── LICENSE               AGPL-3.0-only 开源协议
+│   ├── virent-holdings-widget/   Native Android scrollable holdings home widget
+│   └── virent-webview-profile/   Native Android WebView multi-profile isolation module
+├── plugins/              Expo Config Plugins (native widget & multi-profile patches)
+├── assets/               App icons, adaptive icons, and bundled Valve catalog assets
+├── docs/                 Bilingual user guide, architecture guide, Valve catalog & design archive
+├── scripts/              Development and catalog build scripts
+├── SECURITY.md           Security & privacy policy (English canonical)
+├── SECURITY.zh-CN.md     Security & privacy policy (Simplified Chinese)
+├── app.json              Public app metadata and native plugin configuration
+├── app.config.js         Dynamic env injection (EXPO_OWNER / EAS_PROJECT_ID / OTA URL)
+└── LICENSE               AGPL-3.0-only license
 ```
 
 ---
 
-## 开发者快速开始
+## Developer Quick Start
 
-### 1. 环境校验与单元测试
+### 1. Typecheck, Lint & Unit Tests
 
 ```bash
 npm install
@@ -101,47 +104,51 @@ npm run lint
 npm test
 ```
 
-### 2. 本地启动开发
+### 2. Run Locally
 
 ```bash
 npx expo start
-# Android 真机 USB 调试
+# Android USB device
 npm run android
-# Web 预览
+# Web preview
 npm run web
 ```
 
-### 3. 自托管 EAS 构建与 OTA 热更新（可选）
+### 3. Self-Hosted EAS Builds & OTA Updates (Optional)
 
-公开仓库中的 `app.json` 已移除个人 EAS `owner`、`projectId` 与 `updates.url`，由 [`app.config.js`](./app.config.js) 从环境变量或本地 `.env.local` 动态读取：
+Personal EAS `owner`, `projectId`, and `updates.url` are omitted from `app.json` and injected dynamically by [`app.config.js`](./app.config.js) from environment variables or local `.env.local`:
 
 ```bash
 cp .env.example .env.local
-# 编辑 .env.local 填入你自己的 EXPO_OWNER 与 EAS_PROJECT_ID
+# Edit .env.local with your own EXPO_OWNER and EAS_PROJECT_ID
 npx eas-cli@latest login
-npm run build:apk   # preview 调试包
-npm run build:prod  # production 正式 Release APK
+npm run build:apk   # preview build
+npm run build:prod  # production Release APK
 ```
 
-> **标识说明**：为保持既有 EAS 项目绑定与 Android APK 覆盖升级签名连续性，[`app.json`](./app.json) 暂保留 `"slug": "cs-investment"` 与 `"android.package": "com.csinvestment.app"`；[`package.json`](./package.json) 包名已更新为 `"virent"`。
+> **Identifier Note**: To preserve existing EAS project binding and Android APK upgrade signing continuity, [`app.json`](./app.json) keeps `"slug": "cs-investment"` and `"android.package": "com.csinvestment.app"`, while [`package.json`](./package.json) uses `"name": "virent"`.
 
 ---
 
-## 文档索引
+## Documentation Index
 
-- [docs/USER_GUIDE.md](./docs/USER_GUIDE.md)：普通用户完整操作手册与常见问题
-- [SECURITY.md](./SECURITY.md)：安全承诺、出站域名白名单、加密边界与五分钟代码自审指南
-- [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md)：按数据流分层的架构演进说明（`infra`、`adapters`、`engine`、`db`、`stores`、`components`、`modules`、`services/cloud`）
-- [docs/TECHNICAL_DESIGN.md](./docs/TECHNICAL_DESIGN.md)：领域模型、数据库表结构与财务公式设计
+### English
+- [docs/USER_GUIDE.md](./docs/USER_GUIDE.md): Complete end-user handbook and FAQ
+- [SECURITY.md](./SECURITY.md): Security commitments, outbound domain allowlist, encryption specs & audit checklist
+- [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md): Data-flow architecture across `infra`, `adapters`, `engine`, `db`, `stores`, `components`, `modules`, and `services/cloud`
+- [docs/valve-catalog.md](./docs/valve-catalog.md): Bundled Valve item catalog and local build instructions
+
+### 简体中文
+- [README.zh-CN.md](./README.zh-CN.md) · [docs/USER_GUIDE.zh-CN.md](./docs/USER_GUIDE.zh-CN.md) · [SECURITY.zh-CN.md](./SECURITY.zh-CN.md) · [docs/ARCHITECTURE.zh-CN.md](./docs/ARCHITECTURE.zh-CN.md) · [docs/valve-catalog.zh-CN.md](./docs/valve-catalog.zh-CN.md) · [docs/TECHNICAL_DESIGN.md](./docs/TECHNICAL_DESIGN.md)（原始设计归档）
 
 ---
 
-## Open Core 路线图
+## Open Core Roadmap
 
-| 版本 | 定位 | 授权 | 实现边界 |
+| Version | Scope | License | Boundary |
 | :--- | :--- | :--- | :--- |
-| **v1.0** | 端侧闭环账本（持仓、对账、真实 K 线、年化、XIRR、加密备份、原生小组件） | `AGPL-3.0-only` 开源 | 本仓库全部代码，默认使用 `NoopCloudService` |
-| **v2.0** | 可选云端能力（全市场租金榜、流动性洞察、加密云同步） | 商业插件 / SaaS | 通过 [src/services/cloud/](./src/services/cloud/) 的 `registerCloudService()` 注入 |
+| **v1.0** | Local-first ledger (holdings, reconciliation, real K-lines, APR, XIRR, encrypted backup, native widgets) | `AGPL-3.0-only` | Everything in this repository using `NoopCloudService` |
+| **v2.0** | Optional cloud features (market rental rankings, liquidity insights, encrypted cloud sync) | Commercial / SaaS | Injected via `registerCloudService()` in [src/services/cloud/](./src/services/cloud/) |
 
 ---
 
