@@ -1,0 +1,15 @@
+export const navigationMessages = {
+  assetDetails: ["单品资产档案", "Asset details"],
+  back: ["返回", "Back"],
+  webSync: ["端侧安全网页同步", "Secure web sync"],
+  close: ["关闭", "Close"],
+  logs: ["端侧诊断日志与抓包报文", "Diagnostic logs"],
+  screenshotImport: ["截图 AI 批量导入租单", "Import rentals from screenshots"],
+  settings: ["设置中心", "Settings"],
+  openSettings: ["打开设置中心", "Open settings"],
+  overview: ["总览", "Overview"],
+  holdings: ["持仓", "Holdings"],
+  orders: ["订单", "Orders"],
+  dataSync: ["数据同步", "Data sync"],
+  sync: ["同步", "Sync"],
+} as const;

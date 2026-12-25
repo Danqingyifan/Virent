@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:tools="http://schemas.android.com/tools"
+  android:id="@android:id/background"
+  android:layout_width="match_parent"
+  android:layout_height="match_parent"
+  android:background="@drawable/virent_holdings_widget_bg"
+  android:clipToOutline="true"
+  android:paddingStart="16dp"
+  android:paddingEnd="16dp"
+  android:paddingTop="8dp"
+  android:paddingBottom="8dp"
+  tools:targetApi="s">
+
+  <ListView
+    android:id="@+id/virent_holdings_list"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:cacheColorHint="@android:color/transparent"
+    android:divider="@drawable/virent_holdings_divider"
+    android:dividerHeight="1dp"
+    android:fadingEdge="none"
+    android:listSelector="@android:color/transparent"
+    android:overScrollMode="never"
+    android:scrollbars="none" />
+
+  <TextView
+    android:id="@+id/virent_holdings_empty"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:gravity="center"
+    android:textColor="#71717A"
+    android:textSize="12sp"
+    android:visibility="gone" />
+</FrameLayout>

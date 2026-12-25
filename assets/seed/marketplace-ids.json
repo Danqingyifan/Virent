@@ -1,0 +1,222 @@
+[
+  {
+    "canonicalId": "bfk-doppler-fn",
+    "marketHashName": "★ Butterfly Knife | Doppler (Factory New)",
+    "cnName": "★ 蝴蝶刀 | 多普勒 (崭新出厂)",
+    "weaponType": "KNIFE",
+    "exterior": "FN",
+    "buffGoodsId": "42530",
+    "uuypTemplateId": "10124",
+    "c5ItemId": "553429101",
+    "ecoItemId": "20401"
+  },
+  {
+    "canonicalId": "karambit-fade-fn",
+    "marketHashName": "★ Karambit | Fade (Factory New)",
+    "cnName": "★ 爪子刀 | 渐变之色 (崭新出厂)",
+    "weaponType": "KNIFE",
+    "exterior": "FN",
+    "buffGoodsId": "42975",
+    "uuypTemplateId": "10218",
+    "c5ItemId": "553429112",
+    "ecoItemId": "20415"
+  },
+  {
+    "canonicalId": "m9-tiger-tooth-fn",
+    "marketHashName": "★ M9 Bayonet | Tiger Tooth (Factory New)",
+    "cnName": "★ M9 刺刀 | 虎牙 (崭新出厂)",
+    "weaponType": "KNIFE",
+    "exterior": "FN",
+    "buffGoodsId": "43165",
+    "uuypTemplateId": "10342",
+    "c5ItemId": "553429188",
+    "ecoItemId": "20432"
+  },
+  {
+    "canonicalId": "talon-slaughter-mw",
+    "marketHashName": "★ Talon Knife | Slaughter (Minimal Wear)",
+    "cnName": "★ 锯齿爪刀 | 屠夫 (略有磨损)",
+    "weaponType": "KNIFE",
+    "exterior": "MW",
+    "buffGoodsId": "759211",
+    "uuypTemplateId": "44120",
+    "c5ItemId": "553488210",
+    "ecoItemId": "20488"
+  },
+  {
+    "canonicalId": "bayonet-lore-ft",
+    "marketHashName": "★ Bayonet | Lore (Field-Tested)",
+    "cnName": "★ 刺刀 | 传说 (久经沙场)",
+    "weaponType": "KNIFE",
+    "exterior": "FT",
+    "buffGoodsId": "42423",
+    "uuypTemplateId": "10085",
+    "c5ItemId": "553429044",
+    "ecoItemId": "20390"
+  },
+  {
+    "canonicalId": "sport-gloves-vice-ft",
+    "marketHashName": "★ Sport Gloves | Vice (Field-Tested)",
+    "cnName": "★ 运动手套 | 迈阿密风云 (久经沙场)",
+    "weaponType": "GLOVES",
+    "exterior": "FT",
+    "buffGoodsId": "45458",
+    "uuypTemplateId": "12901",
+    "c5ItemId": "553431201",
+    "ecoItemId": "21002"
+  },
+  {
+    "canonicalId": "sport-gloves-amphibious-ft",
+    "marketHashName": "★ Sport Gloves | Amphibious (Field-Tested)",
+    "cnName": "★ 运动手套 | 两栖 (久经沙场)",
+    "weaponType": "GLOVES",
+    "exterior": "FT",
+    "buffGoodsId": "45421",
+    "uuypTemplateId": "12894",
+    "c5ItemId": "553431188",
+    "ecoItemId": "21005"
+  },
+  {
+    "canonicalId": "driver-gloves-snow-leopard-ft",
+    "marketHashName": "★ Driver Gloves | Snow Leopard (Field-Tested)",
+    "cnName": "★ 驾驶手套 | 雪豹 (久经沙场)",
+    "weaponType": "GLOVES",
+    "exterior": "FT",
+    "buffGoodsId": "835584",
+    "uuypTemplateId": "51822",
+    "c5ItemId": "553512901",
+    "ecoItemId": "21048"
+  },
+  {
+    "canonicalId": "ak47-vulcan-mw",
+    "marketHashName": "AK-47 | Vulcan (Minimal Wear)",
+    "cnName": "AK-47 | 火神 (略有磨损)",
+    "weaponType": "RIFLE",
+    "exterior": "MW",
+    "buffGoodsId": "33976",
+    "uuypTemplateId": "2104",
+    "c5ItemId": "553411201",
+    "ecoItemId": "10101"
+  },
+  {
+    "canonicalId": "ak47-bloodsport-fn",
+    "marketHashName": "AK-47 | Bloodsport (Factory New)",
+    "cnName": "AK-47 | 血腥运动 (崭新出厂)",
+    "weaponType": "RIFLE",
+    "exterior": "FN",
+    "buffGoodsId": "33880",
+    "uuypTemplateId": "2045",
+    "c5ItemId": "553411145",
+    "ecoItemId": "10108"
+  },
+  {
+    "canonicalId": "ak47-inheritance-mw",
+    "marketHashName": "AK-47 | Inheritance (Minimal Wear)",
+    "cnName": "AK-47 | 传承 (略有磨损)",
+    "weaponType": "RIFLE",
+    "exterior": "MW",
+    "buffGoodsId": "956412",
+    "uuypTemplateId": "108411",
+    "c5ItemId": "553620411",
+    "ecoItemId": "10199"
+  },
+  {
+    "canonicalId": "ak47-fuel-injector-ft",
+    "marketHashName": "AK-47 | Fuel Injector (Field-Tested)",
+    "cnName": "AK-47 | 燃料喷射器 (久经沙场)",
+    "weaponType": "RIFLE",
+    "exterior": "FT",
+    "buffGoodsId": "33912",
+    "uuypTemplateId": "2067",
+    "c5ItemId": "553411177",
+    "ecoItemId": "10112"
+  },
+  {
+    "canonicalId": "m4a1s-printstream-mw",
+    "marketHashName": "M4A1-S | Printstream (Minimal Wear)",
+    "cnName": "M4A1 消音型 | 印花集 (略有磨损)",
+    "weaponType": "RIFLE",
+    "exterior": "MW",
+    "buffGoodsId": "835777",
+    "uuypTemplateId": "52014",
+    "c5ItemId": "553513022",
+    "ecoItemId": "10240"
+  },
+  {
+    "canonicalId": "m4a1s-blue-phosphor-fn",
+    "marketHashName": "M4A1-S | Blue Phosphor (Factory New)",
+    "cnName": "M4A1 消音型 | 蓝磷 (崭新出厂)",
+    "weaponType": "RIFLE",
+    "exterior": "FN",
+    "buffGoodsId": "835852",
+    "uuypTemplateId": "52100",
+    "c5ItemId": "553513144",
+    "ecoItemId": "10244"
+  },
+  {
+    "canonicalId": "m4a4-emperor-fn",
+    "marketHashName": "M4A4 | The Emperor (Factory New)",
+    "cnName": "M4A4 | 皇帝 (崭新出厂)",
+    "weaponType": "RIFLE",
+    "exterior": "FN",
+    "buffGoodsId": "769244",
+    "uuypTemplateId": "45902",
+    "c5ItemId": "553491230",
+    "ecoItemId": "10310"
+  },
+  {
+    "canonicalId": "awp-asiimov-ft",
+    "marketHashName": "AWP | Asiimov (Field-Tested)",
+    "cnName": "AWP | 二西莫夫 (久经沙场)",
+    "weaponType": "RIFLE",
+    "exterior": "FT",
+    "buffGoodsId": "34069",
+    "uuypTemplateId": "2240",
+    "c5ItemId": "553412011",
+    "ecoItemId": "10402"
+  },
+  {
+    "canonicalId": "awp-wildfire-mw",
+    "marketHashName": "AWP | Wildfire (Minimal Wear)",
+    "cnName": "AWP | 野火 (略有磨损)",
+    "weaponType": "RIFLE",
+    "exterior": "MW",
+    "buffGoodsId": "774921",
+    "uuypTemplateId": "46711",
+    "c5ItemId": "553495002",
+    "ecoItemId": "10421"
+  },
+  {
+    "canonicalId": "usps-printstream-mw",
+    "marketHashName": "USP-S | Printstream (Minimal Wear)",
+    "cnName": "USP 消音版 | 印花集 (略有磨损)",
+    "weaponType": "PISTOL",
+    "exterior": "MW",
+    "buffGoodsId": "900512",
+    "uuypTemplateId": "88912",
+    "c5ItemId": "553588412",
+    "ecoItemId": "10511"
+  },
+  {
+    "canonicalId": "deagle-printstream-mw",
+    "marketHashName": "Desert Eagle | Printstream (Minimal Wear)",
+    "cnName": "沙漠之鹰 | 印花集 (略有磨损)",
+    "weaponType": "PISTOL",
+    "exterior": "MW",
+    "buffGoodsId": "781611",
+    "uuypTemplateId": "48102",
+    "c5ItemId": "553501201",
+    "ecoItemId": "10530"
+  },
+  {
+    "canonicalId": "glock-gamma-doppler-fn",
+    "marketHashName": "Glock-18 | Gamma Doppler (Factory New)",
+    "cnName": "格洛克 18 型 | 伽马多普勒 (崭新出厂)",
+    "weaponType": "PISTOL",
+    "exterior": "FN",
+    "buffGoodsId": "871622",
+    "uuypTemplateId": "74122",
+    "c5ItemId": "553560120",
+    "ecoItemId": "10555"
+  }
+]

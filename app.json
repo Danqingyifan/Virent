@@ -1,0 +1,82 @@
+{
+  "expo": {
+    "name": "Virent",
+    "slug": "cs-investment",
+    "version": "1.0.0",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "scheme": "csinvestment",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#09090B",
+    "plugins": [
+      [
+        "expo-router",
+        {
+          "headers": {
+            "Cross-Origin-Embedder-Policy": "credentialless",
+            "Cross-Origin-Opener-Policy": "same-origin"
+          }
+        }
+      ],
+      "expo-sqlite",
+      "expo-secure-store",
+      "expo-status-bar",
+      "expo-font",
+      "expo-sharing",
+      "expo-notifications",
+      "./plugins/withWebViewMultiProfile",
+      "./plugins/withNativeHoldingsWidget",
+      [
+        "react-native-android-widget",
+        {
+          "widgets": [
+            {
+              "name": "CSNavWidget",
+              "label": "Virent · NAV",
+              "description": "展示账户总净值、近 30 天涨跌与历史走势曲线",
+              "minWidth": "250dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 4,
+              "targetCellHeight": 2,
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 1800000
+            }
+          ]
+        }
+      ]
+    ],
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.csinvestment.app"
+    },
+    "android": {
+      "package": "com.csinvestment.app",
+      "versionCode": 5,
+      "adaptiveIcon": {
+        "backgroundColor": "#111419",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "bundler": "metro"
+    },
+    "extra": {
+      "router": {
+        "headers": {
+          "Cross-Origin-Embedder-Policy": "credentialless",
+          "Cross-Origin-Opener-Policy": "same-origin"
+        },
+        "asyncRoutes": {
+          "web": true
+        }
+      }
+    }
+  }
+}

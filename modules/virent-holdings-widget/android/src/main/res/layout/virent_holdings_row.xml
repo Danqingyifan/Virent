@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:id="@+id/virent_holdings_row"
+  android:layout_width="match_parent"
+  android:layout_height="wrap_content"
+  android:background="@android:color/transparent"
+  android:gravity="center_vertical"
+  android:orientation="horizontal"
+  android:paddingTop="9dp"
+  android:paddingBottom="9dp">
+
+  <LinearLayout
+    android:layout_width="0dp"
+    android:layout_height="wrap_content"
+    android:layout_weight="1"
+    android:orientation="vertical"
+    android:paddingEnd="10dp">
+
+    <TextView
+      android:id="@+id/virent_row_title"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:ellipsize="end"
+      android:maxLines="1"
+      android:textColor="#FAFAFA"
+      android:textSize="13.5sp"
+      android:textStyle="bold" />
+
+    <TextView
+      android:id="@+id/virent_row_subtitle"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="1dp"
+      android:ellipsize="end"
+      android:maxLines="1"
+      android:textColor="#71717A"
+      android:textSize="11sp" />
+  </LinearLayout>
+
+  <LinearLayout
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:gravity="end"
+    android:orientation="vertical">
+
+    <TextView
+      android:id="@+id/virent_row_value"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:maxLines="1"
+      android:textColor="#FAFAFA"
+      android:textSize="13.5sp"
+      android:textStyle="bold" />
+
+    <TextView
+      android:id="@+id/virent_row_pnl"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="1dp"
+      android:maxLines="1"
+      android:textColor="#71717A"
+      android:textSize="11sp"
+      android:textStyle="bold" />
+  </LinearLayout>
+</LinearLayout>
