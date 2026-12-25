@@ -2,9 +2,9 @@
   "expo": {
     "name": "Virent",
     "slug": "cs-investment",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "runtimeVersion": {
-      "policy": "appVersion"
+      "policy": "fingerprint"
     },
     "scheme": "csinvestment",
     "orientation": "portrait",
@@ -54,7 +54,7 @@
     },
     "android": {
       "package": "com.csinvestment.app",
-      "versionCode": 5,
+      "versionCode": 6,
       "adaptiveIcon": {
         "backgroundColor": "#111419",
         "foregroundImage": "./assets/android-icon-foreground.png",

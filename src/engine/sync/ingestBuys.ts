@@ -1,6 +1,11 @@
+import { isRejectedPlatformTradePayload } from '@/adapters/platforms/rejectedTradePayload';
 import { UnifiedTradeOrderDTO } from '@/adapters/platforms/types';
 import { upsertSyncedBuyOrderAndAsset } from '@/db/repositories/portfolioRepo';
-import { sanitizePaintSeed, sanitizePaintWear } from '@/engine/fingerprint';
+import {
+  normalizeWear,
+  sanitizePaintSeed,
+  sanitizePaintWear,
+} from '@/engine/fingerprint';
 import { matchIncomingItemToAsset } from '@/engine/matcher';
 import { syncOrderKey } from '@/engine/orderSyncIdentity';
 import {
@@ -9,13 +14,54 @@ import {
 } from '@/engine/sync/syncContext';
 import type { MatchConfidence } from '@/types/domain';
 
+function hasInterveningBatchSell(
+  sellOrders: readonly UnifiedTradeOrderDTO[],
+  heldPurchaseTime: number,
+  rebuyTime: number,
+  buyOrder: UnifiedTradeOrderDTO,
+): boolean {
+  const buyWear = sanitizePaintWear(buyOrder.paintWearRaw);
+  const buyNormWear = buyWear.raw ? normalizeWear(buyWear.raw, 10) : null;
+  const buySeed = sanitizePaintSeed(buyOrder.paintSeed, buyWear.num);
+
+  return sellOrders.some((sell) => {
+    if (
+      sell.direction === 'BUY' ||
+      sell.netAmountCents <= 0 ||
+      isRejectedPlatformTradePayload(sell.platform, sell.rawPayloadJson)
+    ) {
+      return false;
+    }
+    if (
+      sell.tradeTime < heldPurchaseTime - 43200 ||
+      sell.tradeTime > rebuyTime + 43200
+    ) {
+      return false;
+    }
+    const sellWear = sanitizePaintWear(sell.paintWearRaw);
+    const sellNormWear = sellWear.raw ? normalizeWear(sellWear.raw, 10) : null;
+    const sellSeed = sanitizePaintSeed(sell.paintSeed, sellWear.num);
+    if (buyNormWear && sellNormWear && buySeed !== null && sellSeed !== null) {
+      return buyNormWear === sellNormWear && buySeed === sellSeed;
+    }
+    return false;
+  });
+}
+
 export function ingestBuyOrders(
   ctx: SyncIngestionContext,
   buyOrders: UnifiedTradeOrderDTO[],
+  batchSellOrders: readonly UnifiedTradeOrderDTO[] = [],
 ): void {
   const sortedBuys = [...buyOrders].sort((a, b) => a.tradeTime - b.tradeTime);
 
   for (const order of sortedBuys) {
+    if (
+      order.netAmountCents <= 0 ||
+      isRejectedPlatformTradePayload(order.platform, order.rawPayloadJson)
+    ) {
+      continue;
+    }
     ctx.trackTime(order.platform, 'BUY', order.tradeTime);
     const accountId = ctx.accountOf(order.platform);
     const tradeKey = syncOrderKey(order.platform, accountId, 'BUY', order.externalOrderId);
@@ -54,13 +100,22 @@ export function ingestBuyOrders(
     let targetAssetId: string | null = null;
     let createNewAsset = false;
     let matchConfidence: MatchConfidence = 'EXACT';
+    const matchingActiveHeld =
+      decision.fingerprintHash !== null
+        ? ctx.assetsList.find(
+            (asset) =>
+              asset.status !== 'SETTLED' &&
+              asset.purchaseCostCents > 0 &&
+              asset.fingerprintHash === decision.fingerprintHash,
+          )
+        : undefined;
     const alreadyHeld =
-      decision.fingerprintHash !== null &&
-      ctx.assetsList.some(
-        (asset) =>
-          asset.status !== 'SETTLED' &&
-          asset.purchaseCostCents > 0 &&
-          asset.fingerprintHash === decision.fingerprintHash,
+      matchingActiveHeld !== undefined &&
+      !hasInterveningBatchSell(
+        batchSellOrders,
+        matchingActiveHeld.purchaseTime,
+        order.tradeTime,
+        order,
       );
 
     if (decision.kind === 'MATCHED') {

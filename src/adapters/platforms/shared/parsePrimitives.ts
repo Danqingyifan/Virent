@@ -58,9 +58,18 @@ export function toUnixSec(
   const str = String(raw).trim();
   if (!str || str.startsWith('0001-')) return fallbackSec;
 
-  const normalized = /^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}/.test(str)
-    ? `${str.replace(/\s+/, 'T')}+08:00`
-    : str;
+  const hasTz = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(str);
+  let normalized = str;
+  const dtMatch = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[\sT](\d{1,2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?)?/.exec(str);
+  if (dtMatch && !hasTz) {
+    const [, y, m, d, hh, mm, ss] = dtMatch;
+    const pad = (v: string) => v.padStart(2, '0');
+    normalized = hh !== undefined
+      ? `${y}-${pad(m)}-${pad(d)}T${pad(hh)}:${mm}:${ss ?? '00'}+08:00`
+      : `${y}-${pad(m)}-${pad(d)}T00:00:00+08:00`;
+  } else if (/^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}/.test(str)) {
+    normalized = str.replace(/\s+/, 'T');
+  }
   const parsed = Date.parse(normalized);
   if (Number.isFinite(parsed) && parsed > 0) {
     const sec = Math.floor(parsed / 1000);

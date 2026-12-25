@@ -27,6 +27,8 @@ export const itemDictionary = sqliteTable(
   (table) => [
     index('idx_dict_buff_id').on(table.buffGoodsId),
     index('idx_dict_uuyp_id').on(table.uuypTemplateId),
+    index('idx_dict_c5_id').on(table.c5ItemId),
+    index('idx_dict_eco_id').on(table.ecoItemId),
   ],
 );
 
@@ -112,6 +114,7 @@ export const tradeOrders = sqliteTable(
     ),
     index('idx_trade_asset').on(table.assetId),
     index('idx_trade_time').on(table.tradeTime),
+    index('idx_trade_platform_ext_lookup').on(table.platform, table.externalOrderId),
   ],
 );
 
@@ -154,6 +157,7 @@ export const rentalOrders = sqliteTable(
     index('idx_rental_asset').on(table.assetId),
     index('idx_rental_status').on(table.status),
     index('idx_rental_start_time').on(table.startTime),
+    index('idx_rental_platform_ext_lookup').on(table.platform, table.externalLeaseId),
   ],
 );
 

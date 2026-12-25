@@ -13,13 +13,25 @@ const DEFAULT_TIMEOUT_MS = 15000;
 
 const nextRequestByTransport = new WeakMap<typeof fetch, number>();
 
-async function waitForRequestSlot(fetchImpl: typeof fetch): Promise<void> {
-  let waitMs = (nextRequestByTransport.get(fetchImpl) ?? 0) - Date.now();
-  while (waitMs > 0) {
+/**
+ * Shared atomic CSQAQ request-slot reservation (used by both live prices and
+ * historical K-line sync so concurrent requests respect the 1 req/sec limit).
+ */
+export async function waitForCsqaqRequestSlot(
+  fetchImpl: typeof fetch,
+  intervalMs: number = REQUEST_INTERVAL_MS,
+): Promise<void> {
+  const now = Date.now();
+  const scheduled = Math.max(now, nextRequestByTransport.get(fetchImpl) ?? 0);
+  nextRequestByTransport.set(fetchImpl, scheduled + intervalMs);
+  const waitMs = scheduled - now;
+  if (waitMs > 0) {
     await new Promise<void>((resolve) => setTimeout(resolve, waitMs));
-    waitMs = (nextRequestByTransport.get(fetchImpl) ?? 0) - Date.now();
   }
-  nextRequestByTransport.set(fetchImpl, Date.now() + REQUEST_INTERVAL_MS);
+}
+
+async function waitForRequestSlot(fetchImpl: typeof fetch): Promise<void> {
+  await waitForCsqaqRequestSlot(fetchImpl, REQUEST_INTERVAL_MS);
 }
 
 interface CsqaqItemRow {

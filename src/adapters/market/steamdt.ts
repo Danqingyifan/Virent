@@ -111,7 +111,6 @@ export class SteamDTProvider implements IMarketPriceProvider {
     if (nowMs < nextBatch) {
       throw new Error(`SteamDT 批量行情频控，请 ${Math.ceil((nextBatch - nowMs) / 1000)} 秒后重试`);
     }
-    nextBatchByTransport.set(this.fetchImpl, nowMs + BATCH_INTERVAL_MS);
 
     const nowSec = Math.floor(nowMs / 1000);
     const results: ItemMarketPrice[] = [];
@@ -133,6 +132,7 @@ export class SteamDTProvider implements IMarketPriceProvider {
       throw new Error('SteamDT API Key 无效或已过期，请在设置页重新核对');
     }
     if (res.status === 429) {
+      nextBatchByTransport.set(this.fetchImpl, Date.now() + BATCH_INTERVAL_MS);
       const retryAfter = res.headers?.get('Retry-After');
       const limitedAt = Date.now();
       const retryAt = retryAfter && /^\d+$/.test(retryAfter)
@@ -185,6 +185,7 @@ export class SteamDTProvider implements IMarketPriceProvider {
       }
     }
 
+    nextBatchByTransport.set(this.fetchImpl, Date.now() + BATCH_INTERVAL_MS);
     return results;
   }
 

@@ -19,12 +19,6 @@ export type DashboardWidgetId =
 
 export type DashboardWidgetCategory = 'FINANCE' | 'ASSETS' | 'RANKING';
 
-export const WIDGET_CATEGORY_LABELS: Record<DashboardWidgetCategory, Message> = {
-  FINANCE: ['财务与收益', 'Finance and returns'],
-  ASSETS: ['资产与现金', 'Assets and cash'],
-  RANKING: ['榜单与风控', 'Rankings and risk'],
-};
-
 export interface DashboardWidgetMeta {
   id: DashboardWidgetId;
   category: DashboardWidgetCategory;

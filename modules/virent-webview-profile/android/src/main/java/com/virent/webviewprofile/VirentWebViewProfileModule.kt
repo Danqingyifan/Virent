@@ -25,8 +25,23 @@ class VirentWebViewProfileModule : Module() {
       true
     }
 
+    Function("clearPendingProfileIfMatches") { profileName: String? ->
+      val clean = profileName?.trim().orEmpty()
+      val current = System.getProperty("virent.webview.pendingProfile", "").orEmpty()
+      if (current == clean) {
+        System.setProperty("virent.webview.pendingProfile", "")
+        true
+      } else {
+        false
+      }
+    }
+
     Function("getLastBoundProfile") {
       System.getProperty("virent.webview.lastBoundProfile", "Default") ?: "Default"
+    }
+
+    Function("getLastBindError") {
+      System.getProperty("virent.webview.lastBindError", "") ?: ""
     }
 
     AsyncFunction("deleteProfile") { profileName: String ->

@@ -208,7 +208,6 @@ export function clearAllPortfolioData(nowSec = Math.floor(Date.now() / 1000)): v
                 id: item.id,
                 platform: item.platform,
                 label: item.label,
-                useIncognito: Boolean(item.useIncognito),
                 availableBalanceCents: 0,
                 pendingRentCents: 0,
                 frozenBalanceCents: 0,
@@ -270,16 +269,17 @@ export function clearAllPortfolioData(nowSec = Math.floor(Date.now() / 1000)): v
       }
     }
 
-    sqliteDb.execSync(`
-      UPDATE platform_accounts
-      SET available_balance_cents = 0,
-          frozen_balance_cents = 0,
-          pending_rent_cents = 0,
-          is_connected = 0,
-          last_sync_order_time = 0,
-          last_synced_at = NULL,
-          updated_at = ${nowSec};
-    `);
+    sqliteDb.runSync(
+      `UPDATE platform_accounts
+       SET available_balance_cents = 0,
+           frozen_balance_cents = 0,
+           pending_rent_cents = 0,
+           is_connected = 0,
+           last_sync_order_time = 0,
+           last_synced_at = NULL,
+           updated_at = ?`,
+      [nowSec],
+    );
 
     db.insert(appSettings)
       .values({ key: 'demo_seeded', value: 'cleared', updatedAt: nowSec })

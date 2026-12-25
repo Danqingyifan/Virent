@@ -7,8 +7,8 @@ class VirentHoldingsWidgetModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("VirentHoldingsWidget")
 
-    Function("updateHoldingsWidget") { payloadJson: String ->
-      val context = appContext.reactContext ?: return@Function false
+    AsyncFunction("updateHoldingsWidget") { payloadJson: String ->
+      val context = appContext.reactContext ?: return@AsyncFunction false
       try {
         VirentHoldingsWidgetStore.saveRawPayload(context, payloadJson)
         VirentHoldingsWidgetProvider.updateAllWidgets(context)

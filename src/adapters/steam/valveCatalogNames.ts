@@ -28,7 +28,7 @@ function parseName(name: string) {
   if (wear && suffix) text = text.slice(0, suffix.index).trimEnd();
 
   const statTrak = /^(?:★\s*)?stattraktm\s*|\((?:★\s*)?stattraktm\)/i;
-  const souvenir = /^(?:★\s*)?(?:souvenir\s+|纪念品\s*)/i;
+  const souvenir = /^(?:★\s*)?(?:souvenir\s+|纪念品\s*)|\(\s*纪念品\s*\)/i;
   const quality = statTrak.test(text) ? 'STATTRAK' : souvenir.test(text) ? 'SOUVENIR' : null;
   const key = text.replace(statTrak, '').replace(souvenir, '')
     .replace(/^★\s*|\(\s*★\s*\)/g, '').replace(/\s/g, '').toLowerCase();

@@ -7,7 +7,6 @@ import {
   parseVlmTradeJsonResponse,
 } from '@/adapters/ocr/screenshotOrderParser';
 import { testVlmEndpointConnection, VLM_PRESETS } from '@/infra/ai/vlmClient';
-import { buildDateWindowRequest } from '@/adapters/platforms/autoPagination';
 import { AssetRecord, ItemDictionaryRecord } from '@/types/domain';
 
 const mockDict: Record<string, ItemDictionaryRecord> = {
@@ -216,21 +215,5 @@ describe('Vision LLM Screenshot Order Importer', () => {
     expect(batches[0].platform).toBe('ECO');
     expect(batches[0].buyOrders).toHaveLength(1);
     expect(batches[0].buyOrders[0].netAmountCents).toBe(680);
-
-    const shifted = buildDateWindowRequest({
-      url: 'https://www.ecosteam.cn/Api/Order/QuerySelfOrderGoods',
-      reqBody: JSON.stringify({
-        PageIndex: 1,
-        PageSize: 10,
-        StartTime: '2026-11-17 00:00:00',
-        EndTime: '2026-12-17 23:59:59',
-      }),
-      startMs: new Date(2026, 9, 18).getTime(),
-      endMs: new Date(2026, 10, 16).getTime(),
-    });
-    expect(shifted.mutated).toBe(true);
-    const parsedBody = JSON.parse(shifted.body ?? '{}') as Record<string, string>;
-    expect(parsedBody.StartTime).toBe('2026-10-18 00:00:00');
-    expect(parsedBody.EndTime).toBe('2026-11-16 23:59:59');
   });
 });

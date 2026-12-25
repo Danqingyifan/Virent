@@ -30,9 +30,8 @@ export function getAppRuntimeVersionInfo(
   language: AppLanguage = 'zh-CN',
 ): AppRuntimeVersionInfo {
   const appVersion =
-    Updates.runtimeVersion ||
     Constants.expoConfig?.version ||
-    '1.0.0';
+    '1.0.1';
   const channel = Updates.channel || (__DEV__ ? 'dev' : 'local');
   const isOta = Boolean(Updates.isEnabled && !Updates.isEmbeddedLaunch && Updates.updateId);
   const updateShortId = Updates.updateId ? Updates.updateId.slice(0, 8) : null;

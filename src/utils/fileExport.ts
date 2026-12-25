@@ -35,7 +35,7 @@ function isPickerCancelError(error: unknown): boolean {
 /**
  * Formats a `file://` or Android SAF `content://` URI into a readable path string.
  */
-export function formatReadableUriPath(uri: string): string {
+function formatReadableUriPath(uri: string): string {
   let decoded = uri;
   try {
     decoded = decodeURIComponent(uri);

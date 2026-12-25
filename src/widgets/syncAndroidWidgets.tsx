@@ -6,7 +6,6 @@ import {
 } from './widgetData';
 
 const NAV_WIDGET_NAME = 'CSNavWidget';
-const HOLDINGS_WIDGET_NAME = 'CSHoldingsWidget';
 const SYNC_DEBOUNCE_MS = 250;
 
 let pendingTimer: ReturnType<typeof setTimeout> | null = null;
@@ -19,8 +18,8 @@ let pendingSource: PreloadedWidgetSource | undefined;
  */
 export function syncAndroidHomeWidgets(source?: PreloadedWidgetSource): void {
   if (
-    typeof navigator === 'undefined' ||
-    navigator.product !== 'ReactNative'
+    (typeof window !== 'undefined' && typeof document !== 'undefined') ||
+    (typeof process !== 'undefined' && typeof process.versions?.node === 'string')
   ) {
     return;
   }
@@ -42,12 +41,10 @@ export function syncAndroidHomeWidgets(source?: PreloadedWidgetSource): void {
         const [
           { requestWidgetUpdate },
           { CSNavWidget },
-          { CSHoldingsWidget },
           { updateNativeHoldingsWidget },
         ] = await Promise.all([
           import('react-native-android-widget'),
           import('./CSNavWidget'),
-          import('./CSHoldingsWidget'),
           import('../../modules/virent-holdings-widget'),
         ]);
 
@@ -55,35 +52,24 @@ export function syncAndroidHomeWidgets(source?: PreloadedWidgetSource): void {
           ? buildWidgetSnapshotFromState(captured)
           : buildWidgetSnapshotFromDb();
 
-        const pushedNative = updateNativeHoldingsWidget({
-          emptyText: data.emptyHoldingsText,
-          holdings: data.holdings.map((row) => ({
-            id: row.id,
-            title: row.title,
-            subtitle: row.subtitle,
-            valueText: row.valueText,
-            pnlText: row.pnlText,
-            pnlColor: row.pnlColor,
-          })),
-        });
-
-        const tasks: Promise<unknown>[] = [
+        await Promise.all([
+          updateNativeHoldingsWidget({
+            emptyText: data.emptyHoldingsText,
+            holdings: data.holdings.map((row) => ({
+              id: row.id,
+              title: row.title,
+              subtitle: row.subtitle,
+              valueText: row.valueText,
+              pnlText: row.pnlText,
+              pnlColor: row.pnlColor,
+            })),
+          }),
           requestWidgetUpdate({
             widgetName: NAV_WIDGET_NAME,
             renderWidget: () => <CSNavWidget data={data} />,
             widgetNotFound: () => {},
           }),
-        ];
-        if (!pushedNative) {
-          tasks.push(
-            requestWidgetUpdate({
-              widgetName: HOLDINGS_WIDGET_NAME,
-              renderWidget: () => <CSHoldingsWidget data={data} />,
-              widgetNotFound: () => {},
-            }),
-          );
-        }
-        await Promise.all(tasks);
+        ]);
       } catch {
         // Safe fallback in Expo Go or test environments where native widget module is absent
       }

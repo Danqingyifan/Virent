@@ -212,6 +212,7 @@ export function parseSteamCooldownUntil(
 
 export function parseSteamInventoryResponse(
   raw: SteamInventoryRawResponse,
+  nowSec = Math.floor(Date.now() / 1000),
 ): ScannedSteamSkin[] {
   if (!raw.assets || !raw.descriptions) return [];
 
@@ -226,7 +227,11 @@ export function parseSteamInventoryResponse(
     if (!desc || !isTrackableCs2Skin(desc)) continue;
 
     const marketHashName = desc.market_hash_name!.trim();
-    const cooldownUntil = parseSteamCooldownUntil(desc);
+    const rawCooldown = parseSteamCooldownUntil(desc);
+    const cooldownUntil =
+      desc.tradable === 1 && rawCooldown !== null && rawCooldown <= nowSec
+        ? null
+        : rawCooldown;
     const tradable = desc.tradable === 1 && cooldownUntil === null;
 
     out.push({
@@ -268,6 +273,7 @@ export class SteamInventoryAdapter implements ISteamInventoryAdapter {
 
     const allItems: ScannedSteamSkin[] = [];
     let startAssetId: string | undefined;
+    const seenCursors = new Set<string>();
 
     for (let page = 0; page < MAX_PAGES; page++) {
       if (page > 0 && this.pageDelayMs > 0) {
@@ -348,6 +354,23 @@ export class SteamInventoryAdapter implements ISteamInventoryAdapter {
       allItems.push(...parsedPage);
 
       if (raw.more_items === 1 && raw.last_assetid) {
+        if (seenCursors.has(raw.last_assetid)) {
+          logDiag('WARN', 'STEAM', `Steam 库存分页游标重复 (${raw.last_assetid})，已终止翻页`, {
+            steamId64: cleanId,
+            page: page + 1,
+          });
+          break;
+        }
+        seenCursors.add(raw.last_assetid);
+        if (page + 1 >= MAX_PAGES) {
+          logDiag(
+            'WARN',
+            'STEAM',
+            `Steam 库存超过单次最大扫描上限（${MAX_PAGES * PAGE_COUNT} 件），后续饰品已截断`,
+            { steamId64: cleanId, fetchedCount: allItems.length },
+          );
+          break;
+        }
         startAssetId = raw.last_assetid;
       } else {
         break;

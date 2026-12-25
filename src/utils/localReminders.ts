@@ -40,9 +40,16 @@ export interface ScheduledReminderItem {
 }
 
 function isReactNativeRuntime(): boolean {
-  return (
-    typeof navigator !== 'undefined' && navigator.product === 'ReactNative'
-  );
+  if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+    return false;
+  }
+  if (
+    typeof process !== 'undefined' &&
+    typeof process.versions?.node === 'string'
+  ) {
+    return false;
+  }
+  return true;
 }
 
 export function loadLocalReminderConfig(): LocalReminderConfig {
@@ -133,7 +140,12 @@ export function buildReminderScheduleItems(params: {
         triggerSec = Math.max(nowSec + 300, activeRental.expectedEndTime - 3600);
       }
 
-      const isLeadDay = params.config.notifyDaysBefore > 0;
+      const triggerDate = new Date(triggerSec * 1000);
+      const endDate = new Date(activeRental.expectedEndTime * 1000);
+      const isLeadDay =
+        triggerDate.getFullYear() !== endDate.getFullYear() ||
+        triggerDate.getMonth() !== endDate.getMonth() ||
+        triggerDate.getDate() !== endDate.getDate();
       items.push({
         id: `rent-${activeRental.id}`,
         kind: 'RENTAL_EXPIRING',
@@ -229,7 +241,10 @@ async function clearManagedReminders(
   );
 }
 
-export async function syncLocalReminderNotifications(params: {
+let reminderSyncChain: Promise<number> = Promise.resolve(0);
+let reminderSyncSeq = 0;
+
+export function syncLocalReminderNotifications(params: {
   assets: AssetRecord[];
   rentalsByAsset: Record<string, RentalOrderRecord[]>;
   dictionaryMap: Record<string, ItemDictionaryRecord>;
@@ -237,47 +252,62 @@ export async function syncLocalReminderNotifications(params: {
   config?: LocalReminderConfig;
   nowSec?: number;
 }): Promise<number> {
-  const Notifications = await loadNotificationsModule();
-  if (!Notifications) return 0;
+  const mySeq = ++reminderSyncSeq;
+  const next = reminderSyncChain
+    .catch(() => 0)
+    .then(async () => {
+      if (mySeq !== reminderSyncSeq) return 0;
+      const Notifications = await loadNotificationsModule();
+      if (!Notifications || mySeq !== reminderSyncSeq) return 0;
 
-  const config = params.config ?? loadLocalReminderConfig();
-  await clearManagedReminders(Notifications);
+      const config = params.config ?? loadLocalReminderConfig();
+      await clearManagedReminders(Notifications);
 
-  if (!config.enabled) return 0;
+      if (!config.enabled || mySeq !== reminderSyncSeq) return 0;
 
-  const perms = await Notifications.getPermissionsAsync();
-  if (perms.status !== 'granted') return 0;
+      const perms = await Notifications.getPermissionsAsync();
+      if (perms.status !== 'granted' || mySeq !== reminderSyncSeq) return 0;
 
-  const schedule = buildReminderScheduleItems({
-    assets: params.assets,
-    rentalsByAsset: params.rentalsByAsset,
-    dictionaryMap: params.dictionaryMap,
-    language: params.language,
-    config,
-    nowSec: params.nowSec,
-  });
+      const schedule = buildReminderScheduleItems({
+        assets: params.assets,
+        rentalsByAsset: params.rentalsByAsset,
+        dictionaryMap: params.dictionaryMap,
+        language: params.language,
+        config,
+        nowSec: params.nowSec,
+      });
 
-  for (const item of schedule) {
-    await Notifications.scheduleNotificationAsync({
-      content: {
-        title: item.title,
-        body: item.body,
-        data: {
-          source: REMINDER_SOURCE_TAG,
-          assetId: item.assetId,
-          kind: item.kind,
-        },
-        sound: 'default',
-      },
-      trigger: {
-        type: Notifications.SchedulableTriggerInputTypes.DATE,
-        date: new Date(item.triggerSec * 1000),
-        channelId: REMINDER_CHANNEL_ID,
-      },
+      let scheduled = 0;
+      for (const item of schedule) {
+        if (mySeq !== reminderSyncSeq) break;
+        try {
+          await Notifications.scheduleNotificationAsync({
+            content: {
+              title: item.title,
+              body: item.body,
+              data: {
+                source: REMINDER_SOURCE_TAG,
+                assetId: item.assetId,
+                kind: item.kind,
+              },
+              sound: 'default',
+            },
+            trigger: {
+              type: Notifications.SchedulableTriggerInputTypes.DATE,
+              date: new Date(item.triggerSec * 1000),
+              channelId: REMINDER_CHANNEL_ID,
+            },
+          });
+          scheduled += 1;
+        } catch {
+          // Skip past/unschedulable trigger without aborting remaining reminders
+        }
+      }
+
+      return scheduled;
     });
-  }
-
-  return schedule.length;
+  reminderSyncChain = next;
+  return next;
 }
 
 export async function requestAndEnableLocalReminders(params: {
@@ -289,7 +319,6 @@ export async function requestAndEnableLocalReminders(params: {
 }): Promise<{ granted: boolean; scheduledCount: number }> {
   const Notifications = await loadNotificationsModule();
   if (!Notifications) {
-    saveLocalReminderConfig(params.config);
     return { granted: false, scheduledCount: 0 };
   }
 

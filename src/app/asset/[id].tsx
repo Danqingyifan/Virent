@@ -326,6 +326,19 @@ export default function AssetDetailScreen() {
       Alert.alert(t(copy.invalidInput), t(copy.invalidDate));
       return;
     }
+    const trimmedWear = editWearRaw.trim();
+    if (trimmedWear) {
+      const parsedWear = Number(trimmedWear);
+      if (
+        !/^(?:0(?:\.\d+)?|1(?:\.0+)?|\.\d+)$/.test(trimmedWear) ||
+        !Number.isFinite(parsedWear) ||
+        parsedWear < 0 ||
+        parsedWear > 1
+      ) {
+        Alert.alert(t(copy.invalidInput), t(copy.invalidWear));
+        return;
+      }
+    }
     const parsedSeed = editSeedStr.trim()
       ? Number.parseInt(editSeedStr.trim(), 10)
       : null;
@@ -342,7 +355,7 @@ export default function AssetDetailScreen() {
       purchaseTime: parsedTime,
       purchasePlatform: editPlatform,
       notes: editNotes.trim() || null,
-      paintWearRaw: editWearRaw.trim() || null,
+      paintWearRaw: trimmedWear || null,
       paintSeed: parsedSeed,
       phaseTag: editPhaseTag.trim() || null,
     });

@@ -467,12 +467,16 @@ export default function AssetsScreen() {
     () => displayedAssets.map((a) => a.id),
     [displayedAssets],
   );
+  const visibleAssetIdSet = useMemo(
+    () => new Set(allVisibleAssetIds),
+    [allVisibleAssetIds],
+  );
   const allVisibleSelected =
     allVisibleAssetIds.length > 0 &&
     allVisibleAssetIds.every((id) => selectedAssetIds.has(id));
   const selectedIdsList = useMemo(
-    () => Array.from(selectedAssetIds),
-    [selectedAssetIds],
+    () => Array.from(selectedAssetIds).filter((id) => visibleAssetIdSet.has(id)),
+    [selectedAssetIds, visibleAssetIdSet],
   );
 
   const orderedKeyGroups = useMemo(
@@ -488,6 +492,7 @@ export default function AssetsScreen() {
     handleContentSizeChange: handleDragContentSizeChange,
     registerRowLayout: registerDragRowLayout,
     clearRowLayouts: clearAssetRowLayouts,
+    pruneRowLayouts: pruneAssetRowLayouts,
     setListOriginY: setDragListOriginY,
     startDragAtIndex,
     endDrag: endDragSelect,
@@ -501,16 +506,7 @@ export default function AssetsScreen() {
   useEffect(() => {
     setDragListOriginY(0);
     clearAssetRowLayouts();
-  }, [
-    categoryFilter,
-    clearAssetRowLayouts,
-    filter,
-    purposeFilter,
-    setDragListOriginY,
-    sortBy,
-    stackSameItems,
-    viewMode,
-  ]);
+  }, [clearAssetRowLayouts, setDragListOriginY, viewMode]);
 
   const listRows = useMemo<HoldingsRowItem[]>(() => {
     if (viewMode === 'GRID') {
@@ -536,6 +532,10 @@ export default function AssetsScreen() {
       left: group,
     }));
   }, [displayedGroups, viewMode]);
+
+  useEffect(() => {
+    pruneAssetRowLayouts(listRows.length);
+  }, [listRows.length, pruneAssetRowLayouts]);
 
   const exitSelectionMode = () => {
     endDragSelect();

@@ -839,15 +839,14 @@ describe('User-Driven Current-Page WebView Capture', () => {
     expect(singleWornGun.chunk.sellOrders).toHaveLength(1);
   });
 
-  it('uses TotalRecord and skips ECO 30-day rolling windows when start/end dates are blank', () => {
+  it('uses TotalRecord and does not include deprecated ECO 30-day rolling windows', () => {
     const script = buildAutoPaginateScript({
       platform: 'ECO',
       category: 'LEASE',
       targetUrl: '/Api/Rent/QueryOrders',
     });
     expect(script).toContain('obj.TotalRecord');
-    expect(script).toContain(
-      'probeWin.mutated && probeWin.origStartMs !== null && probeWin.origEndMs !== null',
-    );
+    expect(script).not.toContain('ECO_WINDOWS');
+    expect(script).not.toContain('applyDateWindow');
   });
 });

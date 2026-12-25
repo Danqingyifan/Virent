@@ -151,9 +151,12 @@ export function computeAssetMetrics(
   }
 
   const rentingDays = mergeTimeIntervalsToDays(rentingIntervals);
-  const rawCooldownDays = mergeTimeIntervalsToDays(cooldownIntervals);
+  const occupiedDays = mergeTimeIntervalsToDays([
+    ...rentingIntervals,
+    ...cooldownIntervals,
+  ]);
   const cooldownDays = Math.min(
-    rawCooldownDays,
+    Math.max(0, occupiedDays - rentingDays),
     Math.max(0, holdingDays - rentingDays),
   );
   const idleDays = Math.max(0, holdingDays - rentingDays - cooldownDays);
@@ -162,7 +165,9 @@ export function computeAssetMetrics(
   const marketFloorValueCents =
     asset.status === 'SETTLED'
       ? asset.settledNetCents ?? 0
-      : quote?.sellFloorCents ?? asset.purchaseCostCents;
+      : quote && quote.sellFloorCents > 0
+        ? quote.sellFloorCents
+        : asset.purchaseCostCents;
   const { bidCents, bidPlatform } = resolveSnapshotBid(quote);
   const effectivePlatform =
     bidPlatform ?? quote?.primaryPlatform ?? fallbackPlatform;

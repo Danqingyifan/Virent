@@ -20,8 +20,6 @@ export const assetCardMessages = {
   missingPurchaseCost: ["缺买入价", "Cost missing"],
   totalCost: ["总买", "Total cost"],
   purchaseCost: ["买", "Cost"],
-  stackCount: ["共 {0} 件", "Items: {0}"],
-  apr: ["年化 {0}", "APR {0}"],
   avgCost: ["均买 {0}", "Avg {0}"],
   avgCostChip: ["均价 {0}", "Avg cost {0}"],
   unitFloorChip: ["单价 {0}", "Unit {0}"],

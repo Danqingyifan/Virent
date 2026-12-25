@@ -213,6 +213,23 @@ export function buildPortfolioNavHistory(
         .sort((a, b) => a.withdrawTime - b.withdrawTime)
     : [];
 
+  const withdrawFeeRate = getWithdrawFeeRateForPlatform(
+    feeConfig,
+    primaryValuationPlatform,
+  );
+  let accountsCashFloorCents = 0;
+  let accountsCashLiqCents = 0;
+  for (const acc of accounts) {
+    const raw = acc.availableBalanceCents + acc.pendingRentCents;
+    accountsCashFloorCents += raw;
+    const wdRate = getWithdrawFeeRateForPlatform(feeConfig, acc.platform);
+    accountsCashLiqCents += Math.round(raw * (1 - wdRate));
+  }
+  const cashLiqRatio =
+    accountsCashFloorCents > 0
+      ? accountsCashLiqCents / accountsCashFloorCents
+      : 1 - withdrawFeeRate;
+
   const hasAnyKlineData = Boolean(
     itemPriceHistory &&
       Object.values(itemPriceHistory).some((list) => list.length > 0),
@@ -241,7 +258,8 @@ export function buildPortfolioNavHistory(
         wCursor += 1;
       }
       const activeFloor = row.inInventoryValCents + row.rentingValCents + row.cooldownValCents;
-      const activeLiq = Math.max(0, row.navLiquidationCents - row.cashTotalCents);
+      const estCashLiq = Math.round(row.cashTotalCents * cashLiqRatio);
+      const activeLiq = Math.max(0, row.navLiquidationCents - estCashLiq);
       map.set(row.snapshotDate, {
         date: row.snapshotDate,
         navFloorCents: row.navFloorCents,
@@ -289,6 +307,7 @@ export function buildPortfolioNavHistory(
     ? rentalOrders
         .filter(
           (r) =>
+            Boolean(r.assetId) &&
             r.matchConfidence !== 'IGNORED' &&
             r.matchConfidence !== 'PENDING_CONFIRM' &&
             r.netRentCents + r.compensationCents > 0 &&
@@ -314,16 +333,6 @@ export function buildPortfolioNavHistory(
       earliestSec = recSec;
     }
   }
-  if (itemPriceHistory) {
-    for (const list of Object.values(itemPriceHistory)) {
-      if (list.length > 0) {
-        const kSec = parseDateKeySec(list[0].priceDate);
-        if (!Number.isFinite(earliestSec) || kSec < earliestSec) {
-          earliestSec = kSec;
-        }
-      }
-    }
-  }
 
   if (!Number.isFinite(earliestSec)) {
     return currentNavFloorCents !== undefined
@@ -335,6 +344,8 @@ export function buildPortfolioNavHistory(
               currentNavLiquidationCents ?? currentNavFloorCents,
             costBasisCents: currentActiveCostCents ?? 0,
             cumNetRentCents: currentCumNetRentCents,
+            openPnlFloorCents: currentOpenPnlFloorCents,
+            openPnlLiquidationCents: currentOpenPnlLiquidationCents,
             isRecordedSnapshot: true,
           },
         ]
@@ -351,29 +362,11 @@ export function buildPortfolioNavHistory(
       : todayKey;
 
   // Baseline wallet cash for unrecorded historical days.
-  let accountsCashFloorCents = 0;
-  let accountsCashLiqCents = 0;
-  for (const acc of accounts) {
-    const raw = acc.availableBalanceCents + acc.pendingRentCents;
-    accountsCashFloorCents += raw;
-    const wdRate = getWithdrawFeeRateForPlatform(feeConfig, acc.platform);
-    accountsCashLiqCents += Math.round(raw * (1 - wdRate));
-  }
   const cashFloorBaselineCents =
     earliestRecordedCashCents ?? currentCashTotalCents ?? accountsCashFloorCents;
-  const cashLiqBaselineCents =
-    accountsCashFloorCents > 0
-      ? Math.round(
-          cashFloorBaselineCents *
-            (accountsCashLiqCents / accountsCashFloorCents),
-        )
-      : cashFloorBaselineCents;
+  const cashLiqBaselineCents = Math.round(cashFloorBaselineCents * cashLiqRatio);
 
   const sellFeeRate = getSellFeeRateForPlatform(
-    feeConfig,
-    primaryValuationPlatform,
-  );
-  const withdrawFeeRate = getWithdrawFeeRateForPlatform(
     feeConfig,
     primaryValuationPlatform,
   );
@@ -439,9 +432,10 @@ export function buildPortfolioNavHistory(
           recorded.inInventoryValCents +
           recorded.rentingValCents +
           recorded.cooldownValCents;
+        const estCashLiq = Math.round(recorded.cashTotalCents * cashLiqRatio);
         const activeLiq = Math.max(
           0,
-          recorded.navLiquidationCents - recorded.cashTotalCents,
+          recorded.navLiquidationCents - estCashLiq,
         );
         points.push({
           date: cursorKey,
@@ -466,6 +460,8 @@ export function buildPortfolioNavHistory(
       } else {
         let activeItemsFloorCents = 0;
         let activeItemsLiqCents = 0;
+        let costedItemsFloorCents = 0;
+        let costedItemsLiqCents = 0;
         let costCents = 0;
         let ownedCount = 0;
         let pricedCount = 0;
@@ -485,16 +481,24 @@ export function buildPortfolioNavHistory(
             cursorKey,
             cursorEpochDay,
           );
+          let itemFloor = 0;
+          let itemLiq = 0;
           if (klinePrice !== null) {
             pricedCount += 1;
             pricedCostCents += cost;
-            activeItemsFloorCents += klinePrice;
-            activeItemsLiqCents += Math.round(klinePrice * liqFactor);
+            itemFloor = klinePrice;
+            itemLiq = Math.round(klinePrice * liqFactor);
           } else {
             // Minor unpriced leftovers retain cost basis (or live quote if zero-cost)
             const fallback = cost > 0 ? cost : asset.fallbackQuote;
-            activeItemsFloorCents += fallback;
-            activeItemsLiqCents += Math.round(fallback * liqFactor);
+            itemFloor = fallback;
+            itemLiq = Math.round(fallback * liqFactor);
+          }
+          activeItemsFloorCents += itemFloor;
+          activeItemsLiqCents += itemLiq;
+          if (cost > 0) {
+            costedItemsFloorCents += itemFloor;
+            costedItemsLiqCents += itemLiq;
           }
         }
 
@@ -517,13 +521,13 @@ export function buildPortfolioNavHistory(
             costBasisCents: costCents,
             cumNetRentCents: hasRentInfo ? runningCumNetRentCents : undefined,
             openPnlFloorCents:
-              activeItemsFloorCents -
+              costedItemsFloorCents -
               costCents +
               runningCumNetRentCents +
               runningSettledPnlCents -
               runningWithdrawFeeCents,
             openPnlLiquidationCents:
-              activeItemsLiqCents -
+              costedItemsLiqCents -
               costCents +
               runningCumNetRentCents +
               runningSettledPnlCents -

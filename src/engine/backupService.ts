@@ -65,6 +65,7 @@ export function buildSanitizedBackupPayload(): PortfolioBackupPayload {
   const sanitizedAccounts = rawAccounts.map((acc) => ({
     ...acc,
     secureCredKey: null,
+    isConnected: 0,
   }));
 
   return {
@@ -171,8 +172,17 @@ function parseAndValidateBackupPayload(
     !payload ||
     payload.schemaVersion !== 1 ||
     !payload.tables ||
+    !Array.isArray(payload.tables.itemDictionary) ||
+    !Array.isArray(payload.tables.platformAccounts) ||
     !Array.isArray(payload.tables.assets) ||
-    !Array.isArray(payload.tables.itemDictionary)
+    !Array.isArray(payload.tables.tradeOrders) ||
+    !Array.isArray(payload.tables.rentalOrders) ||
+    !Array.isArray(payload.tables.cashflowLedger) ||
+    !Array.isArray(payload.tables.priceSnapshots) ||
+    !Array.isArray(payload.tables.portfolioDailyNav) ||
+    !Array.isArray(payload.tables.appSettings) ||
+    (payload.tables.itemPriceHistory !== undefined &&
+      !Array.isArray(payload.tables.itemPriceHistory))
   ) {
     throw new Error('不支持的备份结构版本');
   }
@@ -206,7 +216,7 @@ function applyRestoredPayloadToDb(
     }
     for (const row of t.platformAccounts) {
       db.insert(platformAccounts)
-        .values({ ...row, secureCredKey: null })
+        .values({ ...row, secureCredKey: null, isConnected: 0 })
         .run();
     }
     for (const row of t.assets) {

@@ -13,10 +13,8 @@ import {
   restoreIgnoredRecycleBinEntry,
 } from '@/db/repositories/portfolioRepo';
 import {
-  exportEncryptedBackupJson,
   exportEncryptedBackupJsonAsync,
   exportPortfolioCsv,
-  restoreEncryptedBackupJson,
   restoreEncryptedBackupJsonAsync,
 } from '@/engine/backupService';
 import type {
@@ -36,9 +34,7 @@ type PendingAndRecycleSlice = Pick<
   | 'restoreIgnoredEntry'
   | 'batchRestoreIgnoredEntries'
   | 'clearIgnoredEntries'
-  | 'exportEncryptedBackup'
   | 'exportEncryptedBackupAsync'
-  | 'restoreEncryptedBackup'
   | 'restoreEncryptedBackupAsync'
   | 'rebuildCashflowLedger'
   | 'generateCsvExport'
@@ -103,20 +99,8 @@ export function createPendingAndRecycleSlice(
       get().refresh();
     },
 
-    exportEncryptedBackup: (passphrase) => {
-      return exportEncryptedBackupJson(passphrase);
-    },
-
     exportEncryptedBackupAsync: (passphrase, onProgress) => {
       return exportEncryptedBackupJsonAsync(passphrase, onProgress);
-    },
-
-    restoreEncryptedBackup: (rawJson, passphrase) => {
-      const report = restoreEncryptedBackupJson(rawJson, passphrase);
-      repairLegacySettlements();
-      rebuildCashflowLedgerFromOrders();
-      get().refresh();
-      return report;
     },
 
     restoreEncryptedBackupAsync: async (rawJson, passphrase, onProgress) => {

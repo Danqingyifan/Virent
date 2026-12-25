@@ -176,6 +176,15 @@ const EXACT_ERRORS_EN: Record<string, string> = {
     'Configure the vision model endpoint URL and model name first.',
   '模型未返回任何识别文本，请更换更清晰的截图重试':
     'The model returned no text. Retry with a clearer screenshot.',
+  '视觉模型未返回合法的 JSON 数组，请重试或更换模型':
+    'The vision model did not return a valid JSON array. Retry or switch models.',
+  '已取消识别': 'Recognition cancelled.',
+  '正在扫描 Steam 库存，请稍候完成后再试':
+    'Steam inventory scan is already running. Please wait.',
+  '备份文件过大（超过 50MB），请确认选择的是正确的加密备份文件':
+    'Backup file exceeds 50 MB. Make sure you selected a valid encrypted backup file.',
+  '当前运行环境缺少安全随机数生成器 (CSPRNG)，无法安全加密备份':
+    'No secure random generator (CSPRNG) available to encrypt backup.',
 };
 
 const PATTERN_ERRORS_EN: readonly [RegExp, string][] = [
@@ -186,6 +195,10 @@ const PATTERN_ERRORS_EN: readonly [RegExp, string][] = [
   [
     /^SteamDT 行情请求失败\s*\(HTTP\s*(\d+)\)$/,
     'SteamDT quote request failed (HTTP $1).',
+  ],
+  [
+    /^SteamDT 批量行情失败\s*\(HTTP\s*(\d+)\)$/,
+    'SteamDT batch quote failed (HTTP $1).',
   ],
   [
     /^SteamDT K线请求失败\s*\(HTTP\s*(\d+)\)$/,
@@ -205,16 +218,51 @@ const PATTERN_ERRORS_EN: readonly [RegExp, string][] = [
     'CSQAQ history chart request failed (HTTP $1).',
   ],
   [/^CSQAQ 返回异常:\s*(.+)$/, 'CSQAQ error: $1'],
+  [/^CSQAQ 鉴权或白名单失败[:：]\s*(.+)$/, 'CSQAQ auth or IP whitelist error: $1'],
   [
     /^读取 Steam 库存网络异常：(.+)（详情已记入诊断日志）$/,
     'Steam inventory network error: $1 (details saved in Diagnostics logs).',
   ],
   [
+    /^连接 Steam 社区超时或被中断\s*\((\d+)s\)[\s\S]*$/,
+    'Steam Community timed out or was interrupted ($1s). Check your proxy/network and retry.',
+  ],
+  [
     /^读取 Steam 库存失败\s*\(HTTP\s*(\d+)\)$/,
     'Failed to fetch Steam inventory (HTTP $1).',
   ],
+  [
+    /^视觉模型接口返回 HTTP\s*(\d+)：(.+)$/,
+    'Vision API returned HTTP $1: $2',
+  ],
+  [
+    /^视觉模型返回了非 JSON 响应：(.+)$/,
+    'Vision API returned a non-JSON response: $1',
+  ],
+  [
+    /^视觉模型识别超时（(\d+)\s*秒）[\s\S]*$/,
+    'Vision recognition timed out ($1s). Check your network or split long screenshots.',
+  ],
   [/^模型返回错误：(.+)$/, 'Model error: $1'],
 ];
+
+function translateSingleErrorSegmentEn(segment: string): string {
+  const trimmed = segment.trim();
+  if (!trimmed) return trimmed;
+  const providerMatch = /^(STEAMDT|CSQAQ|CLOUD_GATEWAY):\s*(.+)$/.exec(trimmed);
+  const prefix = providerMatch ? `${providerMatch[1]}: ` : '';
+  const body = providerMatch ? providerMatch[2].trim() : trimmed;
+
+  const exact = EXACT_ERRORS_EN[body];
+  if (exact) return `${prefix}${exact}`;
+
+  for (const [pattern, replacement] of PATTERN_ERRORS_EN) {
+    if (pattern.test(body)) {
+      return `${prefix}${body.replace(pattern, replacement)}`;
+    }
+  }
+  return trimmed;
+}
 
 /**
  * Extracts a displayable error message and maps known Chinese backend/domain
@@ -231,11 +279,12 @@ export function localizeErrorMessage(
   const exact = EXACT_ERRORS_EN[trimmed];
   if (exact) return exact;
 
-  for (const [pattern, replacement] of PATTERN_ERRORS_EN) {
-    if (pattern.test(trimmed)) {
-      return trimmed.replace(pattern, replacement);
-    }
+  if (trimmed.includes(' · ')) {
+    return trimmed
+      .split(' · ')
+      .map(translateSingleErrorSegmentEn)
+      .join(' · ');
   }
 
-  return raw;
+  return translateSingleErrorSegmentEn(trimmed);
 }

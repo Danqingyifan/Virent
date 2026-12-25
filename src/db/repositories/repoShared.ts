@@ -93,3 +93,66 @@ export function getLockedTradeFeeIds(): Set<string> {
     .where(eq(appSettings.key, 'fee_locked_trade_ids')).get();
   return new Set(parseSettingJson<string[]>(row?.value, []));
 }
+
+/**
+ * Resolves a fingerprint hash that will not violate the partial UNIQUE index
+ * `idx_assets_fingerprint` (active non-SETTLED assets).
+ */
+export function resolveSafeFingerprintHash(
+  candidateHash: string | null | undefined,
+  excludeAssetId?: string,
+): string | null {
+  if (!candidateHash) return null;
+  const sqliteDb = getSqliteDb();
+  const clash = excludeAssetId
+    ? sqliteDb.getFirstSync<{ id: string }>(
+        `SELECT id FROM assets
+         WHERE fingerprint_hash = ? AND status != 'SETTLED' AND id != ?
+         LIMIT 1`,
+        [candidateHash, excludeAssetId],
+      )
+    : sqliteDb.getFirstSync<{ id: string }>(
+        `SELECT id FROM assets
+         WHERE fingerprint_hash = ? AND status != 'SETTLED'
+         LIMIT 1`,
+        [candidateHash],
+      );
+  return clash ? null : candidateHash;
+}
+
+/**
+ * Closes any still-ACTIVE / RETURNING rentals on an asset when it settles,
+ * keeping rental lifecycle state consistent with SETTLED holdings.
+ */
+export function closeActiveRentalsOnSettlementInTx(
+  assetId: string,
+  settledTime: number,
+  nowSec: number,
+): void {
+  const sqliteDb = getSqliteDb();
+  sqliteDb.runSync(
+    `UPDATE rental_orders
+     SET status = 'COMPLETED',
+         actual_return_time = COALESCE(actual_return_time, ?),
+         cooldown_end_time = NULL,
+         updated_at = ?
+     WHERE asset_id = ? AND status IN ('ACTIVE', 'RETURNING')`,
+    [settledTime, nowSec, assetId],
+  );
+}
+
+/**
+ * Unbinds IGNORED trade/rental order foreign keys before deleting an asset row
+ * so `PRAGMA foreign_keys = ON` never fails with SQLITE_CONSTRAINT_FOREIGNKEY.
+ */
+export function unbindIgnoredOrdersFromAssetInTx(assetId: string): void {
+  const sqliteDb = getSqliteDb();
+  sqliteDb.runSync(
+    `UPDATE trade_orders SET asset_id = NULL WHERE asset_id = ? AND match_confidence = 'IGNORED'`,
+    [assetId],
+  );
+  sqliteDb.runSync(
+    `UPDATE rental_orders SET asset_id = NULL WHERE asset_id = ? AND match_confidence = 'IGNORED'`,
+    [assetId],
+  );
+}

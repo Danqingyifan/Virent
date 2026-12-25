@@ -31,9 +31,7 @@ export {
 } from '@/db/repositories/recycleBinRepo';
 
 export {
-  addDepositRecord,
   addWithdrawalRecord,
-  deleteDepositRecord,
   deleteWithdrawalRecord,
   findOrCreateDictionaryForSync,
   loadFullPortfolioState,
@@ -47,7 +45,6 @@ export {
   updatePlatformWalletBalance,
   upsertDictionaryEntryIfMissing,
   upsertPriceSnapshots,
-  type AddDepositInput,
   type AddWithdrawalInput,
   type FullPortfolioSnapshot,
 } from '@/db/repositories/settingsAndWalletRepo';
@@ -124,5 +121,6 @@ export {
 export {
   reconcileLedger,
   repairLegacySettlements,
+  repairLegacySettlementsOnBoot,
   type LedgerReconcileReport,
 } from '@/db/repositories/reconcileRepo';

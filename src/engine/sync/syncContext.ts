@@ -93,6 +93,7 @@ export interface SyncIngestionContext {
   readonly touchedRentalAssetIds: Set<string>;
   readonly feeConfig: FeeConfig;
   readonly lockedRentalFees: Set<string>;
+  readonly itemNames: Map<string, { marketHashName: string; cnName: string }>;
   readonly seen: OrderSyncCursors;
   readonly counters: SyncIngestionCounters;
   getLatestOrderTime: () => number | null;
@@ -134,6 +135,9 @@ export function createSyncIngestionContext(
 ): SyncIngestionContext {
   const initialState = loadFullPortfolioState();
   const assetsList = [...initialState.assets];
+  const itemNames = new Map<string, { marketHashName: string; cnName: string }>(
+    initialState.dictionary.map((item) => [item.canonicalId, item]),
+  );
   const saleEvidenceByAsset = new Map<string, UnifiedTradeOrderDTO>();
 
   if (batch.buyOrders.length > 0) {
@@ -145,7 +149,7 @@ export function createSyncIngestionContext(
     for (const order of initialState.tradeOrders) {
       const asset = order.assetId && assetsToBackfill.get(order.assetId);
       if (!asset || order.direction === 'BUY' || order.matchConfidence === 'IGNORED') continue;
-      const sale = parseStoredSale(order);
+      const sale = parseStoredSale(order, itemNames.get(order.canonicalId));
       if (!sale) continue;
       saleEvidenceByAsset.set(asset.id, sale);
       const wear = sanitizePaintWear(sale.paintWearRaw);
@@ -154,10 +158,6 @@ export function createSyncIngestionContext(
       asset.paintSeed ??= sanitizePaintSeed(sale.paintSeed, wear.num);
     }
   }
-
-  const itemNames = new Map<string, { marketHashName: string; cnName: string }>(
-    initialState.dictionary.map((item) => [item.canonicalId, item]),
-  );
   const rentalsByAsset = buildRentalsByAssetMap(initialState.rentalOrders);
   const purchasesByAsset = new Map(
     initialState.tradeOrders
@@ -182,7 +182,7 @@ export function createSyncIngestionContext(
     const sale = saleEvidenceByAsset.get(assetId);
     if (sale) addIds(ids, sale);
     if (purchase) {
-      const parsedBuy = parseStoredBuy(purchase);
+      const parsedBuy = parseStoredBuy(purchase, itemNames.get(purchase.canonicalId));
       if (parsedBuy) addIds(ids, parsedBuy);
     }
     for (const rental of rentalsByAsset[assetId] ?? []) {
@@ -306,6 +306,7 @@ export function createSyncIngestionContext(
     touchedRentalAssetIds: new Set<string>(),
     feeConfig: initialState.feeConfig,
     lockedRentalFees: batch.rentalOrders.length > 0 ? getLockedRentalFeeIds() : new Set<string>(),
+    itemNames,
     seen,
     counters: {
       buysImported: 0,

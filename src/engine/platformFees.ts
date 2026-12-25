@@ -84,6 +84,9 @@ export function getWithdrawFeeRateForPlatform(
   feeConfig: FeeConfig,
   platform?: PlatformCode | ValuationPlatform | null,
 ): number {
+  if (platform === 'OFFLINE' || platform === 'MANUAL') {
+    return 0;
+  }
   if (isTradingPlatformCode(platform)) {
     const configured = feeConfig.withdrawFeeRates?.[platform];
     if (typeof configured === 'number' && Number.isFinite(configured)) {

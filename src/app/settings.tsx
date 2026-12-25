@@ -222,6 +222,7 @@ export default function SettingsScreen() {
           <Pressable
             hitSlop={10}
             onPress={() => {
+              if (recycleBackRef.current?.()) return;
               setIsRecycleDragging(false);
               setActivePage('HOME');
             }}

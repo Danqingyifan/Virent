@@ -31,7 +31,7 @@ import {
   DateRangeFilterModal,
 } from '@/components/orders/OrderBatchModals';
 import { itemDisplayName } from '@/i18n/itemName';
-import type { Message } from '@/i18n/language';
+import type { AppLanguage, Message, Translate } from '@/i18n/language';
 import { orderMessages as copy } from '@/i18n/messages/orders';
 import { holdingsMessages as categoryCopy } from '@/i18n/messages/holdings';
 import { useTranslation } from '@/i18n/useTranslation';
@@ -39,6 +39,7 @@ import { usePortfolioStore } from '@/stores/usePortfolioStore';
 import { COLORS, formatShortDate, PLATFORM_META, RADIUS, SPACING } from '@/theme/tokens';
 import { parseDateBoundarySec } from '@/utils/dateInput';
 import {
+  type AssetRecord,
   type HoldingCategoryKey,
   matchesHoldingCategory,
   type PlatformCode,
@@ -70,6 +71,373 @@ function formatFeePctSuffix(grossCents: number, feeCents: number): string {
   if (grossCents <= 0 || feeCents <= 0) return '';
   return ` (${Number(((feeCents / grossCents) * 100).toFixed(1))}%)`;
 }
+
+interface RentalOrderCardProps {
+  order: RentalOrderRecord;
+  index: number;
+  name: string;
+  assetId?: string;
+  selectionMode: boolean;
+  isSelected: boolean;
+  t: Translate;
+  onStartDrag: (index: number, selectionMode: boolean) => void;
+  onToggleSelect: (rowId: string) => void;
+  onEditRental: (order: RentalOrderRecord) => void;
+  onDeleteRental: (order: RentalOrderRecord) => void;
+}
+
+const RentalOrderCard = React.memo(function RentalOrderCard({
+  order,
+  index,
+  name,
+  assetId,
+  selectionMode,
+  isSelected,
+  t,
+  onStartDrag,
+  onToggleSelect,
+  onEditRental,
+  onDeleteRental,
+}: RentalOrderCardProps) {
+  const platform = PLATFORM_META[order.platform];
+  const date = formatShortDate(order.startTime);
+  const orderDetail = `${t(copy.rentalStatus[order.status])} · ${t(copy.leaseDuration, order.leaseDays)}`;
+  const isC5Subleased = Boolean(order.isSubleased);
+  const subleaseRewardCents = order.subleaseRewardCents ?? 0;
+  const pending = order.matchConfidence === 'PENDING_CONFIRM';
+  const association: Message | null = pending
+    ? copy.awaitingMatch
+    : !assetId
+      ? copy.missingAsset
+      : null;
+
+  const bodyContent = (
+    <View style={styles.cardBody}>
+      <View style={styles.cardHeading}>
+        {selectionMode ? (
+          <Ionicons
+            name={isSelected ? 'checkmark-circle' : 'ellipse-outline'}
+            size={19}
+            color={isSelected ? COLORS.accent : COLORS.textMuted}
+          />
+        ) : null}
+        <Text style={styles.itemName}>{name}</Text>
+        {!selectionMode && assetId ? (
+          <Ionicons name="chevron-forward" size={17} color={COLORS.textMuted} />
+        ) : null}
+      </View>
+      <View style={styles.metaLine}>
+        <Text style={[styles.platform, { color: platform.color }]}>{t(platform.short)}</Text>
+        {isC5Subleased ? (
+          <View style={styles.subleaseBadge}>
+            <Text style={styles.subleaseBadgeText}>{t(copy.c5SubleasedTag)}</Text>
+          </View>
+        ) : null}
+        <Text style={styles.meta}>{date}</Text>
+        <Text style={styles.meta}>{orderDetail}</Text>
+      </View>
+      <View style={styles.amountBreakdownRow}>
+        <View style={styles.amountCol}>
+          <Text style={styles.amountColLabel}>{t(copy.grossRentLabel)}</Text>
+          <Text style={styles.amountColVal}>{formatCents(order.grossRentCents)}</Text>
+        </View>
+        <View style={[styles.amountCol, styles.amountColCenter]}>
+          <Text style={styles.amountColLabel}>{t(copy.feeLabel)}</Text>
+          <Text
+            style={[
+              styles.amountColVal,
+              order.platformFeeCents > 0 && { color: COLORS.amber },
+            ]}
+          >
+            {order.platformFeeCents > 0
+              ? `-${formatCents(order.platformFeeCents)}${formatFeePctSuffix(order.grossRentCents, order.platformFeeCents)}`
+              : formatCents(0)}
+          </Text>
+          {subleaseRewardCents > 0 ? (
+            <Text style={styles.amountColSub}>
+              {t(copy.subleaseRewardShort, formatCents(subleaseRewardCents))}
+              {formatFeePctSuffix(order.grossRentCents, subleaseRewardCents)}
+            </Text>
+          ) : null}
+        </View>
+        <View style={[styles.amountCol, styles.amountColRight]}>
+          <Text style={styles.amountColLabel}>{t(copy.netRent)}</Text>
+          <Text style={[styles.amountColNet, styles.income]}>
+            {formatCents(order.netRentCents)}
+          </Text>
+        </View>
+      </View>
+    </View>
+  );
+
+  return (
+    <View style={[styles.card, selectionMode && isSelected && styles.cardSelected]}>
+      {selectionMode ? (
+        <Pressable
+          delayLongPress={260}
+          onLongPress={() => onStartDrag(index, selectionMode)}
+          onPress={() => onToggleSelect(order.id)}
+          style={({ pressed }) => [pressed && styles.cardBodyPressed]}
+        >
+          {bodyContent}
+        </Pressable>
+      ) : assetId ? (
+        <Link href={{ pathname: '/asset/[id]', params: { id: assetId } }} asChild>
+          <Pressable
+            accessibilityRole="link"
+            accessibilityHint={t(copy.assetDetails)}
+            delayLongPress={260}
+            onLongPress={() => onStartDrag(index, selectionMode)}
+            style={({ pressed }) => [pressed && styles.cardBodyPressed]}
+          >
+            {bodyContent}
+          </Pressable>
+        </Link>
+      ) : (
+        <Pressable
+          delayLongPress={260}
+          onLongPress={() => onStartDrag(index, selectionMode)}
+        >
+          {bodyContent}
+        </Pressable>
+      )}
+      <View style={styles.reference}>
+        <View style={styles.refMeta}>
+          <Text style={styles.orderId}>{t(copy.orderNumber, order.externalLeaseId)}</Text>
+          {association ? (
+            <Text style={[styles.meta, pending && styles.pending]}>{t(association)}</Text>
+          ) : null}
+        </View>
+        {selectionMode ? null : (
+          <View style={styles.refActions}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t(copy.editOrder)}
+              hitSlop={8}
+              onPress={() => onEditRental(order)}
+              style={styles.editBtn}
+            >
+              <Ionicons name="create-outline" size={15} color={COLORS.textSecondary} />
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t(copy.deleteOrder)}
+              hitSlop={8}
+              onPress={() => onDeleteRental(order)}
+              style={styles.deleteBtn}
+            >
+              <Ionicons name="trash-outline" size={15} color={COLORS.red} />
+            </Pressable>
+          </View>
+        )}
+      </View>
+    </View>
+  );
+});
+
+interface TradeGroupCardProps {
+  group: TradeOrderGroup;
+  index: number;
+  name: string;
+  assetsById: Map<string, AssetRecord>;
+  selectionMode: boolean;
+  isSelected: boolean;
+  t: Translate;
+  onStartDrag: (index: number, selectionMode: boolean) => void;
+  onToggleSelect: (rowId: string) => void;
+  onInspectBatch: (group: TradeOrderGroup) => void;
+  onEditTrade: (order: TradeOrderRecord) => void;
+  onDeleteTradeGroup: (group: TradeOrderGroup) => void;
+}
+
+const TradeGroupCard = React.memo(function TradeGroupCard({
+  group,
+  index,
+  name,
+  assetsById,
+  selectionMode,
+  isSelected,
+  t,
+  onStartDrag,
+  onToggleSelect,
+  onInspectBatch,
+  onEditTrade,
+  onDeleteTradeGroup,
+}: TradeGroupCardProps) {
+  const rep = group.representative;
+  const isBatch = group.orders.length > 1;
+  const isBuy = rep.direction === 'BUY';
+  const platform = PLATFORM_META[rep.platform];
+  const date = formatShortDate(group.tradeTime);
+  const amountLabel = isBuy ? copy.paid : copy.proceeds;
+  const singleAsset = !isBatch && rep.assetId ? assetsById.get(rep.assetId) : undefined;
+
+  let pendingCount = 0;
+  let closedCount = 0;
+  for (const o of group.orders) {
+    if (o.matchConfidence === 'PENDING_CONFIRM') pendingCount += 1;
+    const linked = o.assetId ? assetsById.get(o.assetId) : undefined;
+    if (linked?.status === 'SETTLED') closedCount += 1;
+  }
+
+  const summaryParts: string[] = [];
+  if (isBatch) {
+    if (!isBuy && closedCount > 0) {
+      summaryParts.push(t(copy.batchClosedSummary, closedCount, group.orders.length));
+    }
+    if (pendingCount > 0) {
+      summaryParts.push(t(copy.batchPendingSummary, pendingCount));
+    }
+  } else if (rep.matchConfidence === 'PENDING_CONFIRM') {
+    summaryParts.push(t(copy.awaitingMatch));
+  } else if (!singleAsset) {
+    summaryParts.push(t(copy.missingAsset));
+  } else if (!isBuy) {
+    summaryParts.push(
+      t(singleAsset.status === 'SETTLED' ? copy.assetClosed : copy.assetOpen),
+    );
+  }
+
+  const bodyContent = (
+    <View style={styles.cardBody}>
+      <View style={styles.cardHeading}>
+        {selectionMode ? (
+          <Ionicons
+            name={isSelected ? 'checkmark-circle' : 'ellipse-outline'}
+            size={19}
+            color={isSelected ? COLORS.accent : COLORS.textMuted}
+          />
+        ) : null}
+        <Text style={styles.itemName}>
+          {name}
+          {isBatch ? (
+            <Text style={styles.batchQty}> {t(copy.batchQuantity, group.orders.length)}</Text>
+          ) : null}
+        </Text>
+        {!selectionMode && (isBatch || singleAsset) ? (
+          <Ionicons name="chevron-forward" size={17} color={COLORS.textMuted} />
+        ) : null}
+      </View>
+      <View style={styles.metaLine}>
+        <Text style={[styles.platform, { color: platform.color }]}>{t(platform.short)}</Text>
+        <Text style={styles.meta}>{date}</Text>
+        {rep.direction === 'BUYOUT' ? (
+          <Text style={styles.meta}>{t(copy.buyout)}</Text>
+        ) : null}
+        {isBatch ? (
+          <Text style={styles.meta}>{t(copy.unitPrice, formatCents(group.unitNetCents))}</Text>
+        ) : null}
+      </View>
+      <View style={styles.amountBreakdownRow}>
+        <View style={styles.amountCol}>
+          <Text style={styles.amountColLabel}>
+            {t(isBuy ? copy.grossBuyLabel : copy.grossSaleLabel)}
+          </Text>
+          <Text style={styles.amountColVal}>{formatCents(group.totalGrossCents)}</Text>
+        </View>
+        <View style={[styles.amountCol, styles.amountColCenter]}>
+          <Text style={styles.amountColLabel}>{t(copy.feeLabel)}</Text>
+          <Text
+            style={[
+              styles.amountColVal,
+              group.totalFeeCents > 0 && { color: COLORS.amber },
+            ]}
+          >
+            {group.totalFeeCents > 0
+              ? `${isBuy ? '+' : '-'}${formatCents(group.totalFeeCents)}${formatFeePctSuffix(group.totalGrossCents, group.totalFeeCents)}`
+              : formatCents(0)}
+          </Text>
+        </View>
+        <View style={[styles.amountCol, styles.amountColRight]}>
+          <Text style={styles.amountColLabel}>
+            {t(isBuy ? copy.netPaidLabel : amountLabel)}
+          </Text>
+          <Text style={[styles.amountColNet, !isBuy && styles.income]}>
+            {formatCents(group.totalNetCents)}
+          </Text>
+        </View>
+      </View>
+    </View>
+  );
+
+  return (
+    <View style={[styles.card, selectionMode && isSelected && styles.cardSelected]}>
+      {selectionMode ? (
+        <Pressable
+          delayLongPress={260}
+          onLongPress={() => onStartDrag(index, selectionMode)}
+          onPress={() => onToggleSelect(group.id)}
+          style={({ pressed }) => [pressed && styles.cardBodyPressed]}
+        >
+          {bodyContent}
+        </Pressable>
+      ) : isBatch ? (
+        <Pressable
+          accessibilityRole="button"
+          delayLongPress={260}
+          onLongPress={() => onStartDrag(index, selectionMode)}
+          onPress={() => onInspectBatch(group)}
+          style={({ pressed }) => [pressed && styles.cardBodyPressed]}
+        >
+          {bodyContent}
+        </Pressable>
+      ) : singleAsset ? (
+        <Link href={{ pathname: '/asset/[id]', params: { id: singleAsset.id } }} asChild>
+          <Pressable
+            accessibilityRole="link"
+            accessibilityHint={t(copy.assetDetails)}
+            delayLongPress={260}
+            onLongPress={() => onStartDrag(index, selectionMode)}
+            style={({ pressed }) => [pressed && styles.cardBodyPressed]}
+          >
+            {bodyContent}
+          </Pressable>
+        </Link>
+      ) : (
+        <Pressable
+          delayLongPress={260}
+          onLongPress={() => onStartDrag(index, selectionMode)}
+        >
+          {bodyContent}
+        </Pressable>
+      )}
+      <View style={styles.reference}>
+        <View style={styles.refMeta}>
+          <Text style={styles.orderId}>{t(copy.orderNumber, group.batchOrderNo)}</Text>
+          {summaryParts.length > 0 ? (
+            <Text style={[styles.meta, pendingCount > 0 && styles.pending]}>
+              {summaryParts.join(' · ')}
+            </Text>
+          ) : null}
+        </View>
+        {selectionMode ? null : (
+          <View style={styles.refActions}>
+            {!isBatch ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t(copy.editOrder)}
+                hitSlop={8}
+                onPress={() => onEditTrade(rep)}
+                style={styles.editBtn}
+              >
+                <Ionicons name="create-outline" size={15} color={COLORS.textSecondary} />
+              </Pressable>
+            ) : null}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t(copy.deleteOrder)}
+              hitSlop={8}
+              onPress={() => onDeleteTradeGroup(group)}
+              style={styles.deleteBtn}
+            >
+              <Ionicons name="trash-outline" size={15} color={COLORS.red} />
+            </Pressable>
+          </View>
+        )}
+      </View>
+    </View>
+  );
+});
 
 export default function OrdersScreen() {
   const { language, t } = useTranslation();
@@ -266,6 +634,7 @@ export default function OrdersScreen() {
     handleContentSizeChange: handleDragContentSizeChange,
     registerRowLayout: registerDragRowLayout,
     clearRowLayouts: clearOrderRowLayouts,
+    pruneRowLayouts: pruneOrderRowLayouts,
     startDragAtIndex,
     endDrag: endDragSelect,
   } = useDragMultiSelect({
@@ -281,7 +650,10 @@ export default function OrdersScreen() {
   }, [registerDragRowLayout]);
   useEffect(() => {
     clearOrderRowLayouts();
-  }, [category, categoryFilter, clearOrderRowLayouts, dateEndStr, dateStartStr, platformFilter, searchQuery]);
+  }, [category, clearOrderRowLayouts, platformFilter]);
+  useEffect(() => {
+    pruneOrderRowLayouts(currentRows.length);
+  }, [currentRows.length, pruneOrderRowLayouts]);
 
   const DragCellRenderer = useCallback(
     ({
@@ -328,14 +700,14 @@ export default function OrdersScreen() {
     exitSelectionMode();
   };
 
-  const toggleRowSelection = (rowId: string) => {
+  const toggleRowSelection = useCallback((rowId: string) => {
     setSelectedRowKeys((prev) => {
       const next = new Set(prev);
       if (next.has(rowId)) next.delete(rowId);
       else next.add(rowId);
       return next;
     });
-  };
+  }, []);
 
   const handleToggleSelectAll = () => {
     if (allCurrentSelected) {
@@ -465,48 +837,54 @@ export default function OrdersScreen() {
     );
   };
 
-  const confirmDeleteRental = (order: RentalOrderRecord) => {
-    Alert.alert(t(copy.deleteConfirmTitle), t(copy.deleteConfirmBody), [
-      { text: t(copy.cancel), style: 'cancel' },
-      {
-        text: t(copy.deleteOrder),
-        style: 'destructive',
-        onPress: () => deleteRentalOrder(order.id),
-      },
-    ]);
-  };
-
-  const confirmDeleteTradeGroup = (group: TradeOrderGroup) => {
-    const isBatch = group.orders.length > 1;
-    Alert.alert(
-      t(copy.deleteConfirmTitle),
-      isBatch
-        ? t(copy.deleteBatchConfirmBody, group.orders.length)
-        : t(copy.deleteConfirmBody),
-      [
+  const confirmDeleteRental = useCallback(
+    (order: RentalOrderRecord) => {
+      Alert.alert(t(copy.deleteConfirmTitle), t(copy.deleteConfirmBody), [
         { text: t(copy.cancel), style: 'cancel' },
         {
           text: t(copy.deleteOrder),
           style: 'destructive',
-          onPress: () => {
-            for (const o of group.orders) {
-              deleteTradeOrder(o.id);
-            }
-          },
+          onPress: () => deleteRentalOrder(order.id),
         },
-      ],
-    );
-  };
+      ]);
+    },
+    [deleteRentalOrder, t],
+  );
 
-  const openEditTradeModal = (order: TradeOrderRecord) => {
+  const confirmDeleteTradeGroup = useCallback(
+    (group: TradeOrderGroup) => {
+      const isBatch = group.orders.length > 1;
+      Alert.alert(
+        t(copy.deleteConfirmTitle),
+        isBatch
+          ? t(copy.deleteBatchConfirmBody, group.orders.length)
+          : t(copy.deleteConfirmBody),
+        [
+          { text: t(copy.cancel), style: 'cancel' },
+          {
+            text: t(copy.deleteOrder),
+            style: 'destructive',
+            onPress: () => {
+              for (const o of group.orders) {
+                deleteTradeOrder(o.id);
+              }
+            },
+          },
+        ],
+      );
+    },
+    [deleteTradeOrder, t],
+  );
+
+  const openEditTradeModal = useCallback((order: TradeOrderRecord) => {
     setEditingRental(null);
     setEditingTrade(order);
-  };
+  }, []);
 
-  const openEditRentalModal = (order: RentalOrderRecord) => {
+  const openEditRentalModal = useCallback((order: RentalOrderRecord) => {
     setEditingTrade(null);
     setEditingRental(order);
-  };
+  }, []);
 
   const selectedSellOrders = useMemo(() => {
     if (category !== 'SELL') return [];
@@ -550,324 +928,78 @@ export default function OrdersScreen() {
     Alert.alert(t(copy.batchEditFee), t(copy.batchSellFeeDone, count));
   };
 
-  function renderOrder({ item: row, index }: { item: DisplayRow; index: number }) {
-    const isSelected = selectedRowKeys.has(row.id);
-    if (!isTradeGroup(row)) {
-      const order = row;
-      const asset = order.assetId ? assetsById.get(order.assetId) : undefined;
-      const name = itemDisplayName(language, dictionary[order.canonicalId], order.canonicalId);
-      const platform = PLATFORM_META[order.platform];
-      const date = formatShortDate(order.startTime);
-      const orderDetail = `${t(copy.rentalStatus[order.status])} · ${t(copy.leaseDuration, order.leaseDays)}`;
-      const isC5Subleased = Boolean(order.isSubleased);
-      const subleaseRewardCents = order.subleaseRewardCents ?? 0;
-      const pending = order.matchConfidence === 'PENDING_CONFIRM';
-      const association: Message | null = pending
-        ? copy.awaitingMatch
-        : !asset
-          ? copy.missingAsset
-          : null;
+  const listExtraData = useMemo(
+    () => ({ selectionMode, selectedRowKeys }),
+    [selectionMode, selectedRowKeys],
+  );
 
-      const bodyContent = (
-        <View style={styles.cardBody}>
-          <View style={styles.cardHeading}>
-            {selectionMode ? (
-              <Ionicons
-                name={isSelected ? 'checkmark-circle' : 'ellipse-outline'}
-                size={19}
-                color={isSelected ? COLORS.accent : COLORS.textMuted}
-              />
-            ) : null}
-            <Text style={styles.itemName}>{name}</Text>
-            {!selectionMode && asset ? (
-              <Ionicons name="chevron-forward" size={17} color={COLORS.textMuted} />
-            ) : null}
-          </View>
-          <View style={styles.metaLine}>
-            <Text style={[styles.platform, { color: platform.color }]}>{t(platform.short)}</Text>
-            {isC5Subleased ? (
-              <View style={styles.subleaseBadge}>
-                <Text style={styles.subleaseBadgeText}>{t(copy.c5SubleasedTag)}</Text>
-              </View>
-            ) : null}
-            <Text style={styles.meta}>{date}</Text>
-            <Text style={styles.meta}>{orderDetail}</Text>
-          </View>
-          <View style={styles.amountBreakdownRow}>
-            <View style={styles.amountCol}>
-              <Text style={styles.amountColLabel}>{t(copy.grossRentLabel)}</Text>
-              <Text style={styles.amountColVal}>{formatCents(order.grossRentCents)}</Text>
-            </View>
-            <View style={[styles.amountCol, styles.amountColCenter]}>
-              <Text style={styles.amountColLabel}>{t(copy.feeLabel)}</Text>
-              <Text
-                style={[
-                  styles.amountColVal,
-                  order.platformFeeCents > 0 && { color: COLORS.amber },
-                ]}
-              >
-                {order.platformFeeCents > 0
-                  ? `-${formatCents(order.platformFeeCents)}${formatFeePctSuffix(order.grossRentCents, order.platformFeeCents)}`
-                  : formatCents(0)}
-              </Text>
-              {subleaseRewardCents > 0 ? (
-                <Text style={styles.amountColSub}>
-                  {t(copy.subleaseRewardShort, formatCents(subleaseRewardCents))}
-                  {formatFeePctSuffix(order.grossRentCents, subleaseRewardCents)}
-                </Text>
-              ) : null}
-            </View>
-            <View style={[styles.amountCol, styles.amountColRight]}>
-              <Text style={styles.amountColLabel}>{t(copy.netRent)}</Text>
-              <Text style={[styles.amountColNet, styles.income]}>
-                {formatCents(order.netRentCents)}
-              </Text>
-            </View>
-          </View>
-        </View>
+  const orderKeyExtractor = useCallback((row: DisplayRow) => row.id, []);
+
+  const renderOrder = useCallback(
+    ({ item: row, index }: { item: DisplayRow; index: number }) => {
+      const isSelected = selectedRowKeys.has(row.id);
+      if (!isTradeGroup(row)) {
+        const asset = row.assetId ? assetsById.get(row.assetId) : undefined;
+        const name = itemDisplayName(
+          language as AppLanguage,
+          dictionary[row.canonicalId],
+          row.canonicalId,
+        );
+        return (
+          <RentalOrderCard
+            order={row}
+            index={index}
+            name={name}
+            assetId={asset?.id}
+            selectionMode={selectionMode}
+            isSelected={isSelected}
+            t={t}
+            onStartDrag={startDragAtIndex}
+            onToggleSelect={toggleRowSelection}
+            onEditRental={openEditRentalModal}
+            onDeleteRental={confirmDeleteRental}
+          />
+        );
+      }
+
+      const rep = row.representative;
+      const name = itemDisplayName(
+        language as AppLanguage,
+        dictionary[rep.canonicalId],
+        rep.canonicalId,
       );
-
       return (
-        <View style={[styles.card, selectionMode && isSelected && styles.cardSelected]}>
-          {selectionMode ? (
-            <Pressable
-              delayLongPress={260}
-              onLongPress={() => startDragAtIndex(index, selectionMode)}
-              onPress={() => toggleRowSelection(row.id)}
-              style={({ pressed }) => [pressed && styles.cardBodyPressed]}
-            >
-              {bodyContent}
-            </Pressable>
-          ) : asset ? (
-            <Link href={{ pathname: '/asset/[id]', params: { id: asset.id } }} asChild>
-              <Pressable
-                accessibilityRole="link"
-                accessibilityHint={t(copy.assetDetails)}
-                delayLongPress={260}
-                onLongPress={() => startDragAtIndex(index, selectionMode)}
-                style={({ pressed }) => [pressed && styles.cardBodyPressed]}
-              >
-                {bodyContent}
-              </Pressable>
-            </Link>
-          ) : (
-            <Pressable
-              delayLongPress={260}
-              onLongPress={() => startDragAtIndex(index, selectionMode)}
-            >
-              {bodyContent}
-            </Pressable>
-          )}
-          <View style={styles.reference}>
-            <View style={styles.refMeta}>
-              <Text style={styles.orderId}>{t(copy.orderNumber, order.externalLeaseId)}</Text>
-              {association ? (
-                <Text style={[styles.meta, pending && styles.pending]}>{t(association)}</Text>
-              ) : null}
-            </View>
-            {selectionMode ? null : (
-              <View style={styles.refActions}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={t(copy.editOrder)}
-                  hitSlop={8}
-                  onPress={() => openEditRentalModal(order)}
-                  style={styles.editBtn}
-                >
-                  <Ionicons name="create-outline" size={15} color={COLORS.textSecondary} />
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={t(copy.deleteOrder)}
-                  hitSlop={8}
-                  onPress={() => confirmDeleteRental(order)}
-                  style={styles.deleteBtn}
-                >
-                  <Ionicons name="trash-outline" size={15} color={COLORS.red} />
-                </Pressable>
-              </View>
-            )}
-          </View>
-        </View>
+        <TradeGroupCard
+          group={row}
+          index={index}
+          name={name}
+          assetsById={assetsById}
+          selectionMode={selectionMode}
+          isSelected={isSelected}
+          t={t}
+          onStartDrag={startDragAtIndex}
+          onToggleSelect={toggleRowSelection}
+          onInspectBatch={setInspectingBatch}
+          onEditTrade={openEditTradeModal}
+          onDeleteTradeGroup={confirmDeleteTradeGroup}
+        />
       );
-    }
-
-    const group = row;
-    const rep = group.representative;
-    const isBatch = group.orders.length > 1;
-    const isBuy = rep.direction === 'BUY';
-    const name = itemDisplayName(language, dictionary[rep.canonicalId], rep.canonicalId);
-    const platform = PLATFORM_META[rep.platform];
-    const date = formatShortDate(group.tradeTime);
-    const amountLabel = isBuy ? copy.paid : copy.proceeds;
-    const singleAsset = !isBatch && rep.assetId ? assetsById.get(rep.assetId) : undefined;
-
-    let pendingCount = 0;
-    let closedCount = 0;
-    for (const o of group.orders) {
-      if (o.matchConfidence === 'PENDING_CONFIRM') pendingCount += 1;
-      const linked = o.assetId ? assetsById.get(o.assetId) : undefined;
-      if (linked?.status === 'SETTLED') closedCount += 1;
-    }
-
-    const summaryParts: string[] = [];
-    if (isBatch) {
-      if (!isBuy && closedCount > 0) {
-        summaryParts.push(t(copy.batchClosedSummary, closedCount, group.orders.length));
-      }
-      if (pendingCount > 0) {
-        summaryParts.push(t(copy.batchPendingSummary, pendingCount));
-      }
-    } else if (rep.matchConfidence === 'PENDING_CONFIRM') {
-      summaryParts.push(t(copy.awaitingMatch));
-    } else if (!singleAsset) {
-      summaryParts.push(t(copy.missingAsset));
-    } else if (!isBuy) {
-      summaryParts.push(
-        t(singleAsset.status === 'SETTLED' ? copy.assetClosed : copy.assetOpen),
-      );
-    }
-
-    const bodyContent = (
-      <View style={styles.cardBody}>
-        <View style={styles.cardHeading}>
-          {selectionMode ? (
-            <Ionicons
-              name={isSelected ? 'checkmark-circle' : 'ellipse-outline'}
-              size={19}
-              color={isSelected ? COLORS.accent : COLORS.textMuted}
-            />
-          ) : null}
-          <Text style={styles.itemName}>
-            {name}
-            {isBatch ? (
-              <Text style={styles.batchQty}> {t(copy.batchQuantity, group.orders.length)}</Text>
-            ) : null}
-          </Text>
-          {!selectionMode && (isBatch || singleAsset) ? (
-            <Ionicons name="chevron-forward" size={17} color={COLORS.textMuted} />
-          ) : null}
-        </View>
-        <View style={styles.metaLine}>
-          <Text style={[styles.platform, { color: platform.color }]}>{t(platform.short)}</Text>
-          <Text style={styles.meta}>{date}</Text>
-          {rep.direction === 'BUYOUT' ? (
-            <Text style={styles.meta}>{t(copy.buyout)}</Text>
-          ) : null}
-          {isBatch ? (
-            <Text style={styles.meta}>{t(copy.unitPrice, formatCents(group.unitNetCents))}</Text>
-          ) : null}
-        </View>
-        <View style={styles.amountBreakdownRow}>
-          <View style={styles.amountCol}>
-            <Text style={styles.amountColLabel}>
-              {t(isBuy ? copy.grossBuyLabel : copy.grossSaleLabel)}
-            </Text>
-            <Text style={styles.amountColVal}>{formatCents(group.totalGrossCents)}</Text>
-          </View>
-          <View style={[styles.amountCol, styles.amountColCenter]}>
-            <Text style={styles.amountColLabel}>{t(copy.feeLabel)}</Text>
-            <Text
-              style={[
-                styles.amountColVal,
-                group.totalFeeCents > 0 && { color: COLORS.amber },
-              ]}
-            >
-              {group.totalFeeCents > 0
-                ? `${isBuy ? '+' : '-'}${formatCents(group.totalFeeCents)}${formatFeePctSuffix(group.totalGrossCents, group.totalFeeCents)}`
-                : formatCents(0)}
-            </Text>
-          </View>
-          <View style={[styles.amountCol, styles.amountColRight]}>
-            <Text style={styles.amountColLabel}>
-              {t(isBuy ? copy.netPaidLabel : amountLabel)}
-            </Text>
-            <Text style={[styles.amountColNet, !isBuy && styles.income]}>
-              {formatCents(group.totalNetCents)}
-            </Text>
-          </View>
-        </View>
-      </View>
-    );
-
-    return (
-      <View style={[styles.card, selectionMode && isSelected && styles.cardSelected]}>
-        {selectionMode ? (
-          <Pressable
-            delayLongPress={260}
-            onLongPress={() => startDragAtIndex(index, selectionMode)}
-            onPress={() => toggleRowSelection(row.id)}
-            style={({ pressed }) => [pressed && styles.cardBodyPressed]}
-          >
-            {bodyContent}
-          </Pressable>
-        ) : isBatch ? (
-          <Pressable
-            accessibilityRole="button"
-            delayLongPress={260}
-            onLongPress={() => startDragAtIndex(index, selectionMode)}
-            onPress={() => setInspectingBatch(group)}
-            style={({ pressed }) => [pressed && styles.cardBodyPressed]}
-          >
-            {bodyContent}
-          </Pressable>
-        ) : singleAsset ? (
-          <Link href={{ pathname: '/asset/[id]', params: { id: singleAsset.id } }} asChild>
-            <Pressable
-              accessibilityRole="link"
-              accessibilityHint={t(copy.assetDetails)}
-              delayLongPress={260}
-              onLongPress={() => startDragAtIndex(index, selectionMode)}
-              style={({ pressed }) => [pressed && styles.cardBodyPressed]}
-            >
-              {bodyContent}
-            </Pressable>
-          </Link>
-        ) : (
-          <Pressable
-            delayLongPress={260}
-            onLongPress={() => startDragAtIndex(index, selectionMode)}
-          >
-            {bodyContent}
-          </Pressable>
-        )}
-        <View style={styles.reference}>
-          <View style={styles.refMeta}>
-            <Text style={styles.orderId}>{t(copy.orderNumber, group.batchOrderNo)}</Text>
-            {summaryParts.length > 0 ? (
-              <Text style={[styles.meta, pendingCount > 0 && styles.pending]}>
-                {summaryParts.join(' · ')}
-              </Text>
-            ) : null}
-          </View>
-          {selectionMode ? null : (
-            <View style={styles.refActions}>
-              {!isBatch ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={t(copy.editOrder)}
-                  hitSlop={8}
-                  onPress={() => openEditTradeModal(rep)}
-                  style={styles.editBtn}
-                >
-                  <Ionicons name="create-outline" size={15} color={COLORS.textSecondary} />
-                </Pressable>
-              ) : null}
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t(copy.deleteOrder)}
-                hitSlop={8}
-                onPress={() => confirmDeleteTradeGroup(group)}
-                style={styles.deleteBtn}
-              >
-                <Ionicons name="trash-outline" size={15} color={COLORS.red} />
-              </Pressable>
-            </View>
-          )}
-        </View>
-      </View>
-    );
-  }
+    },
+    [
+      assetsById,
+      confirmDeleteRental,
+      confirmDeleteTradeGroup,
+      dictionary,
+      language,
+      openEditRentalModal,
+      openEditTradeModal,
+      selectedRowKeys,
+      selectionMode,
+      startDragAtIndex,
+      t,
+      toggleRowSelection,
+    ],
+  );
 
   if (initError) {
     return (
@@ -1026,8 +1158,8 @@ export default function OrdersScreen() {
           ref={bindDragScroller}
           key={`${category}-${platformFilter}`}
           data={filteredData.rows[category]}
-          extraData={{ selectionMode, selectedRowKeys }}
-          keyExtractor={(row) => row.id}
+          extraData={listExtraData}
+          keyExtractor={orderKeyExtractor}
           renderItem={renderOrder}
           CellRendererComponent={DragCellRenderer}
           initialNumToRender={12}

@@ -1,4 +1,4 @@
-import { compatibleItemNames } from '@/engine/itemIdentity';
+import { createItemIdentityGroupResolver } from '@/engine/itemIdentity';
 import type {
   AssetComputedMetrics,
   AssetPositionMetrics,
@@ -7,17 +7,6 @@ import type {
 } from '@/types/domain';
 
 export type HoldingSortKey = 'COMPREHENSIVE_APR' | 'APR' | 'PAYBACK' | 'PNL' | 'VALUE';
-
-function isSamePositionItem(
-  first: AssetRecord,
-  second: AssetRecord,
-  dictionaryMap: Record<string, ItemDictionaryRecord>,
-): boolean {
-  if (first.canonicalId === second.canonicalId) return true;
-  const dictA = dictionaryMap[first.canonicalId];
-  const dictB = dictionaryMap[second.canonicalId];
-  return Boolean(dictA && dictB && compatibleItemNames(dictA, dictB));
-}
 
 function pickRepresentativeAsset(
   items: AssetRecord[],
@@ -58,22 +47,36 @@ export function buildAssetPositionGroups(params: {
     sortBy,
   } = params;
 
+  const resolveGroup = createItemIdentityGroupResolver(dictionaryMap);
   const buckets: AssetRecord[][] = [];
   if (!stackByPosition) {
     for (const asset of displayedAssets) {
       buckets.push([asset]);
     }
   } else {
+    const bucketByGroup = new Map<string, AssetRecord[]>();
     for (const asset of displayedAssets) {
-      const existing = buckets.find((bucket) =>
-        isSamePositionItem(bucket[0], asset, dictionaryMap),
-      );
-      if (existing) {
-        existing.push(asset);
-      } else {
-        buckets.push([asset]);
+      const groupId = resolveGroup(asset.canonicalId);
+      let existing = bucketByGroup.get(groupId);
+      if (!existing) {
+        existing = [];
+        bucketByGroup.set(groupId, existing);
+        buckets.push(existing);
       }
+      existing.push(asset);
     }
+  }
+
+  const settledByGroup = new Map<string, AssetRecord[]>();
+  for (const a of allAssets) {
+    if (a.status !== 'SETTLED') continue;
+    const g = resolveGroup(a.canonicalId);
+    let list = settledByGroup.get(g);
+    if (!list) {
+      list = [];
+      settledByGroup.set(g, list);
+    }
+    list.push(a);
   }
 
   const usedKeys = new Set<string>();
@@ -131,6 +134,10 @@ export function buildAssetPositionGroups(params: {
     const avgValueCents =
       quantity > 0 ? Math.round(totalValueCents / quantity) : 0;
 
+    const costedNetRentCents = costedItems.reduce(
+      (sum, a) => sum + (metricsByAssetId[a.id]?.netRentEarnedCents ?? 0),
+      0,
+    );
     const totalPrincipalPnlCents =
       costedCount > 0
         ? costedItems.reduce(
@@ -144,7 +151,7 @@ export function buildAssetPositionGroups(params: {
         : null;
     const totalPnlCents =
       totalPrincipalPnlCents !== null
-        ? totalNetRentCents + totalPrincipalPnlCents
+        ? costedNetRentCents + totalPrincipalPnlCents
         : null;
 
     const occupancyRate =
@@ -153,7 +160,7 @@ export function buildAssetPositionGroups(params: {
         : 0;
     const paybackRatio =
       costedCount > 0 && totalCostCents > 0
-        ? totalNetRentCents / totalCostCents
+        ? costedNetRentCents / totalCostCents
         : null;
 
     let capitalYears = 0;
@@ -185,10 +192,11 @@ export function buildAssetPositionGroups(params: {
     let lifetimeTotalPnlCents = totalPnlCents;
 
     if (items.some((a) => a.status !== 'SETTLED')) {
-      const settledSiblings = allAssets.filter(
-        (a) =>
-          a.status === 'SETTLED' &&
-          isSamePositionItem(a, representative, dictionaryMap),
+      const bucketItemIds = new Set(items.map((a) => a.id));
+      const groupSettled =
+        settledByGroup.get(resolveGroup(representative.canonicalId)) ?? [];
+      const settledSiblings = groupSettled.filter(
+        (a) => !bucketItemIds.has(a.id),
       );
       historicalSettledCount = settledSiblings.length;
       if (historicalSettledCount > 0) {

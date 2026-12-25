@@ -12,7 +12,17 @@ export interface DiagLogEntry {
 
 const MAX_LOGS = 200;
 const SENSITIVE_KEY_RE =
-  /(token|authorization|cookie|secret|password|passwd|privatekey|private_key|phone|mobile|idcard|id_card|realname|real_name|email)/i;
+  /(token|authorization|cookie|secret|password|passwd|passphrase|apikey|api_key|session|deviceuk|^uk$|privatekey|private_key|phone|mobile|idcard|id_card|realname|real_name|email)/i;
+
+function redactSensitiveString(text: string): string {
+  return text
+    .replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{6,}/gi, '$1 ***')
+    .replace(/(Cookie|Authorization)\s*:\s*[^\r\n]+/gi, '$1: [REDACTED]')
+    .replace(
+      /([?&](?:api[_-]?key|token|access_token|auth|session|cookie|uk)=)[^&\s]+/gi,
+      '$1***',
+    );
+}
 
 let logSeq = 0;
 let logBuffer: DiagLogEntry[] = [];
@@ -285,9 +295,10 @@ export function summarizePayloadForLog(
   maxChars = 3500,
 ): string {
   if (typeof payload === 'string') {
-    return payload.length > maxChars
-      ? `${payload.slice(0, maxChars)}\n... [truncated ${payload.length - maxChars} chars]`
-      : payload;
+    const safeText = redactSensitiveString(payload);
+    return safeText.length > maxChars
+      ? `${safeText.slice(0, maxChars)}\n... [truncated ${safeText.length - maxChars} chars]`
+      : safeText;
   }
   try {
     const safe = trimArraysForSample(redactSensitiveData(payload));
@@ -380,11 +391,12 @@ export function subscribeDiagLogs(listener: () => void): () => void {
 }
 
 export function formatDiagLogsForExport(
-  filter: DiagScope | 'ALL' | 'ERRORS' = 'ALL',
+  filter: DiagScope | 'ALL' | 'ERRORS' | 'API_MARKET' = 'ALL',
 ): string {
   const filtered = logBuffer.filter((entry) => {
     if (filter === 'ALL') return true;
     if (filter === 'ERRORS') return entry.level === 'ERROR' || entry.level === 'WARN';
+    if (filter === 'API_MARKET') return entry.scope === 'API' || entry.scope === 'MARKET';
     return entry.scope === filter;
   });
 

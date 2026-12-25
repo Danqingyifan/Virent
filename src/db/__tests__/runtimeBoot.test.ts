@@ -90,7 +90,7 @@ describe('Full-Stack Real SQLite Runtime Boot & CRUD Integration', () => {
     ).toBe(false);
 
     // 3. Add a new manual asset and reject duplicate fingerprint gracefully
-    const newId = usePortfolioStore.getState().addAsset({
+    const newId = usePortfolioStore.getState().addManualBuy({
       canonicalId: 'karambit-fade-fn',
       paintWearRaw: '0.01451234567890',
       paintSeed: 888,
@@ -105,7 +105,7 @@ describe('Full-Stack Real SQLite Runtime Boot & CRUD Integration', () => {
     expect(usePortfolioStore.getState().assets.length).toBe(11);
 
     expect(() =>
-      usePortfolioStore.getState().addAsset({
+      usePortfolioStore.getState().addManualBuy({
         canonicalId: 'karambit-fade-fn',
         paintWearRaw: '0.01451234569999', // same 10-digit prefix & seed
         paintSeed: 888,
@@ -146,10 +146,11 @@ describe('Full-Stack Real SQLite Runtime Boot & CRUD Integration', () => {
       activeBeforeSettle - 1,
     );
 
-    // 6. Calibrate wallet balance
+    // 6. Calibrate wallet balance via sub-account rollup
     const navBeforeWallet = usePortfolioStore.getState().summary!.navFloorCents;
-    usePortfolioStore.getState().updateWallet({
-      platform: 'BUFF',
+    const buffAcc = usePortfolioStore.getState().addSubAccount('BUFF', '测试 BUFF 号');
+    usePortfolioStore.getState().updateSubAccountWallet({
+      subAccountId: buffAcc.id,
       availableBalanceCents: 228000, // +1000 RMB over demo 128000
       pendingRentCents: 0,
       frozenBalanceCents: 0,

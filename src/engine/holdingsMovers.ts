@@ -36,7 +36,6 @@ export interface HoldingMoverRow {
 
 const MAX_SPARKLINE_POINTS = 24;
 const LOOKBACK_DAYS = 30;
-const SECONDS_PER_DAY = 86_400;
 
 function dateKeyToEpochDay(dateKey: string): number {
   const y = Number.parseInt(dateKey.slice(0, 4), 10);
@@ -45,12 +44,25 @@ function dateKeyToEpochDay(dateKey: string): number {
   return Math.floor(Date.UTC(y, (m || 1) - 1, d || 1) / 86_400_000);
 }
 
+function addLocalDays(dateKey: string, days: number): string {
+  const y = Number.parseInt(dateKey.slice(0, 4), 10);
+  const m = Number.parseInt(dateKey.slice(5, 7), 10);
+  const d = Number.parseInt(dateKey.slice(8, 10), 10);
+  const dt = new Date(y, (m || 1) - 1, d || 1, 0, 0, 0, 0);
+  dt.setDate(dt.getDate() + days);
+  const yy = dt.getFullYear();
+  const mm = String(dt.getMonth() + 1).padStart(2, '0');
+  const dd = String(dt.getDate()).padStart(2, '0');
+  return `${yy}-${mm}-${dd}`;
+}
+
 function getCutoffDateKey(range: NavRangeKey, nowSec: number): string | null {
   if (range === 'MAX') return null;
-  if (range === '1W') return toLocalDateKey(nowSec - 7 * SECONDS_PER_DAY);
-  if (range === '1M') return toLocalDateKey(nowSec - 30 * SECONDS_PER_DAY);
-  if (range === '3M') return toLocalDateKey(nowSec - 90 * SECONDS_PER_DAY);
-  if (range === '1Y') return toLocalDateKey(nowSec - 365 * SECONDS_PER_DAY);
+  const todayKey = toLocalDateKey(nowSec);
+  if (range === '1W') return addLocalDays(todayKey, -7);
+  if (range === '1M') return addLocalDays(todayKey, -30);
+  if (range === '3M') return addLocalDays(todayKey, -90);
+  if (range === '1Y') return addLocalDays(todayKey, -365);
   const year = new Date(nowSec * 1000).getFullYear();
   return `${year}-01-01`;
 }
@@ -118,6 +130,7 @@ export function buildHoldingMovers(
     nowSec,
   } = params;
 
+  const todayKey = toLocalDateKey(nowSec);
   const cutoffKey = getCutoffDateKey(range, nowSec);
   const cutoffEpochDay = cutoffKey ? dateKeyToEpochDay(cutoffKey) : null;
   const sellFeeRate = getSellFeeRateForPlatform(feeConfig, primaryValuationPlatform);
@@ -132,6 +145,7 @@ export function buildHoldingMovers(
     representativeAssetId: string;
     count: number;
     totalValueCents: number;
+    totalFloorCents: number;
   }
 
   const groups = new Map<string, Bucket>();
@@ -139,21 +153,24 @@ export function buildHoldingMovers(
     const asset = assets[i];
     if (asset.status === 'SETTLED') continue;
     const m = metricsByAssetId[asset.id];
+    const floorCents = Math.max(0, m?.marketFloorValueCents ?? asset.purchaseCostCents);
     const valueCents =
       valuationMode === 'LIQUIDATION'
         ? (m?.liquidationNetValueCents ?? m?.marketFloorValueCents ?? asset.purchaseCostCents)
-        : (m?.marketFloorValueCents ?? asset.purchaseCostCents);
+        : floorCents;
 
     const existing = groups.get(asset.canonicalId);
     if (existing) {
       existing.count += 1;
       existing.totalValueCents += Math.max(0, valueCents);
+      existing.totalFloorCents += floorCents;
     } else {
       groups.set(asset.canonicalId, {
         canonicalId: asset.canonicalId,
         representativeAssetId: asset.id,
         count: 1,
         totalValueCents: Math.max(0, valueCents),
+        totalFloorCents: floorCents,
       });
     }
   }
@@ -161,15 +178,27 @@ export function buildHoldingMovers(
   const rows: HoldingMoverRow[] = [];
   for (const g of groups.values()) {
     const unitValueCents = Math.round(g.totalValueCents / g.count);
+    const unitFloorCents = Math.round(g.totalFloorCents / g.count);
+    // In LIQUIDATION mode, scale historical sellFloor series using the item's live
+    // liquidation-to-floor ratio so today's buy-bid net value is compared on the
+    // same basis as historical closes (eliminating artificial bid-ask drop cliffs).
+    const effectiveScale =
+      valuationMode === 'LIQUIDATION'
+        ? unitFloorCents > 0 && unitValueCents > 0
+          ? unitValueCents / unitFloorCents
+          : liqFactor
+        : 1;
     const series = itemPriceHistory[g.canonicalId];
 
     let startRawCents: number | null = null;
     let rawWindow: number[] = [];
+    let lastRawDate: string | null = null;
 
     if (series && series.length > 0) {
       if (cutoffKey === null) {
         startRawCents = series[0].sellFloorCents;
         rawWindow = series.map((p) => p.sellFloorCents);
+        lastRawDate = series[series.length - 1].priceDate;
       } else {
         // Find latest point on or before cutoffKey (binary search)
         let lo = 0;
@@ -193,10 +222,12 @@ export function buildHoldingMovers(
         ) {
           startRawCents = series[beforeIdx].sellFloorCents;
           rawWindow.push(startRawCents);
+          lastRawDate = series[beforeIdx].priceDate;
         }
 
         for (let idx = sliceStart; idx < series.length; idx++) {
           rawWindow.push(series[idx].sellFloorCents);
+          lastRawDate = series[idx].priceDate;
         }
 
         if (startRawCents === null && rawWindow.length > 0) {
@@ -206,15 +237,20 @@ export function buildHoldingMovers(
     }
 
     if (unitValueCents > 0 && startRawCents !== null && startRawCents > 0 && rawWindow.length > 0) {
-      const startUnitCents = Math.round(startRawCents * liqFactor);
+      const startUnitCents = Math.round(startRawCents * effectiveScale);
       const unitDeltaCents = unitValueCents - startUnitCents;
       const deltaCents = unitDeltaCents * g.count;
       const deltaPct =
         startUnitCents > 0 ? (unitDeltaCents / startUnitCents) * 100 : null;
 
-      // Append current live unit value if it differs from the last historical close
-      const scaledSeries = rawWindow.map((v) => Math.round(v * liqFactor));
-      if (unitValueCents > 0 && scaledSeries[scaledSeries.length - 1] !== unitValueCents) {
+      // Append current live unit value when it differs from the last historical close
+      // OR when the single historical point is from an earlier day (flat 0% change).
+      const scaledSeries = rawWindow.map((v) => Math.round(v * effectiveScale));
+      if (
+        unitValueCents > 0 &&
+        (scaledSeries[scaledSeries.length - 1] !== unitValueCents ||
+          (scaledSeries.length === 1 && lastRawDate !== null && lastRawDate < todayKey))
+      ) {
         scaledSeries.push(unitValueCents);
       }
 

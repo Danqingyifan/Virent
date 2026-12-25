@@ -12,7 +12,6 @@ import {
   UnifiedRentalOrderDTO,
   UnifiedTradeOrderDTO,
   WalletBalanceDTO,
-  WebViewShortcut,
 } from '@/adapters/platforms/types';
 import { isC5SubleasedOrderObject } from '@/adapters/platforms/c5Sublease';
 import { RentalStatus } from '@/types/domain';
@@ -22,14 +21,6 @@ export const C5_WHITELIST_DOMAINS = [
   'open.c5game.com',
   'openapi.c5game.com',
 ] as const;
-
-export const C5_SHORTCUTS: WebViewShortcut[] = [
-  { key: 'home', label: '登录/主页', url: 'https://www.c5game.com/' },
-  { key: 'buy', label: '购买记录', url: 'https://www.c5game.com/user/order/buy' },
-  { key: 'sell', label: '出售记录', url: 'https://www.c5game.com/user/order/sell' },
-  { key: 'lease', label: '我的出租', url: 'https://www.c5game.com/user/lease' },
-  { key: 'wallet', label: '我的钱包', url: 'https://www.c5game.com/user/wallet' },
-];
 
 const DAY = 86400;
 
@@ -268,10 +259,14 @@ function parseC5TradeList(
     );
 
     const parsedEntries: UnifiedTradeOrderDTO[] = [];
+    let rejectedAssetCount = 0;
 
     for (let idx = 0; idx < assetEntries.length; idx++) {
       const oa = assetEntries[idx];
-      if (isRejectedC5TradeAsset(oa)) continue;
+      if (isRejectedC5TradeAsset(oa)) {
+        rejectedAssetCount += 1;
+        continue;
+      }
       if (
         oa.appId !== undefined &&
         oa.appId !== null &&
@@ -388,10 +383,15 @@ function parseC5TradeList(
       ? first.grossAmountCents
       : 0;
 
+    const effectiveExplicitCount =
+      rejectedAssetCount > 0
+        ? Math.max(parsedEntries.length, explicitCount - rejectedAssetCount)
+        : explicitCount;
     let targetCount = parsedEntries.length;
-    if (isHomogeneousWearless && explicitCount > parsedEntries.length) {
-      targetCount = explicitCount;
+    if (rejectedAssetCount === 0 && isHomogeneousWearless && effectiveExplicitCount > parsedEntries.length) {
+      targetCount = effectiveExplicitCount;
     } else if (
+      rejectedAssetCount === 0 &&
       isHomogeneousWearless &&
       uniformUnitCents > 0 &&
       orderTotalCents > previewSumCents
@@ -734,22 +734,4 @@ export function parseC5Wallet(rawJson: unknown): WalletBalanceDTO | null {
     pendingRentCents: 0,
     fetchedAt: Math.floor(Date.now() / 1000),
   };
-}
-
-/**
- * Strictly read-only active pull helper for C5GAME WebView fallback.
- */
-export function buildC5ActivePullScript(_sinceOrderTimeSec: number): string {
-  return `(function(){
-    var post = function(obj){
-      if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
-        window.ReactNativeWebView.postMessage(JSON.stringify(obj));
-      }
-    };
-    post({
-      type: 'SYNC_DONE',
-      text: 'C5GAME 只读拦截已就绪！请依次点击上方「购买记录」「出售记录」「我的出租」「我的钱包」翻页浏览，数据会自动静默捕获'
-    });
-    true;
-  })();`;
 }

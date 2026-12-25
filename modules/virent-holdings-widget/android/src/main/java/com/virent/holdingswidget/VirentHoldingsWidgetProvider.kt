@@ -95,16 +95,16 @@ open class VirentHoldingsWidgetProvider : AppWidgetProvider() {
           )
         }
         views.setRemoteAdapter(R.id.virent_holdings_list, builder.build())
+        appWidgetManager.updateAppWidget(appWidgetId, views)
       } else {
         val serviceIntent = Intent(context, VirentHoldingsWidgetService::class.java).apply {
           putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
           data = Uri.parse(toUri(Intent.URI_INTENT_SCHEME))
         }
         views.setRemoteAdapter(R.id.virent_holdings_list, serviceIntent)
+        appWidgetManager.updateAppWidget(appWidgetId, views)
         appWidgetManager.notifyAppWidgetViewDataChanged(appWidgetId, R.id.virent_holdings_list)
       }
-
-      appWidgetManager.updateAppWidget(appWidgetId, views)
     }
   }
 }

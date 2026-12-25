@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -154,6 +154,7 @@ export default function SyncScreen() {
     handleScroll: handlePendingScroll,
     handleContentSizeChange: handlePendingContentSizeChange,
     registerRowLayout: registerPendingRowLayout,
+    pruneRowLayouts: prunePendingRowLayouts,
     setListOriginY: setPendingListOriginY,
     startDragAtIndex: startPendingDragAtIndex,
     endDrag: endPendingDrag,
@@ -164,6 +165,23 @@ export default function SyncScreen() {
     onEnterSelectionMode: () => setPendingSelectMode(true),
     onSelectionChange: setSelectedPendingKeys,
   });
+
+  useEffect(() => {
+    prunePendingRowLayouts(visiblePendingOrders.length);
+  }, [prunePendingRowLayouts, visiblePendingOrders.length]);
+
+  if (pendingSelectMode && pendingConfirmOrders.length === 0) {
+    setPendingSelectMode(false);
+    if (selectedPendingKeys.size > 0) {
+      setSelectedPendingKeys(new Set());
+    }
+  }
+
+  useEffect(() => {
+    if (pendingConfirmOrders.length === 0) {
+      endPendingDrag();
+    }
+  }, [endPendingDrag, pendingConfirmOrders.length]);
 
   const exitPendingSelection = () => {
     endPendingDrag();
@@ -287,7 +305,13 @@ export default function SyncScreen() {
 
   const candidateAssets = useMemo(() => {
     if (!resolvingOrder) return [];
-    return pendingConfirmOrders.find((order) => order.orderId === resolvingOrder.orderId)?.candidateAssets ?? [];
+    return (
+      pendingConfirmOrders.find(
+        (order) =>
+          order.orderType === resolvingOrder.orderType &&
+          order.orderId === resolvingOrder.orderId,
+      )?.candidateAssets ?? []
+    );
   }, [resolvingOrder, pendingConfirmOrders]);
 
   const statusLine =
@@ -841,7 +865,10 @@ export default function SyncScreen() {
       <WalletCalibrationModal
         editingPlatform={editingPlatform}
         editingSubAccount={editingSubAccount}
-        onClose={() => setEditingPlatform(null)}
+        onClose={() => {
+          setEditingPlatform(null);
+          setEditingSubAccount(null);
+        }}
         availInput={availInput}
         onChangeAvail={setAvailInput}
         onSave={handleSaveWallet}

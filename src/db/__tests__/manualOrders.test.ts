@@ -8,7 +8,6 @@ import {
   seedIfFirstLaunch,
 } from '@/db/seed';
 import {
-  addDepositRecord,
   addManualBuyOrder,
   addManualHistoricalSellOrder,
   addWithdrawalRecord,
@@ -194,12 +193,6 @@ describe('Manual Buy / Sell / Historical Sell order backfill', () => {
   });
 
   it('clearAllPortfolioData + seedIfFirstLaunch keeps dictionary, prices, and ledgers empty while manual buy still works', () => {
-    addDepositRecord({
-      platform: 'UUYP',
-      amountCents: 100000,
-      channel: '支付宝',
-      depositTime: nowSec - 86400,
-    });
     addWithdrawalRecord({
       platform: 'BUFF',
       grossAmountCents: 50000,
@@ -217,7 +210,6 @@ describe('Manual Buy / Sell / Historical Sell order backfill', () => {
     expect(state.assets).toHaveLength(0);
     expect(state.dictionary).toHaveLength(0);
     expect(Object.keys(state.prices)).toHaveLength(0);
-    expect(state.deposits).toHaveLength(0);
     expect(state.withdrawals).toHaveLength(0);
 
     // Manual buy must still work cleanly starting from a completely empty dictionary

@@ -40,7 +40,7 @@ export function yuanToCents(yuanInput: string | number): number {
     if (!Number.isFinite(yuanInput)) return 0;
     return Math.round(yuanInput * 100);
   }
-  const cleaned = yuanInput.replace(/[¥,\s]/g, '');
+  const cleaned = yuanInput.replace(/[¥￥,\s]/g, '');
   const parsed = Number(cleaned);
   if (!Number.isFinite(parsed)) return 0;
   return Math.round(parsed * 100);

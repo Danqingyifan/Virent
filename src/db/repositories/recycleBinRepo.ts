@@ -9,11 +9,13 @@ import {
   tradeOrders,
 } from '@/db/schema';
 import { parseAttachedStickers, type PlatformCode } from '@/types/domain';
+import type { FullPortfolioSnapshot } from '@/db/repositories/settingsAndWalletRepo';
 import {
   getLockedRentalFeeIds,
   getLockedTradeFeeIds,
   isTradingPlatform,
   parseSettingJson,
+  resolveSafeFingerprintHash,
   runInSyncTransaction,
   saveAppSetting,
 } from '@/db/repositories/repoShared';
@@ -80,8 +82,17 @@ function getDeletedAssetSnapshotsMap(): Record<string, DeletedAssetSnapshot> {
 }
 
 export function saveDeletedAssetSnapshot(snapshot: DeletedAssetSnapshot): void {
+  saveDeletedAssetSnapshotsBatch([snapshot]);
+}
+
+export function saveDeletedAssetSnapshotsBatch(
+  snapshots: DeletedAssetSnapshot[],
+): void {
+  if (snapshots.length === 0) return;
   const map = getDeletedAssetSnapshotsMap();
-  map[snapshot.snapshotId] = snapshot;
+  for (const snapshot of snapshots) {
+    map[snapshot.snapshotId] = snapshot;
+  }
   saveAppSetting(DELETED_ASSET_SNAPSHOTS_KEY, JSON.stringify(map));
 }
 
@@ -111,7 +122,8 @@ export function saveIgnoredEntryMeta(entries: IgnoredEntryRecord[]): void {
 
 function parseIgnoredOrderKey(key: string): {
   platform: PlatformCode | null;
-  category: 'BUY' | 'SELL' | 'RENTAL';
+  accountId: string | null;
+  category: 'BUY' | 'SELL' | 'RENTAL' | null;
   externalId: string;
 } {
   const trimmed = key.trim();
@@ -127,9 +139,10 @@ function parseIgnoredOrderKey(key: string): {
         const category =
           arr[2] === 'BUY' || arr[2] === 'SELL' || arr[2] === 'RENTAL'
             ? arr[2]
-            : 'SELL';
+            : null;
         return {
           platform: isTradingPlatform(arr[0]) ? arr[0] : null,
+          accountId: typeof arr[1] === 'string' && arr[1].trim() ? arr[1].trim() : null,
           category,
           externalId: arr[3],
         };
@@ -142,6 +155,7 @@ function parseIgnoredOrderKey(key: string): {
   if (parts.length >= 4 && (parts[2] === 'BUY' || parts[2] === 'SELL' || parts[2] === 'RENTAL')) {
     return {
       platform: isTradingPlatform(parts[0]) ? parts[0] : null,
+      accountId: parts[1].trim() || null,
       category: parts[2],
       externalId: parts.slice(3).join(':'),
     };
@@ -149,11 +163,12 @@ function parseIgnoredOrderKey(key: string): {
   if (parts.length >= 2) {
     return {
       platform: isTradingPlatform(parts[0]) ? parts[0] : null,
-      category: 'SELL',
+      accountId: null,
+      category: null,
       externalId: parts.slice(1).join(':'),
     };
   }
-  return { platform: null, category: 'SELL', externalId: key };
+  return { platform: null, accountId: null, category: null, externalId: key };
 }
 
 export function addIgnoredExternalOrderKeys(
@@ -177,18 +192,33 @@ export function addIgnoredExternalOrderKeys(
   }
 }
 
-export function getIgnoredRecycleBinEntries(): IgnoredEntryRecord[] {
-  ensureDatabaseInitialized();
-  const orderKeys = Array.from(getIgnoredExternalOrderKeys());
-  const steamIds = Array.from(getIgnoredSteamAssetIds());
-  const metaMap = getIgnoredEntriesMeta();
-  const snapshots = Object.values(getDeletedAssetSnapshotsMap());
+export function getIgnoredRecycleBinEntries(
+  preloadedSnapshot?: FullPortfolioSnapshot,
+): IgnoredEntryRecord[] {
+  if (!preloadedSnapshot) {
+    ensureDatabaseInitialized();
+  }
+  const sm = preloadedSnapshot?.settingsMap;
+  const orderKeys = sm
+    ? Array.from(new Set(parseSettingJson<string[]>(sm.get('ignored_external_order_keys'), [])))
+    : Array.from(getIgnoredExternalOrderKeys());
+  const steamIds = sm
+    ? Array.from(new Set(parseSettingJson<string[]>(sm.get('ignored_steam_asset_ids'), [])))
+    : Array.from(getIgnoredSteamAssetIds());
+  const metaMap = sm
+    ? parseSettingJson<Record<string, IgnoredEntryRecord>>(sm.get(IGNORED_ENTRIES_META_KEY), {})
+    : getIgnoredEntriesMeta();
+  const snapshots = Object.values(
+    sm
+      ? parseSettingJson<Record<string, DeletedAssetSnapshot>>(sm.get(DELETED_ASSET_SNAPSHOTS_KEY), {})
+      : getDeletedAssetSnapshotsMap(),
+  );
 
   const ownedSteamIds = new Set<string>();
-  for (const row of getDb()
-    .select({ stickersJson: assets.stickersJson })
-    .from(assets)
-    .all()) {
+  const assetStickerRows = preloadedSnapshot
+    ? preloadedSnapshot.assets
+    : getDb().select({ stickersJson: assets.stickersJson }).from(assets).all();
+  for (const row of assetStickerRows) {
     if (!row.stickersJson) continue;
     for (const stk of parseAttachedStickers(row.stickersJson)) {
       if (stk.sourceSteamAssetId) ownedSteamIds.add(stk.sourceSteamAssetId);
@@ -240,7 +270,7 @@ export function getIgnoredRecycleBinEntries(): IgnoredEntryRecord[] {
       ? meta.category === 'STEAM' || meta.category === 'ASSET'
         ? 'SELL'
         : meta.category
-      : parsed.category;
+      : (parsed.category ?? 'SELL');
     const dedupId = `${effPlatform ?? 'UNKNOWN'}:${effExternalId}`;
     if (ownedOrderDedupIds.has(dedupId)) continue;
     const candidate: IgnoredEntryRecord = meta
@@ -284,19 +314,22 @@ export function getIgnoredRecycleBinEntries(): IgnoredEntryRecord[] {
     (entry) => entry.itemName === null || entry.amountCents === null,
   );
   if (needsEnrichment) {
-    const db = getDb();
-    const dictRows = db.select().from(itemDictionary).all();
+    const dictRows = preloadedSnapshot
+      ? preloadedSnapshot.dictionary
+      : getDb().select().from(itemDictionary).all();
     const dictNameMap = new Map<string, string>();
     for (const d of dictRows) {
       const label = d.cnName || d.marketHashName;
       if (label) dictNameMap.set(d.canonicalId, label);
     }
 
-    const ignoredTrades = db
-      .select()
-      .from(tradeOrders)
-      .where(eq(tradeOrders.matchConfidence, 'IGNORED'))
-      .all();
+    const ignoredTrades = preloadedSnapshot
+      ? preloadedSnapshot.tradeOrders.filter((row) => row.matchConfidence === 'IGNORED')
+      : getDb()
+          .select()
+          .from(tradeOrders)
+          .where(eq(tradeOrders.matchConfidence, 'IGNORED'))
+          .all();
     const tradeByKey = new Map<
       string,
       {
@@ -315,11 +348,13 @@ export function getIgnoredRecycleBinEntries(): IgnoredEntryRecord[] {
       });
     }
 
-    const ignoredRentals = db
-      .select()
-      .from(rentalOrders)
-      .where(eq(rentalOrders.matchConfidence, 'IGNORED'))
-      .all();
+    const ignoredRentals = preloadedSnapshot
+      ? preloadedSnapshot.rentalOrders.filter((row) => row.matchConfidence === 'IGNORED')
+      : getDb()
+          .select()
+          .from(rentalOrders)
+          .where(eq(rentalOrders.matchConfidence, 'IGNORED'))
+          .all();
     const rentalByKey = new Map<
       string,
       {
@@ -420,7 +455,12 @@ export function batchRestoreIgnoredRecycleBinEntries(
     let lockedTradesChanged = false;
     let lockedRentalsChanged = false;
 
-    const orderEntriesToDelete: { platform: string; externalId: string }[] = [];
+    const orderEntriesToDelete: {
+      platform: string;
+      accountId: string | null;
+      category: 'BUY' | 'SELL' | 'RENTAL' | null;
+      externalId: string;
+    }[] = [];
     const seenKeys = new Set<string>();
     const remainingOrderKeys = new Set(orderKeys);
 
@@ -474,49 +514,67 @@ export function batchRestoreIgnoredRecycleBinEntries(
           }
         }
 
+        let effectiveCanonicalId = snap.asset.canonicalId;
         if (snap.dictionaryEntry) {
-          db.insert(itemDictionary)
-            .values(snap.dictionaryEntry)
-            .onConflictDoNothing()
-            .run();
+          const existingByHash = db
+            .select({ canonicalId: itemDictionary.canonicalId })
+            .from(itemDictionary)
+            .where(eq(itemDictionary.marketHashName, snap.dictionaryEntry.marketHashName))
+            .get();
+          if (existingByHash) {
+            effectiveCanonicalId = existingByHash.canonicalId;
+          } else {
+            db.insert(itemDictionary)
+              .values(snap.dictionaryEntry)
+              .onConflictDoNothing()
+              .run();
+          }
         }
 
-        for (const pair of ownedPairs) {
+        for (const tRow of snap.tradeOrders) {
+          if (!tRow.externalOrderId) continue;
+          const dirCond = tRow.direction === 'BUY' ? eq(tradeOrders.direction, 'BUY') : undefined;
+          const acctCond = tRow.syncAccountId
+            ? eq(tradeOrders.syncAccountId, tRow.syncAccountId)
+            : undefined;
           db.delete(tradeOrders)
             .where(
               and(
                 eq(tradeOrders.matchConfidence, 'IGNORED'),
-                eq(tradeOrders.platform, pair.platform),
-                eq(tradeOrders.externalOrderId, pair.externalId),
+                eq(tradeOrders.platform, tRow.platform),
+                eq(tradeOrders.externalOrderId, tRow.externalOrderId),
+                ...(dirCond ? [dirCond] : []),
+                ...(acctCond ? [acctCond] : []),
               ),
             )
             .run();
+        }
+        for (const rRow of snap.rentalOrders) {
+          if (!rRow.externalLeaseId) continue;
+          const acctCond = rRow.syncAccountId
+            ? eq(rentalOrders.syncAccountId, rRow.syncAccountId)
+            : undefined;
           db.delete(rentalOrders)
             .where(
               and(
                 eq(rentalOrders.matchConfidence, 'IGNORED'),
-                eq(rentalOrders.platform, pair.platform),
-                eq(rentalOrders.externalLeaseId, pair.externalId),
+                eq(rentalOrders.platform, rRow.platform),
+                eq(rentalOrders.externalLeaseId, rRow.externalLeaseId),
+                ...(acctCond ? [acctCond] : []),
               ),
             )
             .run();
         }
 
-        let safeFingerprint = snap.asset.fingerprintHash;
-        if (safeFingerprint) {
-          const collision = db
-            .select({ id: assets.id })
-            .from(assets)
-            .where(eq(assets.fingerprintHash, safeFingerprint))
-            .get();
-          if (collision && collision.id !== snap.asset.id) {
-            safeFingerprint = null;
-          }
-        }
+        const safeFingerprint =
+          snap.asset.status === 'SETTLED'
+            ? snap.asset.fingerprintHash
+            : resolveSafeFingerprintHash(snap.asset.fingerprintHash, snap.asset.id);
 
         db.insert(assets)
           .values({
             ...snap.asset,
+            canonicalId: effectiveCanonicalId,
             fingerprintHash: safeFingerprint,
             holdingPurpose: snap.asset.holdingPurpose ?? 'RENTAL',
           })
@@ -524,12 +582,25 @@ export function batchRestoreIgnoredRecycleBinEntries(
           .run();
 
         for (const tRow of snap.tradeOrders) {
-          db.insert(tradeOrders).values(tRow).onConflictDoNothing().run();
+          db.insert(tradeOrders)
+            .values({
+              ...tRow,
+              canonicalId:
+                tRow.canonicalId === snap.asset.canonicalId
+                  ? effectiveCanonicalId
+                  : tRow.canonicalId,
+            })
+            .onConflictDoNothing()
+            .run();
         }
         for (const rRow of snap.rentalOrders) {
           db.insert(rentalOrders)
             .values({
               ...rRow,
+              canonicalId:
+                rRow.canonicalId === snap.asset.canonicalId
+                  ? effectiveCanonicalId
+                  : rRow.canonicalId,
               isSubleased: rRow.isSubleased ?? 0,
               subleaseRewardCents: rRow.subleaseRewardCents ?? 0,
             })
@@ -576,16 +647,24 @@ export function batchRestoreIgnoredRecycleBinEntries(
       const effExternalId = entry.externalId.startsWith('[')
         ? parsedEntry.externalId
         : entry.externalId;
+      const effAccountId = parsedEntry.accountId;
+      const effCategory = parsedEntry.category;
       const legacyKey = effPlatform ? `${effPlatform}:${effExternalId}` : '';
       let matchedOrderKey = false;
       for (const k of Array.from(remainingOrderKeys)) {
         const parsed = parseIgnoredOrderKey(k);
+        const sameAccount =
+          !effAccountId || !parsed.accountId || parsed.accountId === effAccountId;
+        const sameCategory =
+          !effCategory || !parsed.category || parsed.category === effCategory;
         const matches =
           k === entry.key ||
           (legacyKey !== '' && k === legacyKey) ||
           (effPlatform !== null &&
             parsed.platform === effPlatform &&
-            parsed.externalId === effExternalId);
+            parsed.externalId === effExternalId &&
+            sameAccount &&
+            sameCategory);
         if (matches) {
           remainingOrderKeys.delete(k);
           ordersChanged = true;
@@ -603,6 +682,8 @@ export function batchRestoreIgnoredRecycleBinEntries(
       if (effPlatform) {
         orderEntriesToDelete.push({
           platform: effPlatform,
+          accountId: effAccountId,
+          category: effCategory,
           externalId: effExternalId,
         });
       }
@@ -632,24 +713,35 @@ export function batchRestoreIgnoredRecycleBinEntries(
     }
 
     for (const row of orderEntriesToDelete) {
-      db.delete(tradeOrders)
-        .where(
-          and(
-            eq(tradeOrders.matchConfidence, 'IGNORED'),
-            eq(tradeOrders.platform, row.platform),
-            eq(tradeOrders.externalOrderId, row.externalId),
-          ),
-        )
-        .run();
-      db.delete(rentalOrders)
-        .where(
-          and(
-            eq(rentalOrders.matchConfidence, 'IGNORED'),
-            eq(rentalOrders.platform, row.platform),
-            eq(rentalOrders.externalLeaseId, row.externalId),
-          ),
-        )
-        .run();
+      if (row.category !== 'RENTAL') {
+        const tradeConds = [
+          eq(tradeOrders.matchConfidence, 'IGNORED'),
+          eq(tradeOrders.platform, row.platform),
+          eq(tradeOrders.externalOrderId, row.externalId),
+        ];
+        if (row.accountId) {
+          tradeConds.push(eq(tradeOrders.syncAccountId, row.accountId));
+        }
+        if (row.category === 'BUY') {
+          tradeConds.push(eq(tradeOrders.direction, 'BUY'));
+        }
+        db.delete(tradeOrders)
+          .where(and(...tradeConds))
+          .run();
+      }
+      if (row.category === null || row.category === 'RENTAL') {
+        const rentalConds = [
+          eq(rentalOrders.matchConfidence, 'IGNORED'),
+          eq(rentalOrders.platform, row.platform),
+          eq(rentalOrders.externalLeaseId, row.externalId),
+        ];
+        if (row.accountId) {
+          rentalConds.push(eq(rentalOrders.syncAccountId, row.accountId));
+        }
+        db.delete(rentalOrders)
+          .where(and(...rentalConds))
+          .run();
+      }
     }
   });
 

@@ -19,7 +19,6 @@ export function ingestSellOrders(
   const sales = new Map<string, { order: UnifiedTradeOrderDTO; accountId: string | null }>();
 
   for (const order of sellOrders) {
-    ctx.trackTime(order.platform, 'SELL', order.tradeTime);
     if (
       order.direction === 'BUY' ||
       order.netAmountCents <= 0 ||
@@ -27,6 +26,7 @@ export function ingestSellOrders(
     ) {
       continue;
     }
+    ctx.trackTime(order.platform, 'SELL', order.tradeTime);
     const accountId = ctx.accountOf(order.platform);
     const key = syncOrderKey(order.platform, accountId, 'SELL', order.externalOrderId);
     if (ctx.isIgnored(key, order.platform, order.externalOrderId)) continue;
@@ -49,7 +49,8 @@ export function ingestSellOrders(
     for (const order of initialTradeOrders) {
       const key = storedTradeKey(order);
       if (!pendingSales.has(key) || sales.has(key)) continue;
-      const parsed = parseStoredSale(order);
+      const dict = ctx.itemNames.get(order.canonicalId);
+      const parsed = parseStoredSale(order, dict);
       if (parsed) sales.set(key, { order: parsed, accountId: order.syncAccountId ?? null });
     }
   }

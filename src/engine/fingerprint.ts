@@ -16,11 +16,12 @@ function expandDecimalString(raw: string): string | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
 
-  const sciMatch = trimmed.match(/^(\d+)(?:\.(\d+))?[eE]([+-]?\d+)$/);
+  const sciMatch = trimmed.match(/^(?:(\d+)(?:\.(\d+))?|\.(\d+))[eE]([+-]?\d+)$/);
   if (sciMatch) {
-    const intPart = sciMatch[1];
-    const fracPart = sciMatch[2] ?? '';
-    const exp = Number.parseInt(sciMatch[3], 10);
+    const intPart = sciMatch[1] ?? '0';
+    const fracPart = sciMatch[2] ?? sciMatch[3] ?? '';
+    const exp = Number.parseInt(sciMatch[4], 10);
+    if (!Number.isFinite(exp) || Math.abs(exp) > 64) return null;
     const allDigits = intPart + fracPart;
     const decimalPos = intPart.length + exp;
 
@@ -33,6 +34,9 @@ function expandDecimalString(raw: string): string | null {
     return `${allDigits.slice(0, decimalPos)}.${allDigits.slice(decimalPos)}`;
   }
 
+  if (/^\.\d+$/.test(trimmed)) {
+    return `0${trimmed}`;
+  }
   if (/^\d+(\.\d+)?$/.test(trimmed)) {
     return trimmed;
   }

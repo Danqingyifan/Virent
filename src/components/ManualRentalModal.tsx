@@ -990,5 +990,3 @@ function ManualOrderModalBody({
     </KeyboardAvoidingView>
   );
 }
-
-export const ManualOrderModal = ManualRentalModal;

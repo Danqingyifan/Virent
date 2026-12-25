@@ -1,3 +1,4 @@
+import { waitForCsqaqRequestSlot } from '@/adapters/market/csqaq';
 import type { ValuationPlatform } from '@/types/domain';
 
 export interface HistoricalPricePoint {
@@ -22,19 +23,19 @@ const CSQAQ_GOOD_ID_BATCH_SIZE = 50;
 const DEFAULT_TIMEOUT_MS = 15000;
 
 const steamDtNextSlot = new WeakMap<typeof fetch, number>();
-const csqaqNextSlot = new WeakMap<typeof fetch, number>();
 
 async function waitForSlot(
   map: WeakMap<typeof fetch, number>,
   fetchImpl: typeof fetch,
   intervalMs: number,
 ): Promise<void> {
-  let waitMs = (map.get(fetchImpl) ?? 0) - Date.now();
-  while (waitMs > 0) {
+  const now = Date.now();
+  const scheduled = Math.max(now, map.get(fetchImpl) ?? 0);
+  map.set(fetchImpl, scheduled + intervalMs);
+  const waitMs = scheduled - now;
+  if (waitMs > 0) {
     await new Promise<void>((resolve) => setTimeout(resolve, waitMs));
-    waitMs = (map.get(fetchImpl) ?? 0) - Date.now();
   }
-  map.set(fetchImpl, Date.now() + intervalMs);
 }
 
 async function fetchWithTimeout(
@@ -59,10 +60,14 @@ function toPositiveCents(raw: unknown): number | null {
   return Math.round(num * 100);
 }
 
-function formatLocalDate(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
+const CST_OFFSET_MS = 8 * 3600_000;
+
+function formatCstDate(ms: number): string | null {
+  const d = new Date(ms + CST_OFFSET_MS);
+  if (Number.isNaN(d.getTime())) return null;
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(d.getUTCDate()).padStart(2, '0');
   return `${y}-${m}-${day}`;
 }
 
@@ -76,21 +81,29 @@ export function normalizeTimestampToDateKey(raw: unknown): string | null {
     const numeric = Number(trimmed);
     if (Number.isFinite(numeric) && numeric > 0) {
       const ms = numeric > 1e12 ? numeric : numeric * 1000;
-      const d = new Date(ms);
-      return Number.isNaN(d.getTime()) ? null : formatLocalDate(d);
+      return formatCstDate(ms);
     }
     const parsed = Date.parse(trimmed);
     if (Number.isFinite(parsed)) {
-      return formatLocalDate(new Date(parsed));
+      return formatCstDate(parsed);
     }
     return null;
   }
   if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) {
     const ms = raw > 1e12 ? raw : raw * 1000;
-    const d = new Date(ms);
-    return Number.isNaN(d.getTime()) ? null : formatLocalDate(d);
+    return formatCstDate(ms);
   }
   return null;
+}
+
+function assertCsqaqBusinessOk(json: unknown, label: string): void {
+  if (!json || typeof json !== 'object' || Array.isArray(json)) return;
+  const rec = json as Record<string, unknown>;
+  const code = rec.code;
+  if (code !== undefined && code !== 200 && code !== '200' && code !== 0) {
+    const msg = String(rec.msg ?? rec.message ?? `code=${String(code)}`);
+    throw new Error(`${label} (code ${String(code)}): ${msg}`);
+  }
 }
 
 function finalizePoints(
@@ -364,7 +377,7 @@ export async function prefetchCsqaqGoodIds(params: {
   for (let i = 0; i < missing.length; i += CSQAQ_GOOD_ID_BATCH_SIZE) {
     const chunk = missing.slice(i, i + CSQAQ_GOOD_ID_BATCH_SIZE);
     try {
-      await waitForSlot(csqaqNextSlot, fetchImpl, CSQAQ_INTERVAL_MS);
+      await waitForCsqaqRequestSlot(fetchImpl, CSQAQ_INTERVAL_MS);
       const res = await fetchWithTimeout(
         fetchImpl,
         CSQAQ_BATCH_PRICE_URL,
@@ -429,7 +442,7 @@ export async function resolveCsqaqGoodId(params: {
 
   const fetchImpl = params.fetchImpl ?? fetch;
   const timeoutMs = params.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-  await waitForSlot(csqaqNextSlot, fetchImpl, CSQAQ_INTERVAL_MS);
+  await waitForCsqaqRequestSlot(fetchImpl, CSQAQ_INTERVAL_MS);
 
   const res = await fetchWithTimeout(
     fetchImpl,
@@ -452,6 +465,7 @@ export async function resolveCsqaqGoodId(params: {
     throw new Error(`CSQAQ 商品ID查询失败 (HTTP ${res.status})`);
   }
   const json = (await res.json()) as unknown;
+  assertCsqaqBusinessOk(json, 'CSQAQ 商品ID查询失败');
   const goodId = extractCsqaqGoodId(json, params.marketHashName);
   if (goodId) {
     params.cache[params.marketHashName] = goodId;
@@ -485,7 +499,7 @@ export async function fetchCsqaqItemHistory(params: {
   const platforms = params.primaryPlatform === 'UUYP' ? [2, 1] : [1];
 
   for (const platform of platforms) {
-    await waitForSlot(csqaqNextSlot, fetchImpl, CSQAQ_INTERVAL_MS);
+    await waitForCsqaqRequestSlot(fetchImpl, CSQAQ_INTERVAL_MS);
     const res = await fetchWithTimeout(
       fetchImpl,
       CSQAQ_CHART_URL,
@@ -509,6 +523,7 @@ export async function fetchCsqaqItemHistory(params: {
       throw new Error(`CSQAQ 历史图表请求失败 (HTTP ${res.status})`);
     }
     const json = (await res.json()) as unknown;
+    assertCsqaqBusinessOk(json, 'CSQAQ 历史图表请求失败');
     const points = parseCsqaqChartPayload(json);
     if (points.length > 0) {
       return { points, cacheUpdated };

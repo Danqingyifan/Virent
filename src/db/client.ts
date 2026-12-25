@@ -13,6 +13,7 @@ type GlobalWithTestSqlite = typeof globalThis & {
 let cachedSqlite: SQLiteDatabase | null = null;
 let cachedDrizzle: ExpoSQLiteDatabase<typeof schema> | null = null;
 let initialized = false;
+let warmPromise: Promise<void> | null = null;
 
 function isWebBrowserRuntime(): boolean {
   return typeof window !== 'undefined' && typeof document !== 'undefined';
@@ -28,15 +29,23 @@ export async function warmWebSqliteIfNeeded(): Promise<void> {
   if (testOpen || cachedSqlite) return;
 
   if (isWebBrowserRuntime()) {
-    if (typeof SharedArrayBuffer === 'undefined') {
-      cachedSqlite = await createWebFallbackSqlite(DB_NAME);
-      return;
-    }
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const SQLite = require('expo-sqlite') as typeof import('expo-sqlite');
-    if (typeof SQLite.openDatabaseAsync === 'function') {
-      cachedSqlite = await SQLite.openDatabaseAsync(DB_NAME);
-    }
+    if (warmPromise) return warmPromise;
+    warmPromise = (async () => {
+      try {
+        if (typeof SharedArrayBuffer === 'undefined') {
+          cachedSqlite = await createWebFallbackSqlite(DB_NAME);
+          return;
+        }
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const SQLite = require('expo-sqlite') as typeof import('expo-sqlite');
+        if (typeof SQLite.openDatabaseAsync === 'function') {
+          cachedSqlite = await SQLite.openDatabaseAsync(DB_NAME);
+        }
+      } finally {
+        warmPromise = null;
+      }
+    })();
+    return warmPromise;
   }
 }
 
@@ -77,6 +86,7 @@ export function resetDatabaseInitFlagForTests(): void {
   initialized = false;
   cachedSqlite = null;
   cachedDrizzle = null;
+  warmPromise = null;
   for (const listener of resetListeners) {
     listener();
   }

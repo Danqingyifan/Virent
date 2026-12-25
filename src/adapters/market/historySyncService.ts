@@ -149,23 +149,158 @@ export async function syncHistoricalMarketPrices(
   let cancelled = false;
   let unsavedBatchCount = 0;
   let lastError: string | null = null;
+  let steamDtDisabled = false;
+  let csqaqDisabled = false;
 
-  for (let i = 0; i < targets.length; i++) {
-    if (options.shouldStop?.()) {
-      cancelled = true;
-      break;
-    }
+  const isFatalProviderAuthError = (msg: string): boolean =>
+    /\b(?:401|403)\b|鉴权|白名单|whitelist|unauthorized|forbidden|invalid.*(?:key|token)|密钥无效|令牌无效/i.test(
+      msg,
+    );
 
-    const target = targets[i];
-    const cov = coverage[target.canonicalId];
-    const isFresh =
-      !options.force &&
-      cov !== undefined &&
-      cov.count >= MIN_CACHED_POINTS &&
-      nowSec - cov.lastFetchedAt < HISTORY_FRESH_TTL_SEC;
+  try {
+    for (let i = 0; i < targets.length; i++) {
+      if (options.shouldStop?.()) {
+        cancelled = true;
+        break;
+      }
 
-    if (isFresh) {
-      skippedCachedItems += 1;
+      const target = targets[i];
+      const cov = coverage[target.canonicalId];
+      const isFresh =
+        !options.force &&
+        cov !== undefined &&
+        cov.count >= MIN_CACHED_POINTS &&
+        nowSec - cov.lastFetchedAt < HISTORY_FRESH_TTL_SEC;
+
+      if (isFresh) {
+        skippedCachedItems += 1;
+        options.onProgress?.({
+          completed: i + 1,
+          total: targets.length,
+          fetchedItems,
+          skippedItems: skippedCachedItems,
+          failedItems,
+          currentItemName: target.displayName,
+          provider: null,
+        });
+        continue;
+      }
+
+      let usedProvider: 'STEAMDT' | 'CSQAQ' | null = null;
+      let points: { priceDate: string; sellFloorCents: number }[] = [];
+
+      if (steamDtKey && !steamDtDisabled) {
+        try {
+          points = await fetchSteamDtItemHistory({
+            apiKey: steamDtKey,
+            marketHashName: target.marketHashName,
+            primaryPlatform,
+            fetchImpl: options.fetchImpl,
+          });
+          if (points.length > 0) {
+            usedProvider = 'STEAMDT';
+          }
+        } catch (err) {
+          lastError = err instanceof Error ? err.message : String(err);
+          if (isFatalProviderAuthError(lastError)) {
+            steamDtDisabled = true;
+          }
+        }
+      }
+
+      if (points.length === 0 && csqaqToken && !csqaqDisabled) {
+        if (!csqaqGoodIdsPrefetched) {
+          csqaqGoodIdsPrefetched = true;
+          const remainingNames = targets
+            .slice(i)
+            .filter((t) => {
+              const tCov = coverage[t.canonicalId];
+              const tFresh =
+                !options.force &&
+                tCov !== undefined &&
+                tCov.count >= MIN_CACHED_POINTS &&
+                nowSec - tCov.lastFetchedAt < HISTORY_FRESH_TTL_SEC;
+              return !tFresh && !goodIdCache[t.marketHashName];
+            })
+            .map((t) => t.marketHashName);
+          if (remainingNames.length > 0) {
+            try {
+              const prefetched = await prefetchCsqaqGoodIds({
+                apiToken: csqaqToken,
+                marketHashNames: remainingNames,
+                cache: goodIdCache,
+                fetchImpl: options.fetchImpl,
+              });
+              if (prefetched) cacheDirty = true;
+            } catch (err) {
+              const msg = err instanceof Error ? err.message : String(err);
+              lastError = msg;
+              if (isFatalProviderAuthError(msg)) {
+                csqaqDisabled = true;
+              }
+            }
+          }
+        }
+        if (!csqaqDisabled) {
+          try {
+            const res = await fetchCsqaqItemHistory({
+              apiToken: csqaqToken,
+              marketHashName: target.marketHashName,
+              primaryPlatform,
+              goodIdCache,
+              fetchImpl: options.fetchImpl,
+            });
+            if (res.cacheUpdated) cacheDirty = true;
+            if (res.points.length > 0) {
+              points = res.points;
+              usedProvider = 'CSQAQ';
+            }
+          } catch (err) {
+            lastError = err instanceof Error ? err.message : String(err);
+            if (isFatalProviderAuthError(lastError)) {
+              csqaqDisabled = true;
+            }
+          }
+        }
+      }
+
+      if (points.length > 0 && usedProvider) {
+        totalPointsSaved += upsertItemPriceHistory(
+          target.canonicalId,
+          points,
+          usedProvider,
+          nowSec,
+        );
+        fetchedItems += 1;
+        unsavedBatchCount += 1;
+        if (unsavedBatchCount >= 10) {
+          unsavedBatchCount = 0;
+          if (cacheDirty) {
+            saveAppSetting(CSQAQ_GOOD_ID_CACHE_KEY, JSON.stringify(goodIdCache));
+            cacheDirty = false;
+          }
+          options.onBatchSaved?.();
+        }
+      } else {
+        failedItems += 1;
+        if (
+          (!steamDtKey || steamDtDisabled) &&
+          (!csqaqToken || csqaqDisabled)
+        ) {
+          failedItems += targets.length - 1 - i;
+          options.onProgress?.({
+            completed: targets.length,
+            total: targets.length,
+            fetchedItems,
+            skippedItems: skippedCachedItems,
+            failedItems,
+            currentItemName: target.displayName,
+            provider: null,
+          });
+          break;
+        }
+      }
+
       options.onProgress?.({
         completed: i + 1,
         total: targets.length,
@@ -173,106 +308,18 @@ export async function syncHistoricalMarketPrices(
         skippedItems: skippedCachedItems,
         failedItems,
         currentItemName: target.displayName,
-        provider: null,
+        provider: usedProvider,
       });
-      continue;
     }
-
-    let usedProvider: 'STEAMDT' | 'CSQAQ' | null = null;
-    let points: { priceDate: string; sellFloorCents: number }[] = [];
-
-    if (steamDtKey) {
-      try {
-        points = await fetchSteamDtItemHistory({
-          apiKey: steamDtKey,
-          marketHashName: target.marketHashName,
-          primaryPlatform,
-          fetchImpl: options.fetchImpl,
-        });
-        if (points.length > 0) {
-          usedProvider = 'STEAMDT';
-        }
-      } catch (err) {
-        lastError = err instanceof Error ? err.message : String(err);
-      }
+  } finally {
+    if (cacheDirty) {
+      saveAppSetting(CSQAQ_GOOD_ID_CACHE_KEY, JSON.stringify(goodIdCache));
+      cacheDirty = false;
     }
-
-    if (points.length === 0 && csqaqToken) {
-      if (!csqaqGoodIdsPrefetched) {
-        csqaqGoodIdsPrefetched = true;
-        const remainingNames = targets
-          .slice(i)
-          .filter((t) => {
-            const tCov = coverage[t.canonicalId];
-            const tFresh =
-              !options.force &&
-              tCov !== undefined &&
-              tCov.count >= MIN_CACHED_POINTS &&
-              nowSec - tCov.lastFetchedAt < HISTORY_FRESH_TTL_SEC;
-            return !tFresh && !goodIdCache[t.marketHashName];
-          })
-          .map((t) => t.marketHashName);
-        if (remainingNames.length > 0) {
-          const prefetched = await prefetchCsqaqGoodIds({
-            apiToken: csqaqToken,
-            marketHashNames: remainingNames,
-            cache: goodIdCache,
-            fetchImpl: options.fetchImpl,
-          });
-          if (prefetched) cacheDirty = true;
-        }
-      }
-      try {
-        const res = await fetchCsqaqItemHistory({
-          apiToken: csqaqToken,
-          marketHashName: target.marketHashName,
-          primaryPlatform,
-          goodIdCache,
-          fetchImpl: options.fetchImpl,
-        });
-        if (res.cacheUpdated) cacheDirty = true;
-        if (res.points.length > 0) {
-          points = res.points;
-          usedProvider = 'CSQAQ';
-        }
-      } catch (err) {
-        lastError = err instanceof Error ? err.message : String(err);
-      }
+    if (unsavedBatchCount > 0) {
+      unsavedBatchCount = 0;
+      options.onBatchSaved?.();
     }
-
-    if (points.length > 0 && usedProvider) {
-      totalPointsSaved += upsertItemPriceHistory(
-        target.canonicalId,
-        points,
-        usedProvider,
-        nowSec,
-      );
-      fetchedItems += 1;
-      unsavedBatchCount += 1;
-      if (unsavedBatchCount >= 10) {
-        unsavedBatchCount = 0;
-        options.onBatchSaved?.();
-      }
-    } else {
-      failedItems += 1;
-    }
-
-    options.onProgress?.({
-      completed: i + 1,
-      total: targets.length,
-      fetchedItems,
-      skippedItems: skippedCachedItems,
-      failedItems,
-      currentItemName: target.displayName,
-      provider: usedProvider,
-    });
-  }
-
-  if (cacheDirty) {
-    saveAppSetting(CSQAQ_GOOD_ID_CACHE_KEY, JSON.stringify(goodIdCache));
-  }
-  if (unsavedBatchCount > 0) {
-    options.onBatchSaved?.();
   }
 
   logDiag(

@@ -11,8 +11,6 @@ export interface PlatformSubAccount {
   id: string;
   platform: TradingPlatformCode;
   label: string;
-  /** Legacy field kept optional for backwards compatibility with persisted records; native Multi-Profile replaces incognito mode. */
-  useIncognito?: boolean;
   availableBalanceCents: number;
   pendingRentCents: number;
   frozenBalanceCents: number;
@@ -23,6 +21,27 @@ export interface PlatformSubAccount {
 const SETTINGS_KEY = 'platform_sub_accounts_v1';
 const TRADING_PLATFORMS: TradingPlatformCode[] = ['BUFF', 'UUYP', 'C5', 'ECO'];
 
+export function parsePlatformSubAccounts(
+  rawValue?: string | null,
+): PlatformSubAccount[] {
+  if (!rawValue) return [];
+  try {
+    const parsed = JSON.parse(rawValue) as unknown;
+    if (Array.isArray(parsed)) {
+      return parsed.filter(
+        (x): x is PlatformSubAccount =>
+          Boolean(x) &&
+          typeof x === 'object' &&
+          typeof (x as PlatformSubAccount).id === 'string' &&
+          TRADING_PLATFORMS.includes((x as PlatformSubAccount).platform),
+      );
+    }
+  } catch {
+    return [];
+  }
+  return [];
+}
+
 export function loadPlatformSubAccounts(): PlatformSubAccount[] {
   ensureDatabaseInitialized();
   const db = getDb();
@@ -31,26 +50,7 @@ export function loadPlatformSubAccounts(): PlatformSubAccount[] {
     .from(appSettings)
     .where(eq(appSettings.key, SETTINGS_KEY))
     .get();
-
-  let list: PlatformSubAccount[] = [];
-  if (row?.value) {
-    try {
-      const parsed = JSON.parse(row.value) as unknown;
-      if (Array.isArray(parsed)) {
-        list = parsed.filter(
-          (x): x is PlatformSubAccount =>
-            Boolean(x) &&
-            typeof x === 'object' &&
-            typeof (x as PlatformSubAccount).id === 'string' &&
-            TRADING_PLATFORMS.includes((x as PlatformSubAccount).platform),
-        );
-      }
-    } catch {
-      list = [];
-    }
-  }
-
-  return list;
+  return parsePlatformSubAccounts(row?.value);
 }
 
 export function savePlatformSubAccounts(list: PlatformSubAccount[]): void {
@@ -90,7 +90,6 @@ export function rollupPlatformWalletFromSubAccounts(
 export function addPlatformSubAccount(
   platform: TradingPlatformCode,
   label: string,
-  _legacyIncognito = false,
 ): PlatformSubAccount {
   const cleanLabel = label.trim();
   if (!cleanLabel) {
@@ -101,7 +100,6 @@ export function addPlatformSubAccount(
     id: `acct-${platform.toLowerCase()}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
     platform,
     label: cleanLabel,
-    useIncognito: false,
     availableBalanceCents: 0,
     pendingRentCents: 0,
     frozenBalanceCents: 0,
@@ -217,7 +215,6 @@ export function recoverOrphanedWebViewProfiles(
       id: accountId,
       platform,
       label: `账号 ${count + 1}`,
-      useIncognito: false,
       availableBalanceCents: 0,
       pendingRentCents: 0,
       frozenBalanceCents: 0,

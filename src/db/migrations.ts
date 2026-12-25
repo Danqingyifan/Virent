@@ -2,7 +2,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import { isC5SubleasedRentalPayload } from '@/adapters/platforms/c5Sublease';
 import { DEFAULT_C5_SUBLEASE_REWARD_RATE } from '@/engine/platformFees';
 
-export const CURRENT_SCHEMA_VERSION = 5;
+export const CURRENT_SCHEMA_VERSION = 6;
 
 const MIGRATION_V1_SQL = `
 CREATE TABLE IF NOT EXISTS item_dictionary (
@@ -64,7 +64,7 @@ CREATE TABLE IF NOT EXISTS assets (
     updated_at              INTEGER NOT NULL
 );
 
-CREATE UNIQUE INDEX IF NOT EXISTS idx_assets_fingerprint ON assets(fingerprint_hash) WHERE fingerprint_hash IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_assets_fingerprint ON assets(fingerprint_hash) WHERE fingerprint_hash IS NOT NULL AND status != 'SETTLED';
 CREATE INDEX IF NOT EXISTS idx_assets_canonical_status ON assets(canonical_id, status);
 
 CREATE TABLE IF NOT EXISTS trade_orders (
@@ -349,6 +349,11 @@ export function runDatabaseMigrations(sqlite: SQLiteDatabase): void {
   } catch {
     // Web WASM VFS may not support WAL mode; default journal mode works safely.
   }
+  try {
+    sqlite.execSync('PRAGMA busy_timeout = 5000;');
+  } catch {
+    // Ignore on runtimes that do not support busy_timeout
+  }
   sqlite.execSync('PRAGMA foreign_keys = ON;');
 
   const row = sqlite.getFirstSync<{ user_version: number }>(
@@ -418,6 +423,43 @@ export function runDatabaseMigrations(sqlite: SQLiteDatabase): void {
           sqlite.execSync(
             'ALTER TABLE rental_orders ADD COLUMN sublease_reward_cents INTEGER NOT NULL DEFAULT 0;',
           );
+        }
+      }
+      if (currentVersion < 6 || !tableCheck) {
+        const hasTable = (name: string) =>
+          Boolean(
+            sqlite.getFirstSync<{ name: string }>(
+              "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?;",
+              [name],
+            ),
+          );
+        if (hasTable('assets')) {
+          sqlite.execSync(`
+            DROP INDEX IF EXISTS idx_assets_fingerprint;
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_assets_fingerprint
+              ON assets(fingerprint_hash)
+              WHERE fingerprint_hash IS NOT NULL AND status != 'SETTLED';
+          `);
+        }
+        if (hasTable('item_dictionary')) {
+          sqlite.execSync(`
+            CREATE INDEX IF NOT EXISTS idx_dict_c5_id ON item_dictionary(c5_item_id);
+            CREATE INDEX IF NOT EXISTS idx_dict_eco_id ON item_dictionary(eco_item_id);
+          `);
+        }
+        if (hasTable('trade_orders')) {
+          sqlite.execSync(`
+            CREATE INDEX IF NOT EXISTS idx_trade_platform_ext_lookup ON trade_orders(platform, external_order_id);
+            CREATE INDEX IF NOT EXISTS idx_trade_match_conf ON trade_orders(match_confidence)
+              WHERE match_confidence IN ('PENDING_CONFIRM', 'IGNORED');
+          `);
+        }
+        if (hasTable('rental_orders')) {
+          sqlite.execSync(`
+            CREATE INDEX IF NOT EXISTS idx_rental_platform_ext_lookup ON rental_orders(platform, external_lease_id);
+            CREATE INDEX IF NOT EXISTS idx_rental_match_conf ON rental_orders(match_confidence)
+              WHERE match_confidence IN ('PENDING_CONFIRM', 'IGNORED');
+          `);
         }
       }
       sqlite.execSync(`PRAGMA user_version = ${CURRENT_SCHEMA_VERSION};`);

@@ -199,7 +199,7 @@ describe('navHistory real-data-only engine', () => {
       costBasisCents: 100000,
       cumNetRentCents: 5000,
       openPnlFloorCents: -6200, // 88800 - 100000 + 5000 (cash 10000 excluded!)
-      openPnlLiquidationCents: -14000, // 81000 - 100000 + 5000
+      openPnlLiquidationCents: -13900, // (91000 - 9900 discounted cash) - 100000 + 5000
       isRecordedSnapshot: true,
     });
   });

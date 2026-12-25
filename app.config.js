@@ -44,6 +44,12 @@ module.exports = ({ config }) => {
     localEnv.EXPO_UPDATES_URL ??
     (easProjectId ? `https://u.expo.dev/${easProjectId}` : undefined);
 
+  if (process.env.EAS_BUILD === 'true' && !easProjectId) {
+    console.warn(
+      '[Virent][app.config.js] EAS_PROJECT_ID is missing during EAS_BUILD — OTA updates.url and extra.eas.projectId will be omitted.',
+    );
+  }
+
   return {
     ...config,
     name: config.name ?? 'Virent',

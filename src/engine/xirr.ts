@@ -112,7 +112,12 @@ function solveByBisection(
  * Fallback: Bracketed Bisection on [-0.99, 10.0] to guarantee convergence.
  */
 export function calculateXirr(flows: XirrCashflowPoint[]): number | null {
-  const nonZero = flows.filter((f) => f.amountCents !== 0);
+  const nonZero = flows.filter(
+    (f) =>
+      Number.isFinite(f.amountCents) &&
+      Number.isFinite(f.timestampSec) &&
+      f.amountCents !== 0,
+  );
   if (nonZero.length < 2) return null;
 
   let hasPos = false;
@@ -132,6 +137,8 @@ export function calculateXirr(flows: XirrCashflowPoint[]): number | null {
     amountYuan: f.amountCents / 100,
     yearFrac: (f.timestampSec - t0) / SECONDS_PER_YEAR,
   }));
+  const sumAbsYuan = prepared.reduce((sum, f) => sum + Math.abs(f.amountYuan), 0);
+  const scaledNpvTol = Math.max(1e-4, sumAbsYuan * 1e-6);
 
   let rate = 0.15;
   for (let iter = 0; iter < NEWTON_MAX_ITER; iter++) {
@@ -140,7 +147,8 @@ export function calculateXirr(flows: XirrCashflowPoint[]): number | null {
       break;
     }
     if (Math.abs(npv) < TOLERANCE) {
-      return rate >= MIN_RATE && rate <= MAX_RATE ? rate : null;
+      if (rate >= MIN_RATE && rate <= MAX_RATE) return rate;
+      break;
     }
     if (Math.abs(derivative) < 1e-12) {
       break;
@@ -155,8 +163,8 @@ export function calculateXirr(flows: XirrCashflowPoint[]): number | null {
 
     if (Math.abs(nextRate - rate) < TOLERANCE) {
       const check = npvOnly(prepared, nextRate);
-      if (Number.isFinite(check) && Math.abs(check) < 1e-4) {
-        return nextRate >= MIN_RATE && nextRate <= MAX_RATE ? nextRate : null;
+      if (Number.isFinite(check) && Math.abs(check) < scaledNpvTol) {
+        if (nextRate >= MIN_RATE && nextRate <= MAX_RATE) return nextRate;
       }
       break;
     }

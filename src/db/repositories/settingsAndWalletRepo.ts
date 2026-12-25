@@ -30,7 +30,6 @@ import type {
   AssetRecord,
   AssetStatus,
   CashflowRecord,
-  DepositRecord,
   FeeConfig,
   ItemDictionaryRecord,
   PlatformAccountRecord,
@@ -71,8 +70,8 @@ export interface FullPortfolioSnapshot {
   primaryValuationPlatform: ValuationPlatform;
   steamAccounts: SteamAccountEntry[];
   withdrawals: WithdrawalRecord[];
-  deposits: DepositRecord[];
   isDemoMode: boolean;
+  settingsMap: Map<string, string>;
 }
 
 export function loadFullPortfolioState(): FullPortfolioSnapshot {
@@ -108,10 +107,6 @@ export function loadFullPortfolioState(): FullPortfolioSnapshot {
     settingsMap.get('withdrawal_records_json'),
     [],
   ).sort((a, b) => b.withdrawTime - a.withdrawTime);
-  const deposits = parseSettingJson<DepositRecord[]>(
-    settingsMap.get('deposit_records_json'),
-    [],
-  ).sort((a, b) => b.depositTime - a.depositTime);
   const isDemoMode = settingsMap.get('demo_seeded') === 'true';
 
   const prices: Record<string, PriceSnapshotRecord> = {};
@@ -281,8 +276,8 @@ export function loadFullPortfolioState(): FullPortfolioSnapshot {
     primaryValuationPlatform,
     steamAccounts,
     withdrawals,
-    deposits,
     isDemoMode,
+    settingsMap,
   };
 }
 
@@ -504,9 +499,22 @@ export function upsertDictionaryEntryIfMissing(entry: {
     return existing.canonicalId;
   }
 
+  let canonicalId = entry.canonicalId;
+  const slugCollision = db
+    .select({
+      canonicalId: itemDictionary.canonicalId,
+      marketHashName: itemDictionary.marketHashName,
+    })
+    .from(itemDictionary)
+    .where(eq(itemDictionary.canonicalId, canonicalId))
+    .get();
+  if (slugCollision && slugCollision.marketHashName !== entry.marketHashName) {
+    canonicalId = `${canonicalId}-${sha256Hex(entry.marketHashName).slice(0, 8)}`;
+  }
+
   db.insert(itemDictionary)
     .values({
-      canonicalId: entry.canonicalId,
+      canonicalId,
       marketHashName: entry.marketHashName,
       cnName: entry.cnName,
       weaponType: entry.weaponType,
@@ -521,7 +529,7 @@ export function upsertDictionaryEntryIfMissing(entry: {
     .onConflictDoNothing()
     .run();
 
-  return entry.canonicalId;
+  return canonicalId;
 }
 
 export function saveSteamAccounts(accounts: SteamAccountEntry[]): void {
@@ -719,24 +727,50 @@ export function setManualMarketFloorPrice(params: {
   nowSec?: number;
 }): void {
   ensureDatabaseInitialized();
+  const db = getDb();
   const nowSec = params.nowSec ?? Math.floor(Date.now() / 1000);
   const floor = Math.max(1, Math.round(params.sellFloorCents));
+
+  const primarySetting = db
+    .select({ value: appSettings.value })
+    .from(appSettings)
+    .where(eq(appSettings.key, 'primary_valuation_platform'))
+    .get();
+  const primaryPlatform: ValuationPlatform =
+    primarySetting?.value === 'UUYP' || primarySetting?.value === 'C5'
+      ? primarySetting.value
+      : 'BUFF';
+
+  const existingSnap = db
+    .select()
+    .from(priceSnapshots)
+    .where(eq(priceSnapshots.canonicalId, params.canonicalId))
+    .get();
+  const existingQuotes = existingSnap
+    ? parseSettingJson<Partial<Record<ValuationPlatform, PlatformPriceQuote>>>(
+        existingSnap.platformPricesJson,
+        {},
+      )
+    : {};
+  const prevPrimary = existingQuotes[primaryPlatform];
+
   upsertPriceSnapshots(
     [
       {
         canonicalId: params.canonicalId,
         fetchedAt: nowSec,
         quotes: {
-          BUFF: {
-            platform: 'BUFF',
+          ...existingQuotes,
+          [primaryPlatform]: {
+            platform: primaryPlatform,
             sellFloorCents: floor,
-            buyBidCents: null,
+            buyBidCents: prevPrimary?.buyBidCents ?? null,
             updatedAt: nowSec,
           },
         },
       },
     ],
-    'BUFF',
+    primaryPlatform,
     'MANUAL',
   );
 }
@@ -797,54 +831,6 @@ export function addWithdrawalRecord(input: AddWithdrawalInput): WithdrawalRecord
   });
 
   return record;
-}
-
-export interface AddDepositInput {
-  platform: TradingPlatformCode;
-  amountCents: number;
-  channel: string;
-  depositTime: number;
-  notes?: string | null;
-}
-
-export function addDepositRecord(input: AddDepositInput): DepositRecord {
-  ensureDatabaseInitialized();
-  const db = getDb();
-  const nowSec = Math.floor(Date.now() / 1000);
-  const record: DepositRecord = {
-    id: genId('dep'),
-    platform: input.platform,
-    amountCents: Math.max(1, Math.round(input.amountCents)),
-    channel: input.channel.trim() || '银行卡/支付宝',
-    depositTime: input.depositTime,
-    notes: input.notes?.trim() || null,
-    createdAt: nowSec,
-  };
-
-  // Stored solely in app_settings so asset purchase outflows in cashflow_ledger
-  // are never double-counted inside portfolio XIRR.
-  const existingRow = db
-    .select()
-    .from(appSettings)
-    .where(eq(appSettings.key, 'deposit_records_json'))
-    .get();
-  const list = parseSettingJson<DepositRecord[]>(existingRow?.value, []);
-  list.push(record);
-  saveAppSetting('deposit_records_json', JSON.stringify(list));
-  return record;
-}
-
-export function deleteDepositRecord(depositId: string): void {
-  ensureDatabaseInitialized();
-  const db = getDb();
-  const existingRow = db
-    .select()
-    .from(appSettings)
-    .where(eq(appSettings.key, 'deposit_records_json'))
-    .get();
-  const list = parseSettingJson<DepositRecord[]>(existingRow?.value, []);
-  const next = list.filter((d) => d.id !== depositId);
-  saveAppSetting('deposit_records_json', JSON.stringify(next));
 }
 
 export function deleteWithdrawalRecord(withdrawalId: string): void {

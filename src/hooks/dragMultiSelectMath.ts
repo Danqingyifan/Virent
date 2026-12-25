@@ -46,11 +46,13 @@ export function findHitIndexFromLayouts(params: {
     params;
   if (itemCount <= 0 || rowLayouts.size === 0) return null;
 
+  const safeCols = Math.max(1, columns);
   let matchedRow: number | null = null;
   let closestRow: number | null = null;
   let minDistance = Number.POSITIVE_INFINITY;
 
   for (const [rowIdx, box] of rowLayouts.entries()) {
+    if (rowIdx < 0 || rowIdx * safeCols >= itemCount) continue;
     const top = box.y;
     const bottom = box.y + box.height;
     if (relativeY >= top && relativeY <= bottom) {
@@ -68,7 +70,6 @@ export function findHitIndexFromLayouts(params: {
   const targetRow = matchedRow ?? closestRow;
   if (targetRow === null) return null;
 
-  const safeCols = Math.max(1, columns);
   let col = 0;
   if (safeCols > 1) {
     const colWidth = containerWidth > 0 ? containerWidth / safeCols : 1;

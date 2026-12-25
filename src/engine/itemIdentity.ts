@@ -17,6 +17,60 @@ export function compatibleItemNames(first: ItemNames, second: ItemNames): boolea
   return names(first).some((left) => names(second).some((right) => left === right));
 }
 
+/**
+ * Builds an O(N) equivalence-class resolver over `canonicalId`s so callers
+ * can group compatible items (same normalized marketHashName or cnName) in O(1)
+ * amortized time instead of O(N^2) pairwise `compatibleItemNames` scans.
+ */
+export function createItemIdentityGroupResolver(
+  dictionary: Record<string, ItemDictionaryRecord>,
+): (canonicalId: string) => string {
+  const parent = new Map<string, string>();
+  const find = (id: string): string => {
+    let cur = id;
+    while (parent.has(cur) && parent.get(cur) !== cur) {
+      cur = parent.get(cur)!;
+    }
+    let walk = id;
+    while (parent.has(walk) && parent.get(walk) !== cur) {
+      const next = parent.get(walk)!;
+      parent.set(walk, cur);
+      walk = next;
+    }
+    return cur;
+  };
+  const union = (a: string, b: string) => {
+    const ra = find(a);
+    const rb = find(b);
+    if (ra !== rb) parent.set(rb, ra);
+  };
+
+  const nameToCanonical = new Map<string, string>();
+  for (const [canonicalId, entry] of Object.entries(dictionary)) {
+    parent.set(canonicalId, canonicalId);
+    const keys = [entry.marketHashName, entry.cnName]
+      .map((s) => (s ? normalizeName(s) : ''))
+      .filter(Boolean);
+    for (const k of keys) {
+      const existing = nameToCanonical.get(k);
+      if (existing) {
+        union(existing, canonicalId);
+      } else {
+        nameToCanonical.set(k, canonicalId);
+      }
+    }
+  }
+
+  const resolvedCache = new Map<string, string>();
+  return (canonicalId: string): string => {
+    const cached = resolvedCache.get(canonicalId);
+    if (cached !== undefined) return cached;
+    const root = parent.has(canonicalId) ? find(canonicalId) : canonicalId;
+    resolvedCache.set(canonicalId, root);
+    return root;
+  };
+}
+
 export function isFungibleItemName(name: string): boolean {
   return /^(?:sticker|patch|graffiti|music kit|charm|sealed graffiti|印花|布章|涂鸦|音乐盒|挂件)\s*[|｜]|\b(?:case|capsule)(?:\s+\d+)?$|(?:武器箱|胶囊)$/i.test(name);
 }

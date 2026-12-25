@@ -1,4 +1,7 @@
-import { canMergeDuplicateHoldings } from '@/engine/itemIdentity';
+import {
+  canMergeDuplicateHoldings,
+  createItemIdentityGroupResolver,
+} from '@/engine/itemIdentity';
 import type {
   AssetRecord,
   CashflowRecord,
@@ -336,24 +339,38 @@ export function auditLedgerIntegrity(params: {
     }
   }
 
-  // 5. Suspected duplicate active holdings (greedy 1-to-1 pairing)
+  // 5. Suspected duplicate active holdings (O(N) group bucketing + greedy 1-to-1 pairing)
   const duplicateAssetPairs: DuplicateAssetPair[] = [];
+  const resolveGroup = createItemIdentityGroupResolver(dictionaryMap);
+  const activeByGroup = new Map<string, AssetRecord[]>();
+  for (const a of activeAssets) {
+    const g = resolveGroup(a.canonicalId);
+    let list = activeByGroup.get(g);
+    if (!list) {
+      list = [];
+      activeByGroup.set(g, list);
+    }
+    list.push(a);
+  }
   const pairedIds = new Set<string>();
-  for (let i = 0; i < activeAssets.length; i++) {
-    const a = activeAssets[i];
-    if (pairedIds.has(a.id)) continue;
-    for (let j = i + 1; j < activeAssets.length; j++) {
-      const b = activeAssets[j];
-      if (pairedIds.has(b.id)) continue;
-      if (canMergeDuplicateHoldings(a, b, dictionaryMap)) {
-        duplicateAssetPairs.push({
-          assetAId: a.id,
-          assetBId: b.id,
-          canonicalId: a.canonicalId,
-        });
-        pairedIds.add(a.id);
-        pairedIds.add(b.id);
-        break;
+  for (const group of activeByGroup.values()) {
+    if (group.length < 2) continue;
+    for (let i = 0; i < group.length; i++) {
+      const a = group[i];
+      if (pairedIds.has(a.id)) continue;
+      for (let j = i + 1; j < group.length; j++) {
+        const b = group[j];
+        if (pairedIds.has(b.id)) continue;
+        if (canMergeDuplicateHoldings(a, b, dictionaryMap)) {
+          duplicateAssetPairs.push({
+            assetAId: a.id,
+            assetBId: b.id,
+            canonicalId: a.canonicalId,
+          });
+          pairedIds.add(a.id);
+          pairedIds.add(b.id);
+          break;
+        }
       }
     }
   }

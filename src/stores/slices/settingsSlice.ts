@@ -4,6 +4,7 @@ import {
   recalculatePrimarySnapshotPlatform,
   recalculateSyncedRentalFees,
   recalculateSyncedSellFees,
+  runInSyncTransaction,
   saveAppSetting,
 } from '@/db/repositories/portfolioRepo';
 import { clearAllPortfolioData, seedDemoPortfolio } from '@/db/seed';
@@ -12,6 +13,7 @@ import {
   getSellFeeRateForPlatform,
   getWithdrawFeeRateForPlatform,
 } from '@/engine/platformFees';
+import { buildPortfolioXirrCashflows, calculateXirr } from '@/engine/xirr';
 import { saveLanguagePreference } from '@/i18n/languagePreference';
 import type {
   PortfolioGet,
@@ -28,7 +30,6 @@ type SettingsSlice = Pick<
   | 'setPrimaryValuationPlatform'
   | 'setSteamImportNewItems'
   | 'updateFeeConfig'
-  | 'recalculateRentalFees'
   | 'recalculateOrderFees'
   | 'batchUpdateRentalFees'
   | 'batchUpdateSellFees'
@@ -67,8 +68,40 @@ export function createSettingsSlice(
     },
 
     setValuationMode: (mode) => {
+      if (mode === get().valuationMode) return;
       saveAppSetting('valuation_mode', mode);
-      get().refresh();
+      const state = get();
+      if (!state.summary) {
+        get().refresh();
+        return;
+      }
+      const terminalItemsValue =
+        mode === 'FLOOR'
+          ? state.summary.buckets.activeItemsFloorCents
+          : state.summary.buckets.activeItemsLiquidationCents;
+      const terminalValueCents =
+        terminalItemsValue + state.summary.buckets.pendingRentCents;
+      const xirrFlows = buildPortfolioXirrCashflows(
+        state.cashflows,
+        terminalValueCents,
+        state.lastRefreshedAt,
+      );
+      const portfolioXirr = calculateXirr(xirrFlows);
+      set({ valuationMode: mode, portfolioXirr });
+      syncAndroidHomeWidgets({
+        appLanguage: state.appLanguage,
+        valuationMode: mode,
+        primaryValuationPlatform: state.primaryValuationPlatform,
+        dictionary: state.dictionary,
+        assets: state.assets,
+        prices: state.prices,
+        accounts: state.accounts,
+        dailyNavs: state.dailyNavs,
+        itemPriceHistory: state.itemPriceHistory,
+        feeConfig: state.feeConfig,
+        summary: state.summary,
+        nowSec: state.lastRefreshedAt,
+      });
     },
 
     setPrimaryValuationPlatform: (platform) => {
@@ -129,35 +162,14 @@ export function createSettingsSlice(
       get().refresh();
     },
 
-    recalculateRentalFees: (rentalFeeRates, c5SubleaseRewardRate) => {
-      const effectiveC5Reward =
-        typeof c5SubleaseRewardRate === 'number' && Number.isFinite(c5SubleaseRewardRate)
-          ? c5SubleaseRewardRate
-          : getC5SubleaseRewardRate(get().feeConfig);
-      const next: FeeConfig = {
-        ...get().feeConfig,
-        rentalFeeRates: {
-          ...(get().feeConfig.rentalFeeRates ?? {}),
-          ...rentalFeeRates,
-        },
-        c5SubleaseRewardRate: effectiveC5Reward,
-      };
-      saveAppSetting('fee_config', JSON.stringify(next));
-      const count = recalculateSyncedRentalFees(
-        next.rentalFeeRates ?? {},
-        Math.floor(Date.now() / 1000),
-        effectiveC5Reward,
-      );
-      get().refresh();
-      return count;
-    },
-
     recalculateOrderFees: ({
       rentalFeeRates,
       sellFeeRates,
+      withdrawFeeRates,
       c5SubleaseRewardRate,
     }) => {
       const current = get().feeConfig;
+      const primaryPlatform = get().primaryValuationPlatform;
       const effectiveC5Reward =
         typeof c5SubleaseRewardRate === 'number' && Number.isFinite(c5SubleaseRewardRate)
           ? c5SubleaseRewardRate
@@ -168,27 +180,41 @@ export function createSettingsSlice(
           ...(current.sellFeeRates ?? {}),
           ...sellFeeRates,
         },
+        ...(withdrawFeeRates !== undefined
+          ? {
+              withdrawFeeRates: {
+                ...(current.withdrawFeeRates ?? {}),
+                ...withdrawFeeRates,
+              },
+            }
+          : {}),
         rentalFeeRates: {
           ...(current.rentalFeeRates ?? {}),
           ...rentalFeeRates,
         },
         c5SubleaseRewardRate: effectiveC5Reward,
       };
-      next.sellFeeRate = getSellFeeRateForPlatform(
-        next,
-        get().primaryValuationPlatform,
-      );
-      saveAppSetting('fee_config', JSON.stringify(next));
+      next.sellFeeRate = getSellFeeRateForPlatform(next, primaryPlatform);
+      if (withdrawFeeRates !== undefined) {
+        next.withdrawFeeRate = getWithdrawFeeRateForPlatform(
+          next,
+          primaryPlatform,
+        );
+      }
       const nowSec = Math.floor(Date.now() / 1000);
-      const rentalsUpdated = recalculateSyncedRentalFees(
-        next.rentalFeeRates ?? {},
-        nowSec,
-        effectiveC5Reward,
-      );
-      const sellsUpdated = recalculateSyncedSellFees(
-        next.sellFeeRates ?? {},
-        nowSec,
-      );
+      const { rentalsUpdated, sellsUpdated } = runInSyncTransaction(() => {
+        saveAppSetting('fee_config', JSON.stringify(next));
+        const rentals = recalculateSyncedRentalFees(
+          next.rentalFeeRates ?? {},
+          nowSec,
+          effectiveC5Reward,
+        );
+        const sells = recalculateSyncedSellFees(
+          next.sellFeeRates ?? {},
+          nowSec,
+        );
+        return { rentalsUpdated: rentals, sellsUpdated: sells };
+      });
       get().refresh();
       return { rentalsUpdated, sellsUpdated };
     },

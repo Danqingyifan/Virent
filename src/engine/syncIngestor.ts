@@ -66,7 +66,7 @@ export function ingestPlatformSyncBatch(
     const ctx = createSyncIngestionContext(batch, nowSec, batchAccount);
 
     // 2. Causal ingestion: BUY -> RENTAL -> SELL
-    ingestBuyOrders(ctx, batch.buyOrders);
+    ingestBuyOrders(ctx, batch.buyOrders, batch.sellOrders);
     ingestRentalOrders(ctx, batch.rentalOrders);
     ingestSellOrders(ctx, batch.sellOrders, ctx.initialTradeOrders);
 

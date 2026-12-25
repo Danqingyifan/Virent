@@ -8,20 +8,9 @@ import {
 const PAGE_PARAM_REGEX =
   /^(page|page_num|pagenum|pageno|pageindex|page_index|current|currentpage|pagenumber|p)$/i;
 
-const START_DATE_PARAM_REGEX =
-  /^(start|begin|from).*(time|date|day)$|^(start|begin|from)$/i;
-const END_DATE_PARAM_REGEX =
-  /^(end|to|finish).*(time|date|day)$|^(end|to)$/i;
-
-const ECO_ORDER_API_REGEX =
-  /\/api\/(order\/queryselfordergoods|rent\/queryorders|order\/query|rent\/)/i;
-
 /**
  * Given a list of buffered WebView responses and the user's selected category,
  * finds the newest response that actually parsed > 0 items for that category.
- * For ECOSteam, falls back to the newest verified order/rent query endpoint
- * even if the current 30-day window has 0 orders so 2-year historical backfill
- * can still roll backward across earlier 30-day slices.
  */
 export function findBestPaginatableTarget(
   platform: WebViewSyncPlatform,
@@ -45,18 +34,6 @@ export function findBestPaginatableTarget(
     }
   }
 
-  // ECOSteam fallback: if current 30-day window returned 0 records, still return
-  // the order/rent API endpoint so rolling 30-day backfill can fetch older history.
-  if (platform === 'ECO') {
-    for (let i = responses.length - 1; i >= 0; i--) {
-      const candidate = responses[i];
-      if (!candidate.url || (candidate.status ?? 200) !== 200) continue;
-      if (ECO_ORDER_API_REGEX.test(candidate.url)) {
-        return candidate;
-      }
-    }
-  }
-
   return null;
 }
 
@@ -66,138 +43,6 @@ export interface NextPageRequest {
   detectedCurrentPage: number;
   pageKey: string;
   location: 'QUERY' | 'JSON_BODY' | 'FORM_BODY' | 'APPEND_QUERY';
-}
-
-function formatDateLikeSample(sample: unknown, ms: number, isEnd: boolean): string | number {
-  const dt = new Date(ms);
-  const y = dt.getFullYear();
-  const m = String(dt.getMonth() + 1).padStart(2, '0');
-  const d = String(dt.getDate()).padStart(2, '0');
-  const suffix = isEnd ? '23:59:59' : '00:00:00';
-
-  if (typeof sample === 'number') {
-    // 13-digit ms vs 10-digit sec
-    return sample > 1e11 ? Math.floor(ms) : Math.floor(ms / 1000);
-  }
-  const s = String(sample ?? '').trim();
-  if (/^\d{13}$/.test(s)) return String(Math.floor(ms));
-  if (/^\d{10}$/.test(s)) return String(Math.floor(ms / 1000));
-  if (/^\d{4}\/\d{1,2}\/\d{1,2}\s+\d{1,2}:\d{2}/.test(s)) {
-    return `${y}/${m}/${d} ${suffix}`;
-  }
-  if (/^\d{4}\/\d{1,2}\/\d{1,2}$/.test(s)) {
-    return `${y}/${m}/${d}`;
-  }
-  if (/^\d{4}-\d{1,2}-\d{1,2}[T\s]\d{1,2}:\d{2}/.test(s)) {
-    return s.includes('T') ? `${y}-${m}-${d}T${suffix}` : `${y}-${m}-${d} ${suffix}`;
-  }
-  return `${y}-${m}-${d}`;
-}
-
-function mutateJsonDateRange(
-  obj: Record<string, unknown>,
-  startMs: number,
-  endMs: number,
-  depth = 0,
-): { found: boolean; startKey?: string; endKey?: string } {
-  if (depth > 2) return { found: false };
-  let startKey: string | undefined;
-  let endKey: string | undefined;
-
-  for (const k of Object.keys(obj)) {
-    if (!startKey && START_DATE_PARAM_REGEX.test(k)) startKey = k;
-    if (!endKey && END_DATE_PARAM_REGEX.test(k)) endKey = k;
-  }
-
-  if (startKey && endKey) {
-    obj[startKey] = formatDateLikeSample(obj[startKey], startMs, false);
-    obj[endKey] = formatDateLikeSample(obj[endKey], endMs, true);
-    return { found: true, startKey, endKey };
-  }
-
-  for (const v of Object.values(obj)) {
-    if (v && typeof v === 'object' && !Array.isArray(v)) {
-      const sub = mutateJsonDateRange(v as Record<string, unknown>, startMs, endMs, depth + 1);
-      if (sub.found) return sub;
-    }
-  }
-  return { found: false };
-}
-
-/**
- * Pure helper (mirrored inside the WebView script) that rewrites a request's
- * date-range parameters (in Query, JSON body, or Form body) to `[startMs, endMs]`
- * while preserving the platform's original date/timestamp format.
- */
-export function buildDateWindowRequest(params: {
-  url: string;
-  reqBody?: string;
-  startMs: number;
-  endMs: number;
-}): { url: string; body?: string; mutated: boolean } {
-  const { url, reqBody, startMs, endMs } = params;
-
-  // 1. JSON body
-  if (reqBody && reqBody.trim().startsWith('{')) {
-    try {
-      const obj = JSON.parse(reqBody) as Record<string, unknown>;
-      const res = mutateJsonDateRange(obj, startMs, endMs);
-      if (res.found) {
-        return { url, body: JSON.stringify(obj), mutated: true };
-      }
-    } catch {
-      // fall through
-    }
-  }
-
-  // 2. Form-urlencoded body
-  if (reqBody && reqBody.includes('=')) {
-    try {
-      const sp = new URLSearchParams(reqBody);
-      let sKey = '';
-      let eKey = '';
-      for (const k of sp.keys()) {
-        if (!sKey && START_DATE_PARAM_REGEX.test(k)) sKey = k;
-        if (!eKey && END_DATE_PARAM_REGEX.test(k)) eKey = k;
-      }
-      if (sKey && eKey) {
-        sp.set(sKey, String(formatDateLikeSample(sp.get(sKey), startMs, false)));
-        sp.set(eKey, String(formatDateLikeSample(sp.get(eKey), endMs, true)));
-        return { url, body: sp.toString(), mutated: true };
-      }
-    } catch {
-      // fall through
-    }
-  }
-
-  // 3. URL query string
-  try {
-    const parsed = new URL(url, 'https://placeholder.local');
-    let sKey = '';
-    let eKey = '';
-    for (const k of parsed.searchParams.keys()) {
-      if (!sKey && START_DATE_PARAM_REGEX.test(k)) sKey = k;
-      if (!eKey && END_DATE_PARAM_REGEX.test(k)) eKey = k;
-    }
-    if (sKey && eKey) {
-      parsed.searchParams.set(
-        sKey,
-        String(formatDateLikeSample(parsed.searchParams.get(sKey), startMs, false)),
-      );
-      parsed.searchParams.set(
-        eKey,
-        String(formatDateLikeSample(parsed.searchParams.get(eKey), endMs, true)),
-      );
-      const finalUrl = url.startsWith('http')
-        ? parsed.toString()
-        : `${parsed.pathname}${parsed.search}`;
-      return { url: finalUrl, body: reqBody, mutated: true };
-    }
-  } catch {
-    // fall through
-  }
-
-  return { url, body: reqBody, mutated: false };
 }
 
 function mutateJsonPage(
@@ -338,9 +183,6 @@ export function buildNextPageRequest(params: {
  * Builds the strictly READ-ONLY WebView script that replays a verified list API
  * from page 2..maxPages with a gentle human-like delay (500ms) and streams every
  * page immediately back to React Native.
- *
- * For ECOSteam (which restricts each query to <= 31 days), automatically rolls
- * backward across 30-day windows for up to `ecoLookbackWindows` slices (default 24 = ~2 years).
  */
 export function buildAutoPaginateScript(params: {
   platform: WebViewSyncPlatform;
@@ -348,11 +190,9 @@ export function buildAutoPaginateScript(params: {
   targetUrl: string;
   maxPages?: number;
   delayMs?: number;
-  ecoLookbackWindows?: number;
 }): string {
   const maxPages = Math.min(100, Math.max(2, params.maxPages ?? 100));
   const delayMs = Math.max(300, params.delayMs ?? 500);
-  const ecoLookbackWindows = Math.max(1, Math.min(36, params.ecoLookbackWindows ?? 24));
   const safeTargetUrl = JSON.stringify(params.targetUrl);
   const safePlatform = JSON.stringify(params.platform);
   const safeCategory = JSON.stringify(params.category);
@@ -363,8 +203,17 @@ export function buildAutoPaginateScript(params: {
     var TARGET_URL = ${safeTargetUrl};
     var MAX_PAGES = ${maxPages};
     var DELAY_MS = ${delayMs};
-    var ECO_WINDOWS = ${ecoLookbackWindows};
+    var RUN_ID = (window.__CS_AUTO_RUN_ID__ || 0) + 1;
+    window.__CS_AUTO_RUN_ID__ = RUN_ID;
     window.__CS_AUTO_STOP__ = false;
+    if (window.__CS_AUTO_ABORT__) {
+      try { window.__CS_AUTO_ABORT__.abort(); } catch (e) {}
+      window.__CS_AUTO_ABORT__ = null;
+    }
+    var isStopped = function(){
+      return Boolean(window.__CS_AUTO_STOP__) || window.__CS_AUTO_RUN_ID__ !== RUN_ID;
+    };
+    var rawFetch = typeof window.__CS_ORIG_FETCH__ === 'function' ? window.__CS_ORIG_FETCH__ : fetch;
 
     var post = function(obj){
       try {
@@ -376,108 +225,6 @@ export function buildAutoPaginateScript(params: {
 
     var sleep = function(ms){ return new Promise(function(r){ setTimeout(r, ms); }); };
     var PAGE_RE = /^(page|page_num|pagenum|pageno|pageindex|page_index|current|currentpage|pagenumber|p)$/i;
-    var START_DATE_RE = /^(start|begin|from).*(time|date|day)$|^(start|begin|from)$/i;
-    var END_DATE_RE = /^(end|to|finish).*(time|date|day)$|^(end|to)$/i;
-
-    var formatDateLike = function(sample, ms, isEnd){
-      var dt = new Date(ms);
-      var y = dt.getFullYear();
-      var m = String(dt.getMonth() + 1).padStart(2, '0');
-      var d = String(dt.getDate()).padStart(2, '0');
-      var suffix = isEnd ? '23:59:59' : '00:00:00';
-      if (typeof sample === 'number') {
-        return sample > 1e11 ? Math.floor(ms) : Math.floor(ms / 1000);
-      }
-      var s = String(sample == null ? '' : sample).trim();
-      if (/^\\d{13}$/.test(s)) return String(Math.floor(ms));
-      if (/^\\d{10}$/.test(s)) return String(Math.floor(ms / 1000));
-      if (/^\\d{4}\\/\\d{1,2}\\/\\d{1,2}\\s+\\d{1,2}:\\d{2}/.test(s)) return y + '/' + m + '/' + d + ' ' + suffix;
-      if (/^\\d{4}\\/\\d{1,2}\\/\\d{1,2}$/.test(s)) return y + '/' + m + '/' + d;
-      if (/^\\d{4}-\\d{1,2}-\\d{1,2}[T\\s]\\d{1,2}:\\d{2}/.test(s)) {
-        return s.indexOf('T') >= 0 ? (y + '-' + m + '-' + d + 'T' + suffix) : (y + '-' + m + '-' + d + ' ' + suffix);
-      }
-      return y + '-' + m + '-' + d;
-    };
-
-    var parseDateSampleMs = function(sample){
-      if (typeof sample === 'number' && isFinite(sample) && sample > 0) {
-        return sample > 1e11 ? sample : sample * 1000;
-      }
-      var s = String(sample == null ? '' : sample).trim();
-      if (/^\\d{13}$/.test(s)) return Number(s);
-      if (/^\\d{10}$/.test(s)) return Number(s) * 1000;
-      var m = /^(\\d{4})[-\\/](\\d{1,2})[-\\/](\\d{1,2})/.exec(s);
-      if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getTime();
-      return null;
-    };
-
-    var mutateJsonDates = function(obj, startMs, endMs, depth){
-      if (!obj || typeof obj !== 'object' || depth > 2) return null;
-      var ks = Object.keys(obj);
-      var sKey = null, eKey = null;
-      for (var i = 0; i < ks.length; i++) {
-        if (!sKey && START_DATE_RE.test(ks[i])) sKey = ks[i];
-        if (!eKey && END_DATE_RE.test(ks[i])) eKey = ks[i];
-      }
-      if (sKey && eKey) {
-        var origStartMs = parseDateSampleMs(obj[sKey]);
-        var origEndMs = parseDateSampleMs(obj[eKey]);
-        obj[sKey] = formatDateLike(obj[sKey], startMs, false);
-        obj[eKey] = formatDateLike(obj[eKey], endMs, true);
-        return { origStartMs: origStartMs, origEndMs: origEndMs };
-      }
-      for (var j = 0; j < ks.length; j++) {
-        var v = obj[ks[j]];
-        if (v && typeof v === 'object' && !Array.isArray(v)) {
-          var sub = mutateJsonDates(v, startMs, endMs, depth + 1);
-          if (sub) return sub;
-        }
-      }
-      return null;
-    };
-
-    var applyDateWindow = function(baseUrl, baseBody, startMs, endMs){
-      if (baseBody && typeof baseBody === 'string' && baseBody.trim().indexOf('{') === 0) {
-        try {
-          var parsed = JSON.parse(baseBody);
-          var hit = mutateJsonDates(parsed, startMs, endMs, 0);
-          if (hit) return { url: baseUrl, body: JSON.stringify(parsed), mutated: true, origStartMs: hit.origStartMs, origEndMs: hit.origEndMs };
-        } catch (e) {}
-      }
-      if (baseBody && typeof baseBody === 'string' && baseBody.indexOf('=') >= 0) {
-        try {
-          var sp = new URLSearchParams(baseBody);
-          var sKey = null, eKey = null;
-          sp.forEach(function(_, k){
-            if (!sKey && START_DATE_RE.test(k)) sKey = k;
-            if (!eKey && END_DATE_RE.test(k)) eKey = k;
-          });
-          if (sKey && eKey) {
-            var origS = parseDateSampleMs(sp.get(sKey));
-            var origE = parseDateSampleMs(sp.get(eKey));
-            sp.set(sKey, String(formatDateLike(sp.get(sKey), startMs, false)));
-            sp.set(eKey, String(formatDateLike(sp.get(eKey), endMs, true)));
-            return { url: baseUrl, body: sp.toString(), mutated: true, origStartMs: origS, origEndMs: origE };
-          }
-        } catch (e) {}
-      }
-      try {
-        var u = new URL(baseUrl, window.location.origin);
-        var qsKey = null, qeKey = null;
-        u.searchParams.forEach(function(_, k){
-          if (!qsKey && START_DATE_RE.test(k)) qsKey = k;
-          if (!qeKey && END_DATE_RE.test(k)) qeKey = k;
-        });
-        if (qsKey && qeKey) {
-          var origQ = parseDateSampleMs(u.searchParams.get(qsKey));
-          var origQE = parseDateSampleMs(u.searchParams.get(qeKey));
-          u.searchParams.set(qsKey, String(formatDateLike(u.searchParams.get(qsKey), startMs, false)));
-          u.searchParams.set(qeKey, String(formatDateLike(u.searchParams.get(qeKey), endMs, true)));
-          return { url: u.toString(), body: baseBody, mutated: true, origStartMs: origQ, origEndMs: origQE };
-        }
-      } catch (e) {}
-      return { url: baseUrl, body: baseBody, mutated: false, origStartMs: null, origEndMs: null };
-    };
 
     var extractArray = function(obj, depth){
       if (!obj || typeof obj !== 'object' || depth > 4) return null;
@@ -537,7 +284,7 @@ export function buildAutoPaginateScript(params: {
       if (!arr || !arr.length) return '';
       var pick = function(it){
         if (!it || typeof it !== 'object') return String(it);
-        return String(it.orderId || it.OrderId || it.orderNo || it.OrderNo || it.id || it.Id || it.leaseOrderNo || JSON.stringify(it).slice(0, 80));
+        return String(it.orderId || it.OrderId || it.orderNo || it.OrderNo || it.OrderNum || it.LeaseNo || it.id || it.Id || it.leaseOrderNo || JSON.stringify(it).slice(0, 80));
       };
       return arr.length + '|' + pick(arr[0]) + '|' + pick(arr[arr.length - 1]);
     };
@@ -623,11 +370,11 @@ export function buildAutoPaginateScript(params: {
       var fetched = 0;
 
       for (var p = startPage; p <= MAX_PAGES; p++) {
-        if (window.__CS_AUTO_STOP__) return { fetched: fetched, totalPages: detectedTotal, reason: 'STOPPED' };
+        if (isStopped()) return { fetched: fetched, totalPages: detectedTotal, reason: 'STOPPED' };
         if (detectedTotal && p > detectedTotal) break;
 
         await sleep(DELAY_MS);
-        if (window.__CS_AUTO_STOP__) return { fetched: fetched, totalPages: detectedTotal, reason: 'STOPPED' };
+        if (isStopped()) return { fetched: fetched, totalPages: detectedTotal, reason: 'STOPPED' };
 
         var nextReq = buildReqForPage(winUrl, baseMethod, winBody, p);
         var fetchOpts = {
@@ -639,12 +386,26 @@ export function buildAutoPaginateScript(params: {
           fetchOpts.body = nextReq.body;
         }
 
+        var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        var reqTimer = null;
+        if (controller) {
+          window.__CS_AUTO_ABORT__ = controller;
+          fetchOpts.signal = controller.signal;
+          reqTimer = setTimeout(function(){ try { controller.abort(); } catch (e) {} }, 15000);
+        }
+
         var res;
         try {
-          res = await fetch(nextReq.url, fetchOpts);
+          res = await rawFetch(nextReq.url, fetchOpts);
         } catch (netErr) {
+          if (reqTimer) clearTimeout(reqTimer);
+          if (window.__CS_AUTO_ABORT__ === controller) window.__CS_AUTO_ABORT__ = null;
+          if (isStopped()) return { fetched: fetched, totalPages: detectedTotal, reason: 'STOPPED' };
           return { fetched: fetched, totalPages: detectedTotal, reason: 'NET_ERROR', error: String(netErr) };
         }
+        if (reqTimer) clearTimeout(reqTimer);
+        if (window.__CS_AUTO_ABORT__ === controller) window.__CS_AUTO_ABORT__ = null;
+        if (isStopped()) return { fetched: fetched, totalPages: detectedTotal, reason: 'STOPPED' };
 
         if (!res || !res.ok) {
           return { fetched: fetched, totalPages: detectedTotal, reason: 'HTTP_' + (res ? res.status : 0) };
@@ -764,52 +525,6 @@ export function buildAutoPaginateScript(params: {
           return;
         }
 
-        // Pass 2 (ECOSteam only): roll backward in 30-day slices across 2 years (24 slices)
-        // ONLY when the captured request originally included explicit non-empty start/end dates.
-        if (PLATFORM === 'ECO') {
-          var DAY_MS = 86400000;
-          var probeWin = applyDateWindow(baseEntry.url, baseBody, Date.now() - 30 * DAY_MS, Date.now());
-          if (probeWin.mutated && probeWin.origStartMs !== null && probeWin.origEndMs !== null) {
-            var anchorMs = probeWin.origStartMs;
-            var cursorEndMs = anchorMs - DAY_MS;
-
-            for (var w = 1; w <= ECO_WINDOWS; w++) {
-              if (window.__CS_AUTO_STOP__) {
-                post({ type: 'AUTO_PAGE_DONE', platform: PLATFORM, category: CAT, pagesFetched: totalPagesFetched, reason: 'STOPPED' });
-                return;
-              }
-              var winStartMs = cursorEndMs - 29 * DAY_MS;
-              var shifted = applyDateWindow(baseEntry.url, baseBody, winStartMs, cursorEndMs);
-              var resWin = await fetchWindowPages(
-                shifted.url,
-                baseMethod,
-                baseHeaders,
-                shifted.body,
-                1,
-                '',
-                null,
-                0,
-                function(_pNum, _tP, resp){
-                  totalPagesFetched++;
-                  post({
-                    type: 'AUTO_PAGE_CHUNK',
-                    platform: PLATFORM,
-                    category: CAT,
-                    page: w,
-                    totalPages: ECO_WINDOWS,
-                    response: resp
-                  });
-                }
-              );
-              if (resWin.reason !== 'COMPLETED') {
-                post({ type: 'AUTO_PAGE_DONE', platform: PLATFORM, category: CAT, pagesFetched: totalPagesFetched, reason: resWin.reason, error: resWin.error });
-                return;
-              }
-              cursorEndMs = winStartMs - DAY_MS;
-            }
-          }
-        }
-
         post({ type: 'AUTO_PAGE_DONE', platform: PLATFORM, category: CAT, pagesFetched: totalPagesFetched, totalPages: pass1.totalPages, reason: 'COMPLETED' });
       } catch (err) {
         post({ type: 'AUTO_PAGE_DONE', platform: PLATFORM, category: CAT, pagesFetched: 0, reason: 'ERROR', error: String(err) });
@@ -822,5 +537,5 @@ export function buildAutoPaginateScript(params: {
 }
 
 export function buildStopAutoPaginateScript(): string {
-  return `(function(){ window.__CS_AUTO_STOP__ = true; true; })();`;
+  return `(function(){ window.__CS_AUTO_STOP__ = true; window.__CS_AUTO_RUN_ID__ = (window.__CS_AUTO_RUN_ID__ || 0) + 1; if (window.__CS_AUTO_ABORT__) { try { window.__CS_AUTO_ABORT__.abort(); } catch (e) {} window.__CS_AUTO_ABORT__ = null; } true; })();`;
 }

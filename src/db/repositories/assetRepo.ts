@@ -31,16 +31,18 @@ import { syncTradeCashflowInTx } from '@/db/repositories/cashflowRepo';
 import {
   addIgnoredExternalOrderKeys,
   getIgnoredSteamAssetIds,
-  saveDeletedAssetSnapshot,
+  saveDeletedAssetSnapshotsBatch,
+  type DeletedAssetSnapshot,
 } from '@/db/repositories/recycleBinRepo';
-import { loadFullPortfolioState } from '@/db/repositories/settingsAndWalletRepo';
 import {
+  closeActiveRentalsOnSettlementInTx,
   DAY,
   genId,
   getLockedRentalFeeIds,
   getLockedTradeFeeIds,
   isTradingPlatform,
   lookupDictDisplayName,
+  resolveSafeFingerprintHash,
   runInSyncTransaction,
   saveAppSetting,
 } from '@/db/repositories/repoShared';
@@ -199,21 +201,33 @@ export function updateAssetCostAndNotes(params: {
       params.phaseTag !== undefined
         ? params.phaseTag?.trim() || null
         : existing.phaseTag;
-    const nextFingerprintHash = traitsProvided
+    const candidateFingerprintHash = traitsProvided
       ? nextSeed !== null &&
         nextWear.raw !== null &&
         hasHighPrecisionFingerprintTraits(nextSeed, nextWear.raw)
         ? computeFingerprintHash(existing.canonicalId, nextSeed, nextWear.raw)
         : null
       : existing.fingerprintHash;
+    const nextFingerprintHash =
+      existing.status === 'SETTLED'
+        ? candidateFingerprintHash
+        : resolveSafeFingerprintHash(candidateFingerprintHash, params.assetId);
+
+    const attachedStickers = parseAttachedStickers(existing.stickersJson);
+    const stickersCostCents = attachedStickers.reduce(
+      (sum, s) => sum + Math.max(0, Math.round(s.costCents)),
+      0,
+    );
+    const totalCostCents = Math.max(0, Math.round(params.purchaseCostCents));
+    const weaponBuyCostCents = Math.max(0, totalCostCents - stickersCostCents);
 
     db.update(assets)
       .set({
-        purchaseCostCents: Math.max(0, params.purchaseCostCents),
+        purchaseCostCents: totalCostCents,
         purchaseTime: params.purchaseTime,
         purchasePlatform: params.purchasePlatform,
-        purchaseOrderId: params.purchaseCostCents > 0 ? orderId : existing.purchaseOrderId,
-        costSource: params.purchaseCostCents > 0 ? 'MANUAL' : 'UNLINKED',
+        purchaseOrderId: totalCostCents > 0 ? orderId : existing.purchaseOrderId,
+        costSource: totalCostCents > 0 ? 'MANUAL' : 'UNLINKED',
         notes: params.notes,
         paintWearRaw: traitsProvided ? nextWear.raw : existing.paintWearRaw,
         paintWear: traitsProvided ? nextWear.num : existing.paintWear,
@@ -225,7 +239,14 @@ export function updateAssetCostAndNotes(params: {
       .where(eq(assets.id, params.assetId))
       .run();
 
-    if (params.purchaseCostCents > 0) {
+    // Clear any stale MANUAL cost-delta cashflow for this asset without touching attached stickers' cashflows
+    sqliteDb.runSync(
+      `DELETE FROM cashflow_ledger
+       WHERE asset_id = ? AND ref_order_type = 'MANUAL' AND ref_order_id = ? AND flow_type = 'PURCHASE_OUT'`,
+      [params.assetId, params.assetId],
+    );
+
+    if (totalCostCents > 0) {
       db.insert(tradeOrders)
         .values({
           id: orderId,
@@ -235,9 +256,9 @@ export function updateAssetCostAndNotes(params: {
           assetId: params.assetId,
           canonicalId: existing.canonicalId,
           matchConfidence: 'MANUAL',
-          grossAmountCents: params.purchaseCostCents,
+          grossAmountCents: weaponBuyCostCents,
           feeCents: 0,
-          netAmountCents: params.purchaseCostCents,
+          netAmountCents: weaponBuyCostCents,
           tradeTime: params.purchaseTime,
           rawPayloadJson: null,
           createdAt: nowSec,
@@ -245,37 +266,31 @@ export function updateAssetCostAndNotes(params: {
         .onConflictDoUpdate({
           target: tradeOrders.id,
           set: {
-            grossAmountCents: params.purchaseCostCents,
-            netAmountCents: params.purchaseCostCents,
+            platform: params.purchasePlatform,
+            grossAmountCents: weaponBuyCostCents,
+            feeCents: 0,
+            netAmountCents: weaponBuyCostCents,
             tradeTime: params.purchaseTime,
           },
         })
         .run();
 
-      // Update or insert PURCHASE_OUT cashflow
-      sqliteDb.runSync(
-        `DELETE FROM cashflow_ledger WHERE asset_id = ? AND flow_type = 'PURCHASE_OUT'`,
-        [params.assetId],
-      );
-      db.insert(cashflowLedger)
-        .values({
-          id: genId('cf'),
-          flowTime: params.purchaseTime,
-          flowType: 'PURCHASE_OUT',
-          amountCents: -params.purchaseCostCents,
-          assetId: params.assetId,
-          refOrderType: 'TRADE',
-          refOrderId: orderId,
-          notes: '更新/补录购入成本',
-          createdAt: nowSec,
-        })
-        .run();
+      syncTradeCashflowInTx({
+        orderId,
+        assetId: params.assetId,
+        direction: 'BUY',
+        matchConfidence: 'MANUAL',
+        netAmountCents: weaponBuyCostCents,
+        flowTime: params.purchaseTime,
+        notes: '更新/补录购入成本',
+        nowSec,
+      });
     } else {
-      sqliteDb.runSync(
-        `DELETE FROM cashflow_ledger WHERE asset_id = ? AND flow_type = 'PURCHASE_OUT'`,
-        [params.assetId],
-      );
       if (existing.purchaseOrderId) {
+        sqliteDb.runSync(
+          `DELETE FROM cashflow_ledger WHERE ref_order_type = 'TRADE' AND ref_order_id = ? AND flow_type = 'PURCHASE_OUT'`,
+          [existing.purchaseOrderId],
+        );
         const prevBuy = db
           .select()
           .from(tradeOrders)
@@ -321,6 +336,8 @@ export function settleAsset(params: {
     if (!asset) return;
 
     const orderId = genId('ord-settle');
+
+    closeActiveRentalsOnSettlementInTx(params.assetId, params.settledTime, nowSec);
 
     db.update(assets)
       .set({
@@ -673,7 +690,7 @@ function updateAssetManualStatusInTx(
     .from(assets)
     .where(eq(assets.id, assetId))
     .get();
-  if (!existing) return false;
+  if (!existing || existing.status === 'SETTLED') return false;
 
   // Close active/returning rentals when manually overriding away from RENTING
   // so subsequent recalculateAssetStatusFromDb calls preserve the override.
@@ -1027,6 +1044,23 @@ export function detachStickerFromAsset(params: {
       }
     }
 
+    // Fallback after cashflow rebuild / backup restore where cashflow row IDs were regenerated:
+    // match by stable (ref_order_type = 'TRADE', ref_order_id IN sourceBuyOrderIds).
+    if (reparentedCfCount === 0 && (rec.sourceBuyOrderIds?.length ?? 0) > 0) {
+      for (const buyId of rec.sourceBuyOrderIds ?? []) {
+        const res = sqliteDb.runSync(
+          `UPDATE cashflow_ledger
+           SET asset_id = ?
+           WHERE ref_order_type = 'TRADE'
+             AND ref_order_id = ?
+             AND flow_type = 'PURCHASE_OUT'
+             AND asset_id = ?`,
+          [restoredAssetId, buyId, target.id],
+        );
+        reparentedCfCount += res.changes;
+      }
+    }
+
     if (costCents > 0 && reparentedCfCount === 0) {
       const existingTargetCf = db
         .select()
@@ -1051,19 +1085,34 @@ export function detachStickerFromAsset(params: {
           );
         }
       }
-      db.insert(cashflowLedger)
-        .values({
-          id: genId('cf'),
-          flowTime: rec.purchaseTime,
-          flowType: 'PURCHASE_OUT',
-          amountCents: -costCents,
+      const primaryBuyId = rec.sourceBuyOrderIds?.[0];
+      if (primaryBuyId) {
+        syncTradeCashflowInTx({
+          orderId: primaryBuyId,
           assetId: restoredAssetId,
-          refOrderType: 'TRADE',
-          refOrderId: rec.sourceBuyOrderIds?.[0] ?? null,
+          direction: 'BUY',
+          matchConfidence: 'MANUAL',
+          netAmountCents: costCents,
+          flowTime: rec.purchaseTime,
           notes: '印花退回仓库',
-          createdAt: nowSec,
-        })
-        .run();
+          nowSec,
+        });
+      } else {
+        db.insert(cashflowLedger)
+          .values({
+            id: genId('cf'),
+            flowTime: rec.purchaseTime,
+            flowType: 'PURCHASE_OUT',
+            amountCents: -costCents,
+            assetId: restoredAssetId,
+            refOrderType: 'MANUAL',
+            refOrderId: restoredAssetId,
+            notes: '印花退回仓库',
+            createdAt: nowSec,
+          })
+          .onConflictDoNothing()
+          .run();
+      }
     }
 
     if (rec.sourceSteamAssetId) {
@@ -1092,10 +1141,20 @@ export function detachStickerFromAsset(params: {
   return { restoredAssetId, deductedCostCents };
 }
 
+interface BatchDeleteHoistedState {
+  ignoredSteamSet: Set<string>;
+  ignoredSteamDirty: boolean;
+  newIgnoredOrderKeys: string[];
+  deletedSnapshots: DeletedAssetSnapshot[];
+  lockedTradeSet: Set<string>;
+  lockedRentalSet: Set<string>;
+}
+
 function deleteAssetFromLedgerInTx(
   assetId: string,
   nowSec: number,
-  reason = '移出账本',
+  reason: string,
+  hoisted: BatchDeleteHoistedState,
 ): boolean {
   const db = getDb();
   const sqliteDb = getSqliteDb();
@@ -1104,7 +1163,7 @@ function deleteAssetFromLedgerInTx(
     .from(assets)
     .where(eq(assets.id, assetId))
     .get();
-  if (!existing) return false;
+  if (!existing || existing.status === 'SETTLED') return false;
 
   const dictRow =
     db
@@ -1116,12 +1175,9 @@ function deleteAssetFromLedgerInTx(
     dictRow?.cnName || dictRow?.marketHashName || lookupDictDisplayName(existing.canonicalId);
 
   const ignoredSteamAssetId = existing.currentSteamAssetId ?? null;
-  if (ignoredSteamAssetId) {
-    const ignored = Array.from(getIgnoredSteamAssetIds());
-    if (!ignored.includes(ignoredSteamAssetId)) {
-      ignored.push(ignoredSteamAssetId);
-      saveAppSetting('ignored_steam_asset_ids', JSON.stringify(ignored));
-    }
+  if (ignoredSteamAssetId && !hoisted.ignoredSteamSet.has(ignoredSteamAssetId)) {
+    hoisted.ignoredSteamSet.add(ignoredSteamAssetId);
+    hoisted.ignoredSteamDirty = true;
   }
 
   const ignoredOrderKeys: string[] = [];
@@ -1162,20 +1218,18 @@ function deleteAssetFromLedgerInTx(
     .where(eq(cashflowLedger.assetId, assetId))
     .all();
 
-  const lockedTradeSet = getLockedTradeFeeIds();
-  const lockedRentalSet = getLockedRentalFeeIds();
   const lockedTradeIds = linkedTrades
     .map((t) => t.id)
-    .filter((id) => lockedTradeSet.has(id));
+    .filter((id) => hoisted.lockedTradeSet.has(id));
   const lockedRentalIds = linkedRentals
     .map((r) => r.id)
-    .filter((id) => lockedRentalSet.has(id));
+    .filter((id) => hoisted.lockedRentalSet.has(id));
 
   if (ignoredOrderKeys.length > 0) {
-    addIgnoredExternalOrderKeys(ignoredOrderKeys);
+    hoisted.newIgnoredOrderKeys.push(...ignoredOrderKeys);
   }
 
-  saveDeletedAssetSnapshot({
+  hoisted.deletedSnapshots.push({
     snapshotId: `asset:${existing.id}`,
     asset: existing,
     dictionaryEntry: dictRow,
@@ -1217,10 +1271,30 @@ export function batchDeleteAssetsFromLedger(
   let deletedCount = 0;
 
   sqliteDb.withTransactionSync(() => {
+    const hoisted: BatchDeleteHoistedState = {
+      ignoredSteamSet: getIgnoredSteamAssetIds(),
+      ignoredSteamDirty: false,
+      newIgnoredOrderKeys: [],
+      deletedSnapshots: [],
+      lockedTradeSet: getLockedTradeFeeIds(),
+      lockedRentalSet: getLockedRentalFeeIds(),
+    };
     for (const assetId of uniqueIds) {
-      if (deleteAssetFromLedgerInTx(assetId, nowSec, reason)) {
+      if (deleteAssetFromLedgerInTx(assetId, nowSec, reason, hoisted)) {
         deletedCount += 1;
       }
+    }
+    if (hoisted.ignoredSteamDirty) {
+      saveAppSetting(
+        'ignored_steam_asset_ids',
+        JSON.stringify(Array.from(hoisted.ignoredSteamSet)),
+      );
+    }
+    if (hoisted.newIgnoredOrderKeys.length > 0) {
+      addIgnoredExternalOrderKeys(hoisted.newIgnoredOrderKeys);
+    }
+    if (hoisted.deletedSnapshots.length > 0) {
+      saveDeletedAssetSnapshotsBatch(hoisted.deletedSnapshots);
     }
   });
   return deletedCount;
@@ -1258,11 +1332,29 @@ export function mergeDuplicateAsset(params: {
       .where(eq(assets.id, params.targetAssetId))
       .get();
     if (!src || !tgt) throw new Error('待合并的饰品档案不存在');
-    const snapshot = loadFullPortfolioState();
-    const source = snapshot.assets.find((asset) => asset.id === src.id);
-    const target = snapshot.assets.find((asset) => asset.id === tgt.id);
-    const dictionary = Object.fromEntries(snapshot.dictionary.map((item) => [item.canonicalId, item]));
-    if (!source || !target || !canMergeDuplicateHoldings(source, target, dictionary)) {
+    const dictSrc = db
+      .select()
+      .from(itemDictionary)
+      .where(eq(itemDictionary.canonicalId, src.canonicalId))
+      .get();
+    const dictTgt =
+      tgt.canonicalId === src.canonicalId
+        ? dictSrc
+        : db
+            .select()
+            .from(itemDictionary)
+            .where(eq(itemDictionary.canonicalId, tgt.canonicalId))
+            .get();
+    const dictionary: Record<string, Parameters<typeof canMergeDuplicateHoldings>[2][string]> = {};
+    if (dictSrc) dictionary[dictSrc.canonicalId] = dictSrc as Parameters<typeof canMergeDuplicateHoldings>[2][string];
+    if (dictTgt) dictionary[dictTgt.canonicalId] = dictTgt as Parameters<typeof canMergeDuplicateHoldings>[2][string];
+    if (
+      !canMergeDuplicateHoldings(
+        src as unknown as Parameters<typeof canMergeDuplicateHoldings>[0],
+        tgt as unknown as Parameters<typeof canMergeDuplicateHoldings>[1],
+        dictionary,
+      )
+    ) {
       throw new Error('两条档案的购入或饰品信息冲突，无法合并');
     }
 
@@ -1300,18 +1392,58 @@ export function mergeDuplicateAsset(params: {
     if (!tgt.currentSteamAssetId && src.currentSteamAssetId) {
       patch.currentSteamAssetId = src.currentSteamAssetId;
     }
-    if (!tgt.fingerprintHash && src.fingerprintHash && tgt.canonicalId === src.canonicalId) {
-      patch.fingerprintHash = src.fingerprintHash;
+    if (src.stickersJson) {
+      const tgtStickers = parseAttachedStickers(tgt.stickersJson);
+      const srcStickers = parseAttachedStickers(src.stickersJson);
+      const existingIds = new Set(tgtStickers.map((s) => s.id));
+      const mergedStickers = [
+        ...tgtStickers,
+        ...srcStickers.filter((s) => !existingIds.has(s.id)),
+      ];
+      if (mergedStickers.length > 0) {
+        patch.stickersJson = JSON.stringify(mergedStickers);
+      }
     }
 
     sqliteDb.runSync(`DELETE FROM assets WHERE id = ?`, [src.id]);
+
+    if (!tgt.fingerprintHash && src.fingerprintHash && tgt.canonicalId === src.canonicalId) {
+      patch.fingerprintHash =
+        tgt.status === 'SETTLED'
+          ? src.fingerprintHash
+          : resolveSafeFingerprintHash(src.fingerprintHash, tgt.id);
+    }
+
+    // If source brought a committed SELL/BUYOUT order onto an unsettled target, settle target.
+    if (tgt.status !== 'SETTLED') {
+      const committedSale = sqliteDb.getFirstSync<{
+        direction: string;
+        trade_time: number;
+        net_amount_cents: number;
+      }>(
+        `SELECT direction, trade_time, net_amount_cents
+         FROM trade_orders
+         WHERE asset_id = ? AND direction IN ('SELL', 'BUYOUT')
+           AND match_confidence NOT IN ('IGNORED', 'PENDING_CONFIRM')
+         ORDER BY trade_time DESC LIMIT 1`,
+        [tgt.id],
+      );
+      if (committedSale) {
+        closeActiveRentalsOnSettlementInTx(tgt.id, committedSale.trade_time, nowSec);
+        patch.status = 'SETTLED';
+        patch.cooldownUntil = null;
+        patch.settledType = committedSale.direction === 'BUYOUT' ? 'BOUGHT_OUT' : 'SOLD';
+        patch.settledTime = committedSale.trade_time;
+        patch.settledNetCents = committedSale.net_amount_cents;
+      }
+    }
+
     db.update(assets).set(patch).where(eq(assets.id, tgt.id)).run();
+    if (!params.skipRecalc) {
+      recalculateAssetStatusFromDb(params.targetAssetId, nowSec);
+    }
   };
 
   if (params.skipTransaction) work();
   else sqliteDb.withTransactionSync(work);
-
-  if (!params.skipRecalc) {
-    recalculateAssetStatusFromDb(params.targetAssetId, nowSec);
-  }
 }

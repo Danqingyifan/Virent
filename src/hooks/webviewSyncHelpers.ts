@@ -213,30 +213,61 @@ export function mergeSyncChunkIntoMaps(
   let nextWallet: WalletBalanceDTO | null = null;
 
   if (chunk.buyOrders.length > 0) {
-    added += chunk.buyOrders.length;
-    nextBuy = { ...current.buyMap };
-    for (const o of chunk.buyOrders) nextBuy[o.externalOrderId] = o;
-  }
-  if (chunk.sellOrders.length > 0) {
-    added += chunk.sellOrders.length;
-    nextSell = { ...current.sellMap };
-    for (const o of chunk.sellOrders) nextSell[o.externalOrderId] = o;
-  }
-  if (chunk.rentalOrders.length > 0) {
-    added += chunk.rentalOrders.length;
-    nextRental = { ...current.rentalMap };
-    for (const r of chunk.rentalOrders) {
-      const existing = nextRental[r.externalLeaseId];
-      if (!existing || !isStaleRentalSnapshot(r, existing)) {
-        nextRental[r.externalLeaseId] = r;
+    let buyCopy: Record<string, UnifiedTradeOrderDTO> | null = null;
+    for (const o of chunk.buyOrders) {
+      const prev = (buyCopy ?? current.buyMap)[o.externalOrderId];
+      if (!prev) {
+        if (!buyCopy) buyCopy = { ...current.buyMap };
+        buyCopy[o.externalOrderId] = o;
+        added += 1;
+      } else if (
+        prev.netAmountCents !== o.netAmountCents ||
+        prev.tradeTime !== o.tradeTime ||
+        prev.paintWearRaw !== o.paintWearRaw
+      ) {
+        if (!buyCopy) buyCopy = { ...current.buyMap };
+        buyCopy[o.externalOrderId] = o;
       }
     }
+    nextBuy = buyCopy;
+  }
+  if (chunk.sellOrders.length > 0) {
+    let sellCopy: Record<string, UnifiedTradeOrderDTO> | null = null;
+    for (const o of chunk.sellOrders) {
+      const prev = (sellCopy ?? current.sellMap)[o.externalOrderId];
+      if (!prev) {
+        if (!sellCopy) sellCopy = { ...current.sellMap };
+        sellCopy[o.externalOrderId] = o;
+        added += 1;
+      } else if (
+        prev.netAmountCents !== o.netAmountCents ||
+        prev.tradeTime !== o.tradeTime ||
+        prev.paintWearRaw !== o.paintWearRaw
+      ) {
+        if (!sellCopy) sellCopy = { ...current.sellMap };
+        sellCopy[o.externalOrderId] = o;
+      }
+    }
+    nextSell = sellCopy;
+  }
+  if (chunk.rentalOrders.length > 0) {
+    let rentalCopy: Record<string, UnifiedRentalOrderDTO> | null = null;
+    for (const r of chunk.rentalOrders) {
+      const existing = (rentalCopy ?? current.rentalMap)[r.externalLeaseId];
+      if (!existing || !isStaleRentalSnapshot(r, existing)) {
+        if (!rentalCopy) rentalCopy = { ...current.rentalMap };
+        rentalCopy[r.externalLeaseId] = r;
+        if (!existing) added += 1;
+      }
+    }
+    nextRental = rentalCopy;
   }
   if (chunk.wallet) {
-    added += 1;
     const prev = current.wallet;
-    nextWallet =
-      prev && prev.fetchedAt > chunk.wallet.fetchedAt ? prev : chunk.wallet;
+    if (!prev || prev.fetchedAt <= chunk.wallet.fetchedAt) {
+      nextWallet = chunk.wallet;
+      if (!prev) added += 1;
+    }
   }
 
   return { added, nextBuy, nextSell, nextRental, nextWallet };

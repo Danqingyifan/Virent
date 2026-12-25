@@ -21,10 +21,17 @@ export interface ValveCatalogInfo {
   isBundledVersion: boolean;
 }
 
+interface CatalogSearchEntry {
+  row: ValveCatalogRow;
+  zhLower: string;
+  enLower: string;
+}
+
 interface ActiveCatalog {
   id: string;
   db: SQLiteDatabase;
   rows: ValveCatalogRow[];
+  searchEntries: CatalogSearchEntry[];
   index: ReturnType<typeof indexValveCatalog>;
   info: ValveCatalogInfo;
   iconLoads: Map<number, Promise<string | undefined>>;
@@ -103,7 +110,21 @@ async function openInstalledCatalog(
     if (expected && (info.buildId !== expected.buildId || info.itemCount !== expected.itemCount)) {
       throw new Error('Bundled Valve catalog metadata does not match');
     }
-    return { id: file.name, db, rows, index, info: { ...info, isBundledVersion: Boolean(expected) }, iconLoads: new Map(), iconUris: new Map() };
+    const searchEntries: CatalogSearchEntry[] = rows.map((row) => ({
+      row,
+      zhLower: row.nameZh.toLowerCase(),
+      enLower: row.nameEn.toLowerCase(),
+    }));
+    return {
+      id: file.name,
+      db,
+      rows,
+      searchEntries,
+      index,
+      info: { ...info, isBundledVersion: Boolean(expected) },
+      iconLoads: new Map(),
+      iconUris: new Map(),
+    };
   } catch (error) {
     await db.closeAsync().catch(() => {});
     throw error;
@@ -219,14 +240,13 @@ export function searchValveCatalog(query: string, limit = 12): ValveCatalogRow[]
   const containsMatches: ValveCatalogRow[] = [];
   const seen = new Set<string>();
 
-  for (const row of catalog.rows) {
+  for (const entry of catalog.searchEntries) {
+    const { row, zhLower, enLower } = entry;
     if (seen.has(row.nameEn)) continue;
-    const zh = row.nameZh.toLowerCase();
-    const en = row.nameEn.toLowerCase();
-    if (zh.startsWith(q) || en.startsWith(q)) {
+    if (zhLower.startsWith(q) || enLower.startsWith(q)) {
       seen.add(row.nameEn);
       startsMatches.push(row);
-    } else if (zh.includes(q) || en.includes(q)) {
+    } else if (zhLower.includes(q) || enLower.includes(q)) {
       seen.add(row.nameEn);
       containsMatches.push(row);
     }

@@ -175,7 +175,24 @@ export function SettingsAccountsPage({
               <Text style={styles.miniActionText}>{t(copy.edit)}</Text>
             </Pressable>
             <Pressable
-              onPress={() => removeSteamAccount(acc.steamId64)}
+              onPress={() => {
+                Alert.alert(
+                  t(copy.confirmDeleteSteamTitle),
+                  t(
+                    copy.confirmDeleteSteamBody,
+                    localizeAccountLabel(language, acc.label),
+                    acc.steamId64,
+                  ),
+                  [
+                    { text: t(copy.cancel), style: 'cancel' },
+                    {
+                      text: t(copy.delete),
+                      style: 'destructive',
+                      onPress: () => removeSteamAccount(acc.steamId64),
+                    },
+                  ],
+                );
+              }}
               style={styles.miniAction}
             >
               <Text style={[styles.miniActionText, { color: COLORS.red }]}>

@@ -12,7 +12,6 @@ import {
   UnifiedRentalOrderDTO,
   UnifiedTradeOrderDTO,
   WalletBalanceDTO,
-  WebViewShortcut,
 } from '@/adapters/platforms/types';
 import { RentalStatus } from '@/types/domain';
 
@@ -20,14 +19,6 @@ export const ECO_WHITELIST_DOMAINS = [
   'ecosteam.cn',
   'api.ecosteam.cn',
 ] as const;
-
-export const ECO_SHORTCUTS: WebViewShortcut[] = [
-  { key: 'home', label: '登录/主页', url: 'https://www.ecosteam.cn/' },
-  { key: 'buy', label: '购买记录', url: 'https://www.ecosteam.cn/user/buy-order' },
-  { key: 'sell', label: '出售记录', url: 'https://www.ecosteam.cn/user/sell-order' },
-  { key: 'lease', label: '我的租赁', url: 'https://www.ecosteam.cn/user/lease' },
-  { key: 'wallet', label: '我的钱包', url: 'https://www.ecosteam.cn/user/wallet' },
-];
 
 const DAY = 86400;
 
@@ -123,6 +114,7 @@ function isRejectedEcoTrade(
     item.CurrentReasons,
     item.OrderStateName,
     item.StatusName,
+    item.StateName,
     item.Tips,
     item.OrderState,
     item.status,
@@ -145,6 +137,22 @@ export function isRejectedEcoTradePayload(
   }
   const rec = parsed as Record<string, unknown>;
   if (isRejectedEcoTrade(rec)) return true;
+  if (
+    rec.order &&
+    typeof rec.order === 'object' &&
+    !Array.isArray(rec.order) &&
+    isRejectedEcoTrade(rec.order as Record<string, unknown>)
+  ) {
+    return true;
+  }
+  if (
+    rec.asset &&
+    typeof rec.asset === 'object' &&
+    !Array.isArray(rec.asset) &&
+    isRejectedEcoTrade(rec.asset as Record<string, unknown>)
+  ) {
+    return true;
+  }
   if (Array.isArray(rec.Assets) && rec.Assets.length > 0) {
     const validAssets = rec.Assets.filter(
       (a): a is Record<string, unknown> =>
@@ -256,10 +264,14 @@ function parseEcoTradeList(
       orderTotalCents > 0 ? orderTotalCents - evenBase * assetEntries.length : 0;
 
     const parsedEntries: UnifiedTradeOrderDTO[] = [];
+    let rejectedAssetCount = 0;
 
     for (let idx = 0; idx < assetEntries.length; idx++) {
       const entry = assetEntries[idx];
-      if (isRejectedEcoTrade(entry)) continue;
+      if (isRejectedEcoTrade(entry)) {
+        rejectedAssetCount += 1;
+        continue;
+      }
       const marketHashName = String(
         entry.HashName ??
           item.HashName ??
@@ -367,11 +379,13 @@ function parseEcoTradeList(
 
     let targetCount = parsedEntries.length;
     if (
+      rejectedAssetCount === 0 &&
       explicitCount > parsedEntries.length &&
       (isHomogeneousWearless || singleNestedCount > parsedEntries.length)
     ) {
       targetCount = explicitCount;
     } else if (
+      rejectedAssetCount === 0 &&
       isHomogeneousWearless &&
       uniformUnitCents > 0 &&
       orderTotalCents > previewSumCents
@@ -744,22 +758,4 @@ export function parseEcoWallet(rawJson: unknown): WalletBalanceDTO | null {
     pendingRentCents: 0,
     fetchedAt: Math.floor(Date.now() / 1000),
   };
-}
-
-/**
- * Strictly read-only active pull helper for ECOSteam WebView fallback.
- */
-export function buildEcoActivePullScript(_sinceOrderTimeSec: number): string {
-  return `(function(){
-    var post = function(obj){
-      if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
-        window.ReactNativeWebView.postMessage(JSON.stringify(obj));
-      }
-    };
-    post({
-      type: 'SYNC_DONE',
-      text: 'ECOSteam 只读拦截已就绪！请依次点击上方「购买记录」「出售记录」「我的租赁」「我的钱包」翻页浏览，数据会自动静默捕获'
-    });
-    true;
-  })();`;
 }

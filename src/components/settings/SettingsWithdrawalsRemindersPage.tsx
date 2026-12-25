@@ -14,6 +14,7 @@ import { useTranslation } from '@/i18n/useTranslation';
 import { usePortfolioStore } from '@/stores/usePortfolioStore';
 import { COLORS, formatShortDate, PLATFORM_META } from '@/theme/tokens';
 import type { TradingPlatformCode } from '@/types/domain';
+import { formatDateYmd } from '@/utils/dateInput';
 import {
   type LocalReminderConfig,
   requestAndEnableLocalReminders,
@@ -23,6 +24,11 @@ import {
 } from '@/utils/localReminders';
 
 const REMINDER_HOURS = [9, 10, 12, 20] as const;
+
+function todayLocalYmd(): string {
+  const now = new Date();
+  return formatDateYmd(now.getFullYear(), now.getMonth() + 1, now.getDate());
+}
 
 interface SettingsWithdrawalsRemindersPageProps {
   reminderConfig: LocalReminderConfig;
@@ -64,9 +70,7 @@ export function SettingsWithdrawalsRemindersPage({
   const [wdGrossInput, setWdGrossInput] = useState('');
   const [wdFeeInput, setWdFeeInput] = useState('');
   const [wdChannel, setWdChannel] = useState(() => t(copy.alipay));
-  const [wdDateStr, setWdDateStr] = useState(() =>
-    new Date().toISOString().slice(0, 10),
-  );
+  const [wdDateStr, setWdDateStr] = useState(() => todayLocalYmd());
   const [wdNotes, setWdNotes] = useState('');
 
   const totalWithdrawNetCents = withdrawals.reduce(
@@ -213,7 +217,7 @@ export function SettingsWithdrawalsRemindersPage({
         <Pressable
           style={styles.primaryBtn}
           onPress={() => {
-            setWdDateStr(new Date().toISOString().slice(0, 10));
+            setWdDateStr(todayLocalYmd());
             setWdChannel(t(copy.alipay));
             setWithdrawalModalOpen(true);
           }}
@@ -244,7 +248,24 @@ export function SettingsWithdrawalsRemindersPage({
                 </Text>
               </View>
               <Pressable
-                onPress={() => deleteWithdrawal(w.id)}
+                onPress={() => {
+                  Alert.alert(
+                    t(copy.confirmDeleteWithdrawalTitle),
+                    t(
+                      copy.confirmDeleteWithdrawalBody,
+                      t(PLATFORM_META[w.platform].short),
+                      formatCents(w.netReceivedCents),
+                    ),
+                    [
+                      { text: t(copy.cancel), style: 'cancel' },
+                      {
+                        text: t(copy.delete),
+                        style: 'destructive',
+                        onPress: () => deleteWithdrawal(w.id),
+                      },
+                    ],
+                  );
+                }}
                 style={styles.miniAction}
               >
                 <Text style={[styles.miniActionText, { color: COLORS.red }]}>

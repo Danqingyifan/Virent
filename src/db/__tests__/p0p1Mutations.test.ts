@@ -3,10 +3,8 @@ import { __resetTestMemoryDatabase } from '@/db/__tests__/mockExpoSqlite';
 import { resetDatabaseInitFlagForTests } from '@/db/client';
 import { seedDemoPortfolio } from '@/db/seed';
 import {
-  addDepositRecord,
   addManualRentalOrder,
   createManualAsset,
-  deleteDepositRecord,
   deleteRentalOrderById,
   deleteTradeOrderById,
   loadFullPortfolioState,
@@ -181,25 +179,5 @@ describe('P0/P1 repository mutations', () => {
     expect(unlinked.costSource).toBe('UNLINKED');
     expect(unlinked.purchaseCostCents).toBe(0);
     expect(unlinked.purchaseOrderId).toBeNull();
-  });
-
-  it('addDepositRecord and deleteDepositRecord persist in app_settings without polluting cashflow_ledger', () => {
-    const beforeFlows = loadFullPortfolioState().cashflows.length;
-    const dep = addDepositRecord({
-      platform: 'UUYP',
-      amountCents: 200000,
-      channel: '支付宝',
-      depositTime: nowSec - 86400,
-      notes: '本金追加',
-    });
-
-    let state = loadFullPortfolioState();
-    expect(state.deposits).toHaveLength(1);
-    expect(state.deposits[0].amountCents).toBe(200000);
-    expect(state.cashflows).toHaveLength(beforeFlows);
-
-    deleteDepositRecord(dep.id);
-    state = loadFullPortfolioState();
-    expect(state.deposits).toHaveLength(0);
   });
 });

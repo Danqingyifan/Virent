@@ -4,19 +4,13 @@ import type {
   HistorySyncResult,
 } from '@/adapters/market/historySyncService';
 import type { ItemPriceHistoryPoint } from '@/db/repositories/priceHistoryRepo';
-import type {
-  MultiSteamSyncResult,
-  SteamSyncResult,
-} from '@/adapters/steam/inventory';
+import type { MultiSteamSyncResult } from '@/adapters/steam/inventory';
 import type { ValveCatalogInfo } from '@/adapters/steam/valveCatalog';
 import type {
-  AddDepositInput,
   AddManualBuyInput,
-  AddManualHistoricalSellInput,
   AddManualRentalInput,
   AddWithdrawalInput,
   CashflowRebuildResult,
-  CreateManualAssetInput,
   IgnoredEntryRecord,
   PendingConfirmOrderItem,
 } from '@/db/repositories/portfolioRepo';
@@ -35,7 +29,6 @@ import type {
   AssetHoldingPurpose,
   AssetRecord,
   CashflowRecord,
-  DepositRecord,
   FeeConfig,
   ItemDictionaryRecord,
   PlatformAccountRecord,
@@ -77,7 +70,6 @@ export interface PortfolioStoreState {
   steamImportNewItems: boolean;
   platformSubAccounts: PlatformSubAccount[];
   withdrawals: WithdrawalRecord[];
-  deposits: DepositRecord[];
   isDemoMode: boolean;
   isSyncingPrices: boolean;
   isSyncingHistory: boolean;
@@ -101,7 +93,6 @@ export interface PortfolioStoreState {
   syncLivePrices: (force?: boolean) => Promise<MarketSyncResult>;
   syncPriceHistory: (force?: boolean) => Promise<HistorySyncResult>;
   stopHistorySync: () => void;
-  syncSteamInventory: (steamId64Override?: string) => Promise<SteamSyncResult>;
   addSteamAccount: (steamId64: string, label: string) => void;
   updateSteamAccount: (
     oldSteamId64: string,
@@ -155,15 +146,10 @@ export interface PortfolioStoreState {
     entries: Pick<IgnoredEntryRecord, 'kind' | 'key' | 'platform' | 'externalId'>[],
   ) => number;
   clearIgnoredEntries: () => void;
-  exportEncryptedBackup: (passphrase: string) => string;
   exportEncryptedBackupAsync: (
     passphrase: string,
     onProgress?: (info: BackupExportProgress) => void,
   ) => Promise<string>;
-  restoreEncryptedBackup: (
-    rawJson: string,
-    passphrase: string,
-  ) => BackupRestoreReport;
   restoreEncryptedBackupAsync: (
     rawJson: string,
     passphrase: string,
@@ -172,13 +158,10 @@ export interface PortfolioStoreState {
   rebuildCashflowLedger: () => CashflowRebuildResult;
   generateCsvExport: () => string;
   updateFeeConfig: (partial: Partial<FeeConfig>) => void;
-  recalculateRentalFees: (
-    rentalFeeRates: Partial<Record<TradingPlatformCode, number>>,
-    c5SubleaseRewardRate?: number,
-  ) => number;
   recalculateOrderFees: (params: {
     rentalFeeRates: Partial<Record<TradingPlatformCode, number>>;
     sellFeeRates: Partial<Record<TradingPlatformCode, number>>;
+    withdrawFeeRates?: Partial<Record<TradingPlatformCode, number>>;
     c5SubleaseRewardRate?: number;
   }) => { rentalsUpdated: number; sellsUpdated: number };
   batchUpdateRentalFees: (params: {
@@ -229,9 +212,7 @@ export interface PortfolioStoreState {
     tradeOrderIds?: string[];
     rentalOrderIds?: string[];
   }) => number;
-  addAsset: (input: CreateManualAssetInput) => string;
   addManualBuy: (input: AddManualBuyInput) => string;
-  addManualHistoricalSell: (input: AddManualHistoricalSellInput) => string;
   updateAssetCost: (params: {
     assetId: string;
     purchaseCostCents: number;
@@ -263,13 +244,10 @@ export interface PortfolioStoreState {
   batchSettleAssetsZero: (assetIds: string[]) => number;
   batchRemoveAssets: (assetIds: string[], reason?: string) => number;
   addRental: (input: AddManualRentalInput) => string;
-  updateRentalFee: (rentalId: string, platformFeeCents: number) => void;
   deleteRentalOrder: (rentalId: string) => void;
   deleteTradeOrder: (tradeOrderId: string) => void;
   addWithdrawal: (input: AddWithdrawalInput) => WithdrawalRecord;
   deleteWithdrawal: (withdrawalId: string) => void;
-  addDeposit: (input: AddDepositInput) => DepositRecord;
-  deleteDeposit: (depositId: string) => void;
   setManualFloorPrice: (canonicalId: string, sellFloorCents: number) => void;
   removeAsset: (assetId: string, reason?: string) => void;
   attachStickers: (
@@ -286,12 +264,6 @@ export interface PortfolioStoreState {
     feeCents?: number;
     settledTime: number;
     platform: PlatformCode;
-  }) => void;
-  updateWallet: (params: {
-    platform: TradingPlatformCode;
-    availableBalanceCents: number;
-    pendingRentCents: number;
-    frozenBalanceCents: number;
   }) => void;
   resetWithDemo: () => void;
   clearAllData: () => void;

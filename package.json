@@ -1,6 +1,6 @@
 {
   "name": "virent",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "license": "AGPL-3.0-only",
   "main": "index.ts",
   "dependencies": {
@@ -51,7 +51,7 @@
     "lint": "expo lint",
     "build:apk": "npx eas-cli@latest build --platform android --profile preview",
     "build:prod": "npx eas-cli@latest build --platform android --profile production",
-    "ota:preview": "npx eas-cli@latest update --channel preview",
+    "ota:preview": "npx eas-cli@latest update --channel preview --environment preview --platform android",
     "ota:prod": "npx eas-cli@latest update --channel production --environment production --platform android"
   },
   "private": true

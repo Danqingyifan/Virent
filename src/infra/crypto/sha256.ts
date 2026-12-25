@@ -15,7 +15,15 @@ const SHA256_K = new Uint32Array([
   0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
 ]);
 
+const cachedTextEncoder =
+  typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
+const cachedTextDecoder =
+  typeof TextDecoder !== 'undefined' ? new TextDecoder('utf-8', { fatal: false }) : null;
+
 export function utf8ToBytes(str: string): Uint8Array {
+  if (cachedTextEncoder) {
+    return cachedTextEncoder.encode(str);
+  }
   const out: number[] = [];
   for (let i = 0; i < str.length; i++) {
     let code = str.charCodeAt(i);
@@ -49,21 +57,30 @@ export function utf8ToBytes(str: string): Uint8Array {
 }
 
 export function bytesToUtf8(bytes: Uint8Array): string {
-  const chars: string[] = [];
+  if (cachedTextDecoder) {
+    return cachedTextDecoder.decode(bytes);
+  }
+  const CHUNK = 4096;
+  const parts: string[] = [];
+  let codes: number[] = [];
   let i = 0;
+  const flush = () => {
+    if (codes.length > 0) {
+      parts.push(String.fromCharCode(...codes));
+      codes = [];
+    }
+  };
   while (i < bytes.length) {
     const b0 = bytes[i++];
     if (b0 < 0x80) {
-      chars.push(String.fromCharCode(b0));
+      codes.push(b0);
     } else if ((b0 & 0xe0) === 0xc0 && i < bytes.length) {
       const b1 = bytes[i++];
-      const cp = ((b0 & 0x1f) << 6) | (b1 & 0x3f);
-      chars.push(String.fromCharCode(cp));
+      codes.push(((b0 & 0x1f) << 6) | (b1 & 0x3f));
     } else if ((b0 & 0xf0) === 0xe0 && i + 1 < bytes.length) {
       const b1 = bytes[i++];
       const b2 = bytes[i++];
-      const cp = ((b0 & 0x0f) << 12) | ((b1 & 0x3f) << 6) | (b2 & 0x3f);
-      chars.push(String.fromCharCode(cp));
+      codes.push(((b0 & 0x0f) << 12) | ((b1 & 0x3f) << 6) | (b2 & 0x3f));
     } else if ((b0 & 0xf8) === 0xf0 && i + 2 < bytes.length) {
       const b1 = bytes[i++];
       const b2 = bytes[i++];
@@ -74,103 +91,169 @@ export function bytesToUtf8(bytes: Uint8Array): string {
           ((b2 & 0x3f) << 6) |
           (b3 & 0x3f)) -
         0x10000;
-      chars.push(
-        String.fromCharCode(0xd800 + (cp >> 10), 0xdc00 + (cp & 0x3ff)),
-      );
+      codes.push(0xd800 + (cp >> 10), 0xdc00 + (cp & 0x3ff));
     } else {
-      chars.push('\uFFFD');
+      codes.push(0xfffd);
     }
+    if (codes.length >= CHUNK) flush();
   }
-  return chars.join('');
+  flush();
+  return parts.join('');
 }
 
 function rotr(x: number, n: number): number {
   return (x >>> n) | (x << (32 - n));
 }
 
-export function sha256Bytes(input: Uint8Array | string): Uint8Array {
-  const bytes = typeof input === 'string' ? utf8ToBytes(input) : input;
-  const bitLen = bytes.length * 8;
-  const paddedLen = Math.ceil((bytes.length + 9) / 64) * 64;
-  const padded = new Uint8Array(paddedLen);
-  padded.set(bytes);
-  padded[bytes.length] = 0x80;
+const SHA256_IV = new Uint32Array([
+  0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
+  0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
+]);
 
-  const view = new DataView(padded.buffer);
-  const highBits = Math.floor(bitLen / 0x100000000);
-  const lowBits = bitLen >>> 0;
-  view.setUint32(paddedLen - 8, highBits, false);
-  view.setUint32(paddedLen - 4, lowBits, false);
-
-  let h0 = 0x6a09e667;
-  let h1 = 0xbb67ae85;
-  let h2 = 0x3c6ef372;
-  let h3 = 0xa54ff53a;
-  let h4 = 0x510e527f;
-  let h5 = 0x9b05688c;
-  let h6 = 0x1f83d9ab;
-  let h7 = 0x5be0cd19;
-
-  const w = new Uint32Array(64);
-
-  for (let offset = 0; offset < paddedLen; offset += 64) {
-    for (let i = 0; i < 16; i++) {
-      w[i] = view.getUint32(offset + i * 4, false);
-    }
-    for (let i = 16; i < 64; i++) {
-      const s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3);
-      const s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
-      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
-    }
-
-    let a = h0;
-    let b = h1;
-    let c = h2;
-    let d = h3;
-    let e = h4;
-    let f = h5;
-    let g = h6;
-    let h = h7;
-
-    for (let i = 0; i < 64; i++) {
-      const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
-      const ch = (e & f) ^ (~e & g);
-      const temp1 = (h + S1 + ch + SHA256_K[i] + w[i]) >>> 0;
-      const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
-      const maj = (a & b) ^ (a & c) ^ (b & c);
-      const temp2 = (S0 + maj) >>> 0;
-
-      h = g;
-      g = f;
-      f = e;
-      e = (d + temp1) >>> 0;
-      d = c;
-      c = b;
-      b = a;
-      a = (temp1 + temp2) >>> 0;
-    }
-
-    h0 = (h0 + a) >>> 0;
-    h1 = (h1 + b) >>> 0;
-    h2 = (h2 + c) >>> 0;
-    h3 = (h3 + d) >>> 0;
-    h4 = (h4 + e) >>> 0;
-    h5 = (h5 + f) >>> 0;
-    h6 = (h6 + g) >>> 0;
-    h7 = (h7 + h) >>> 0;
+function compressBlock(
+  bytes: Uint8Array,
+  offset: number,
+  state: Uint32Array,
+  w: Uint32Array,
+): void {
+  for (let i = 0; i < 16; i++) {
+    const j = offset + i * 4;
+    w[i] =
+      ((bytes[j] << 24) |
+        (bytes[j + 1] << 16) |
+        (bytes[j + 2] << 8) |
+        bytes[j + 3]) >>>
+      0;
+  }
+  for (let i = 16; i < 64; i++) {
+    const w15 = w[i - 15];
+    const w2 = w[i - 2];
+    const s0 = rotr(w15, 7) ^ rotr(w15, 18) ^ (w15 >>> 3);
+    const s1 = rotr(w2, 17) ^ rotr(w2, 19) ^ (w2 >>> 10);
+    w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
   }
 
-  const out = new Uint8Array(32);
-  const outView = new DataView(out.buffer);
-  outView.setUint32(0, h0, false);
-  outView.setUint32(4, h1, false);
-  outView.setUint32(8, h2, false);
-  outView.setUint32(12, h3, false);
-  outView.setUint32(16, h4, false);
-  outView.setUint32(20, h5, false);
-  outView.setUint32(24, h6, false);
-  outView.setUint32(28, h7, false);
+  let a = state[0];
+  let b = state[1];
+  let c = state[2];
+  let d = state[3];
+  let e = state[4];
+  let f = state[5];
+  let g = state[6];
+  let h = state[7];
+
+  for (let i = 0; i < 64; i++) {
+    const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+    const ch = (e & f) ^ (~e & g);
+    const temp1 = (h + S1 + ch + SHA256_K[i] + w[i]) >>> 0;
+    const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+    const maj = (a & b) ^ (a & c) ^ (b & c);
+    const temp2 = (S0 + maj) >>> 0;
+
+    h = g;
+    g = f;
+    f = e;
+    e = (d + temp1) >>> 0;
+    d = c;
+    c = b;
+    b = a;
+    a = (temp1 + temp2) >>> 0;
+  }
+
+  state[0] = (state[0] + a) >>> 0;
+  state[1] = (state[1] + b) >>> 0;
+  state[2] = (state[2] + c) >>> 0;
+  state[3] = (state[3] + d) >>> 0;
+  state[4] = (state[4] + e) >>> 0;
+  state[5] = (state[5] + f) >>> 0;
+  state[6] = (state[6] + g) >>> 0;
+  state[7] = (state[7] + h) >>> 0;
+}
+
+/**
+ * Computes the SHA-256 midstate after absorbing exactly one 64-byte block
+ * (e.g., HMAC iPad or oPad), enabling zero-rehash inner/outer HMAC iterations.
+ */
+export function sha256BlockMidstate(block64: Uint8Array): Uint32Array {
+  const state = new Uint32Array(SHA256_IV);
+  const w = new Uint32Array(64);
+  compressBlock(block64, 0, state, w);
+  return state;
+}
+
+/**
+ * Finalizes SHA-256 starting from a precomputed 64-byte-aligned midstate
+ * (prefixLenBytes must be a multiple of 64). Writes the 32-byte digest into `out`.
+ */
+export function sha256FromMidstate(
+  midstate: Uint32Array,
+  prefixLenBytes: number,
+  data: Uint8Array,
+  out: Uint8Array,
+  scratchState: Uint32Array,
+  scratchW: Uint32Array,
+  scratchBlock: Uint8Array,
+): Uint8Array {
+  scratchState[0] = midstate[0];
+  scratchState[1] = midstate[1];
+  scratchState[2] = midstate[2];
+  scratchState[3] = midstate[3];
+  scratchState[4] = midstate[4];
+  scratchState[5] = midstate[5];
+  scratchState[6] = midstate[6];
+  scratchState[7] = midstate[7];
+
+  const dataLen = data.length;
+  let offset = 0;
+  while (offset + 64 <= dataLen) {
+    compressBlock(data, offset, scratchState, scratchW);
+    offset += 64;
+  }
+
+  const rem = dataLen - offset;
+  scratchBlock.fill(0);
+  if (rem > 0) {
+    scratchBlock.set(data.subarray(offset), 0);
+  }
+  scratchBlock[rem] = 0x80;
+
+  if (rem >= 56) {
+    compressBlock(scratchBlock, 0, scratchState, scratchW);
+    scratchBlock.fill(0);
+  }
+
+  const totalBits = (prefixLenBytes + dataLen) * 8;
+  const highBits = Math.floor(totalBits / 0x100000000);
+  const lowBits = totalBits >>> 0;
+  scratchBlock[56] = (highBits >>> 24) & 0xff;
+  scratchBlock[57] = (highBits >>> 16) & 0xff;
+  scratchBlock[58] = (highBits >>> 8) & 0xff;
+  scratchBlock[59] = highBits & 0xff;
+  scratchBlock[60] = (lowBits >>> 24) & 0xff;
+  scratchBlock[61] = (lowBits >>> 16) & 0xff;
+  scratchBlock[62] = (lowBits >>> 8) & 0xff;
+  scratchBlock[63] = lowBits & 0xff;
+
+  compressBlock(scratchBlock, 0, scratchState, scratchW);
+
+  for (let i = 0; i < 8; i++) {
+    const v = scratchState[i];
+    const j = i * 4;
+    out[j] = (v >>> 24) & 0xff;
+    out[j + 1] = (v >>> 16) & 0xff;
+    out[j + 2] = (v >>> 8) & 0xff;
+    out[j + 3] = v & 0xff;
+  }
   return out;
+}
+
+export function sha256Bytes(input: Uint8Array | string): Uint8Array {
+  const bytes = typeof input === 'string' ? utf8ToBytes(input) : input;
+  const out = new Uint8Array(32);
+  const state = new Uint32Array(8);
+  const w = new Uint32Array(64);
+  const block = new Uint8Array(64);
+  return sha256FromMidstate(SHA256_IV, 0, bytes, out, state, w, block);
 }
 
 export function sha256Hex(input: string): string {

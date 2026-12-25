@@ -39,16 +39,20 @@ function patchRncWebViewJava(src) {
     const snippet = [
       `${indent}${PATCH_MARKER}`,
       `${indent}String virentProfile = System.getProperty("virent.webview.pendingProfile", "");`,
+      `${indent}System.setProperty("virent.webview.pendingProfile", "");`,
       `${indent}if (virentProfile != null && !virentProfile.isEmpty() && WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {`,
       `${indent}    try {`,
       `${indent}        ProfileStore.getInstance().getOrCreateProfile(virentProfile);`,
       `${indent}        WebViewCompat.setProfile(this, virentProfile);`,
       `${indent}        System.setProperty("virent.webview.lastBoundProfile", virentProfile);`,
-      `${indent}    } catch (Throwable ignored) {`,
+      `${indent}        System.setProperty("virent.webview.lastBindError", "");`,
+      `${indent}    } catch (Throwable err) {`,
       `${indent}        System.setProperty("virent.webview.lastBoundProfile", "Default");`,
+      `${indent}        System.setProperty("virent.webview.lastBindError", String.valueOf(err));`,
       `${indent}    }`,
       `${indent}} else {`,
       `${indent}    System.setProperty("virent.webview.lastBoundProfile", "Default");`,
+      `${indent}    System.setProperty("virent.webview.lastBindError", "");`,
       `${indent}}`,
     ].join(eol);
     return `${match}${eol}${snippet}`;
@@ -128,6 +132,9 @@ function patchRncWebViewManagerImplKt(src) {
     throw new Error('patchRncWebViewManagerImplKt: missing setAcceptThirdPartyCookies anchor');
   }
 
+  const incognitoCookieRegex =
+    /([ \t]*)CookieManager\.getInstance\(\)\.removeAllCookies\(null\);?/;
+
   let out = src.replace(downloadCookieRegex, (_match, indent) =>
     [
       `${indent}${PATCH_MARKER}`,
@@ -151,6 +158,20 @@ function patchRncWebViewManagerImplKt(src) {
       `${indent}activeCookieManager.setAcceptThirdPartyCookies(view, enabled)`,
     ].join(eol),
   );
+
+  if (incognitoCookieRegex.test(out)) {
+    out = out.replace(incognitoCookieRegex, (_match, indent) =>
+      [
+        `${indent}${PATCH_MARKER}`,
+        `${indent}val activeCookieManager = if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {`,
+        `${indent}    try { androidx.webkit.WebViewCompat.getProfile(view).cookieManager } catch (_: Throwable) { CookieManager.getInstance() }`,
+        `${indent}} else {`,
+        `${indent}    CookieManager.getInstance()`,
+        `${indent}}`,
+        `${indent}activeCookieManager.removeAllCookies(null)`,
+      ].join(eol),
+    );
+  }
 
   return out;
 }

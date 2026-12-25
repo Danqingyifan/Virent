@@ -84,6 +84,7 @@ export function RecycleBinCard({
     handleScroll,
     handleContentSizeChange,
     registerRowLayout,
+    pruneRowLayouts,
     setListOriginY,
     startDragAtIndex,
     endDrag,
@@ -96,6 +97,10 @@ export function RecycleBinCard({
     topEdgeZone: 48,
     bottomEdgeZone: 56,
   });
+
+  useEffect(() => {
+    pruneRowLayouts(filteredRecycleEntries.length);
+  }, [filteredRecycleEntries.length, pruneRowLayouts]);
 
   useEffect(() => {
     onDraggingChange?.(isDragging);

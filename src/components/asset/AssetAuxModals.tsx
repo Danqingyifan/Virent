@@ -234,7 +234,7 @@ export function MergeDuplicateModal({
               </Pressable>
             ))}
           </ScrollView>
-          <Pressable style={styles.cancelBtn} onPress={onClose}>
+          <Pressable style={styles.standaloneCancelBtn} onPress={onClose}>
             <Text style={styles.cancelBtnText}>{t(copy.cancel)}</Text>
           </Pressable>
         </View>
@@ -332,6 +332,12 @@ const styles = StyleSheet.create({
   },
   cancelBtn: {
     flex: 1,
+    paddingVertical: 12,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.surfaceSoft,
+    alignItems: 'center',
+  },
+  standaloneCancelBtn: {
     paddingVertical: 12,
     borderRadius: RADIUS.md,
     backgroundColor: COLORS.surfaceSoft,

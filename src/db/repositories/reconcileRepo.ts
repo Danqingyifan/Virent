@@ -35,6 +35,7 @@ import { parseStoredRentalTraits } from '@/engine/storedRental';
 import { parseStoredBuy, parseStoredSale } from '@/engine/storedSale';
 import type {
   AssetRecord,
+  FeeConfig,
   RentalOrderRecord,
 } from '@/types/domain';
 import {
@@ -43,18 +44,30 @@ import {
   recalculateAssetStatusFromDb,
   repairPositionAfterSaleRemoval,
 } from '@/db/repositories/assetRepo';
+import { syncRentalCashflowInTx } from '@/db/repositories/cashflowRepo';
 import { confirmPendingOrderMatch } from '@/db/repositories/pendingQueueRepo';
 import {
   addIgnoredExternalOrderKeys,
   type IgnoredEntryRecord,
 } from '@/db/repositories/recycleBinRepo';
 import {
+  closeActiveRentalsOnSettlementInTx,
   DAY,
   genId,
+  getLockedRentalFeeIds,
   isTradingPlatform,
+  loadAppSetting,
   lookupDictDisplayName,
+  parseSettingJson,
+  resolveSafeFingerprintHash,
   runInSyncTransaction,
+  saveAppSetting,
+  unbindIgnoredOrdersFromAssetInTx,
 } from '@/db/repositories/repoShared';
+import {
+  DEFAULT_FEE_CONFIG,
+  getRentalFeeRateForPlatform,
+} from '@/engine/platformFees';
 import {
   findOrCreateDictionaryForSync,
   loadFullPortfolioState,
@@ -211,12 +224,16 @@ function repairPollutedEcoRecords(nowSec: number): void {
         if (linkedAsset && linkedAsset.purchaseOrderId === order.id) {
           const wear = sanitizePaintWear(linkedAsset.paintWearRaw ?? linkedAsset.paintWear);
           const seed = sanitizePaintSeed(linkedAsset.paintSeed, wear.num);
-          const nextFp =
+          const candidateFp =
             hasHighPrecisionFingerprintTraits(seed, wear.raw, 10) &&
             seed !== null &&
             wear.raw
               ? computeFingerprintHash(correctCanonicalId, seed, wear.raw)
               : null;
+          const nextFp =
+            linkedAsset.status === 'SETTLED'
+              ? candidateFp
+              : resolveSafeFingerprintHash(candidateFp, linkedAsset.id);
           db.update(assets)
             .set({
               canonicalId: correctCanonicalId,
@@ -301,12 +318,13 @@ function repairPollutedEcoRecords(nowSec: number): void {
 
         if (!hasOrphanOrFpConflict) {
           const newAssetId = genId('asset-sync');
+          const safeNewFp = resolveSafeFingerprintHash(nextFp);
           const purchaseCooldownUntil = order.tradeTime + 8 * DAY;
           const isInCooldown = purchaseCooldownUntil > nowSec;
           const newRow: typeof assets.$inferInsert = {
             id: newAssetId,
             canonicalId: correctCanonicalId,
-            fingerprintHash: nextFp,
+            fingerprintHash: safeNewFp,
             paintWearRaw: cleanWear.raw,
             paintWear: cleanWear.num,
             paintSeed: cleanSeed,
@@ -401,11 +419,11 @@ export function reconcileLedger(
   const touchedRentalAssetIds = new Set<string>();
 
   const run = () => {
-    const MAX_PASSES = 3;
-    for (let pass = 0; pass < MAX_PASSES; pass++) {
-      let passChanges = 0;
+    // Step A: Merge all provably-identical auto-created 0-cost orphans into paid holdings
+    // in its own bounded loop so >= 3 orphans never starve Steps B/C/D.
+    const MAX_ORPHAN_MERGES = 50;
+    for (let mergeStep = 0; mergeStep < MAX_ORPHAN_MERGES; mergeStep++) {
       const snapshot = loadFullPortfolioState();
-      const dictMap = new Map(snapshot.dictionary.map((d) => [d.canonicalId, d]));
       const dictRecord = Object.fromEntries(
         snapshot.dictionary.map((d) => [d.canonicalId, d]),
       );
@@ -427,7 +445,6 @@ export function reconcileLedger(
         }
       }
 
-      // Step A: Merge provably-identical auto-created 0-cost orphans into paid holdings
       const orphanSources = snapshot.assets.filter(
         (a) =>
           a.costSource === 'UNLINKED' &&
@@ -436,7 +453,7 @@ export function reconcileLedger(
           a.status !== 'SETTLED' &&
           !manualLockedAssetIds.has(a.id),
       );
-      let mergedThisPass = false;
+      let mergedThisStep = false;
       for (const src of orphanSources) {
         const sameSkinPaid = snapshot.assets.filter(
           (tgt) =>
@@ -498,8 +515,7 @@ export function reconcileLedger(
           });
           touchedRentalAssetIds.add(strongTargets[0].id);
           mergedOrphans += 1;
-          passChanges += 1;
-          mergedThisPass = true;
+          mergedThisStep = true;
           break;
         }
         if (
@@ -523,13 +539,24 @@ export function reconcileLedger(
             });
             touchedRentalAssetIds.add(solePaid.id);
             mergedOrphans += 1;
-            passChanges += 1;
-            mergedThisPass = true;
+            mergedThisStep = true;
             break;
           }
         }
       }
-      if (mergedThisPass) continue;
+      if (!mergedThisStep) break;
+    }
+
+    const MAX_PASSES = 3;
+    for (let pass = 0; pass < MAX_PASSES; pass++) {
+      let passChanges = 0;
+      const snapshot = loadFullPortfolioState();
+      const dictMap = new Map(snapshot.dictionary.map((d) => [d.canonicalId, d]));
+      const rentalsByAsset: Record<string, RentalOrderRecord[]> = {};
+      for (const r of snapshot.rentalOrders) {
+        if (!r.assetId) continue;
+        (rentalsByAsset[r.assetId] ??= []).push(r);
+      }
 
       // Step B: Reconcile pending BUY orders against 0-cost orphans
       const pendingBuys = snapshot.tradeOrders
@@ -547,8 +574,8 @@ export function reconcileLedger(
       );
       for (const order of pendingBuys) {
         if (availableOrphans.length === 0) break;
-        const parsed = parseStoredBuy(order);
         const dict = dictMap.get(order.canonicalId);
+        const parsed = parseStoredBuy(order, dict);
         const itemNames = {
           marketHashName:
             parsed?.marketHashName ?? dict?.marketHashName ?? order.canonicalId,
@@ -633,8 +660,14 @@ export function reconcileLedger(
             target.canonicalId === order.canonicalId &&
             decision.fingerprintHash
           ) {
-            assetPatch.fingerprintHash = decision.fingerprintHash;
-            target.fingerprintHash = decision.fingerprintHash;
+            const safeFp =
+              target.status === 'SETTLED'
+                ? decision.fingerprintHash
+                : resolveSafeFingerprintHash(decision.fingerprintHash, target.id);
+            if (safeFp) {
+              assetPatch.fingerprintHash = safeFp;
+              target.fingerprintHash = safeFp;
+            }
           }
           if (Object.keys(assetPatch).length > 0) {
             assetPatch.updatedAt = nowSec;
@@ -733,8 +766,8 @@ export function reconcileLedger(
       );
       for (const order of pendingSells) {
         if (unsettledAssets.length === 0) break;
-        const parsed = parseStoredSale(order);
         const dict = dictMap.get(order.canonicalId);
+        const parsed = parseStoredSale(order, dict);
         const itemNames = {
           marketHashName:
             parsed?.marketHashName ?? dict?.marketHashName ?? order.canonicalId,
@@ -793,6 +826,8 @@ export function reconcileLedger(
     for (const aid of touchedRentalAssetIds) {
       recalculateAssetStatusFromDb(aid, nowSec);
     }
+
+    backfillActiveAssetFingerprintsInTx(nowSec);
   };
 
   if (options?.skipTransaction) run();
@@ -863,6 +898,7 @@ function repairRejectedBuyOrders(nowSec: number): void {
             [asset.id],
           );
           if ((rentalRef?.cnt ?? 0) === 0 && (tradeRef?.cnt ?? 0) === 0) {
+            unbindIgnoredOrdersFromAssetInTx(asset.id);
             sqliteDb.runSync(`DELETE FROM cashflow_ledger WHERE asset_id = ?`, [asset.id]);
             sqliteDb.runSync(`DELETE FROM assets WHERE id = ?`, [asset.id]);
           } else {
@@ -1016,8 +1052,179 @@ function cleanupLegacyRentalOrphans(nowSec: number): void {
         `UPDATE rental_orders SET asset_id = NULL, match_confidence = 'PENDING_CONFIRM', updated_at = ? WHERE asset_id = ?`,
         [nowSec, orphan.id],
       );
+      unbindIgnoredOrdersFromAssetInTx(orphan.id);
       sqliteDb.runSync(`DELETE FROM assets WHERE id = ?`, [orphan.id]);
     }
+  });
+}
+
+function backfillActiveAssetFingerprintsInTx(nowSec: number): void {
+  const sqliteDb = getSqliteDb();
+  const rows = sqliteDb.getAllSync<{
+    id: string;
+    canonical_id: string;
+    paint_wear_raw: string | null;
+    paint_wear: number | null;
+    paint_seed: number | null;
+  }>(
+    `SELECT id, canonical_id, paint_wear_raw, paint_wear, paint_seed
+     FROM assets
+     WHERE status != 'SETTLED'
+       AND fingerprint_hash IS NULL
+       AND paint_seed IS NOT NULL
+       AND (paint_wear_raw IS NOT NULL OR paint_wear IS NOT NULL)`,
+  );
+  for (const row of rows) {
+    const wear = sanitizePaintWear(row.paint_wear_raw ?? row.paint_wear);
+    const seed = sanitizePaintSeed(row.paint_seed, wear.num);
+    if (seed === null || !wear.raw || !hasHighPrecisionFingerprintTraits(seed, wear.raw, 10)) {
+      continue;
+    }
+    const candidate = computeFingerprintHash(row.canonical_id, seed, wear.raw);
+    const safeFp = resolveSafeFingerprintHash(candidate, row.id);
+    if (safeFp) {
+      sqliteDb.runSync(
+        `UPDATE assets SET fingerprint_hash = ?, updated_at = ? WHERE id = ?`,
+        [safeFp, nowSec, row.id],
+      );
+    }
+  }
+}
+
+function hasExplicitUuypRentalFeeInPayload(rawPayloadJson: string | null): boolean {
+  if (!rawPayloadJson) return false;
+  try {
+    const raw = JSON.parse(rawPayloadJson) as Record<string, unknown>;
+    if (!raw || typeof raw !== 'object') return false;
+    const hasVal = (v: unknown) =>
+      v !== undefined && v !== null && String(v).trim() !== '' && Number(v) > 0;
+    return (
+      hasVal(raw.platformFee) ||
+      hasVal(raw.serviceFee) ||
+      hasVal(raw.fee) ||
+      hasVal(raw.commission) ||
+      hasVal(raw.netRent) ||
+      hasVal(raw.actualIncome) ||
+      hasVal(raw.income)
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Idempotent one-time v1.0.1 upgrade self-heal for v1.0.0 user databases:
+ * 1. Close still-ACTIVE/RETURNING rentals attached to already-SETTLED assets.
+ * 2. Backfill missing fingerprint_hash on active re-bought skins now that v6 uses a partial unique index.
+ * 3. Recalculate unlocked UUYP rentals that were previously stamped with hardcoded 10% fees.
+ * 4. Clear stale UUYP completed-feed sync flags so truncated page-1 histories can backfill on next sync.
+ */
+function runV101SelfHealOnce(nowSec: number): void {
+  if (loadAppSetting('self_heal_v101_done') === 'true') {
+    return;
+  }
+
+  runInSyncTransaction(() => {
+    const sqliteDb = getSqliteDb();
+
+    // 1. Close active rentals lingering on settled assets
+    const settledWithActiveRentals = sqliteDb.getAllSync<{
+      id: string;
+      settled_time: number | null;
+    }>(
+      `SELECT DISTINCT a.id, a.settled_time
+       FROM assets a
+       INNER JOIN rental_orders r ON r.asset_id = a.id
+       WHERE a.status = 'SETTLED'
+         AND r.status IN ('ACTIVE', 'RETURNING')`,
+    );
+    for (const row of settledWithActiveRentals) {
+      closeActiveRentalsOnSettlementInTx(
+        row.id,
+        row.settled_time ?? nowSec,
+        nowSec,
+      );
+    }
+
+    // 2. Backfill active asset fingerprints
+    backfillActiveAssetFingerprintsInTx(nowSec);
+
+    // 3. Recalculate unlocked legacy UUYP synced rentals that suffered from hardcoded 10% fee
+    const feeConfig = parseSettingJson<FeeConfig>(
+      loadAppSetting('fee_config') ?? undefined,
+      DEFAULT_FEE_CONFIG,
+    );
+    const uuypRate = getRentalFeeRateForPlatform(feeConfig, 'UUYP');
+    const lockedRentalIds = getLockedRentalFeeIds();
+    const uuypRentals = sqliteDb.getAllSync<{
+      id: string;
+      asset_id: string | null;
+      match_confidence: string;
+      lease_days: number;
+      gross_rent_cents: number;
+      platform_fee_cents: number;
+      compensation_cents: number;
+      start_time: number;
+      expected_end_time: number;
+      actual_return_time: number | null;
+      raw_payload_json: string | null;
+    }>(
+      `SELECT id, asset_id, match_confidence, lease_days, gross_rent_cents,
+              platform_fee_cents, compensation_cents, start_time, expected_end_time,
+              actual_return_time, raw_payload_json
+       FROM rental_orders
+       WHERE platform = 'UUYP'
+         AND match_confidence NOT IN ('MANUAL', 'IGNORED')
+         AND gross_rent_cents > 0`,
+    );
+
+    for (const r of uuypRentals) {
+      if (lockedRentalIds.has(r.id)) continue;
+      if (hasExplicitUuypRentalFeeInPayload(r.raw_payload_json)) continue;
+      const legacy10PctFee = Math.round(r.gross_rent_cents * 0.1);
+      if (r.platform_fee_cents !== legacy10PctFee) continue;
+      const nextFee = Math.round(r.gross_rent_cents * uuypRate);
+      if (nextFee === r.platform_fee_cents) continue;
+      const nextNet = Math.max(0, r.gross_rent_cents - nextFee);
+      sqliteDb.runSync(
+        `UPDATE rental_orders
+         SET platform_fee_cents = ?, net_rent_cents = ?, updated_at = ?
+         WHERE id = ?`,
+        [nextFee, nextNet, nowSec, r.id],
+      );
+      syncRentalCashflowInTx({
+        rentalId: r.id,
+        assetId: r.asset_id,
+        matchConfidence: r.match_confidence,
+        netRentCents: nextNet,
+        compensationCents: r.compensation_cents,
+        flowTime: Math.min(r.actual_return_time ?? r.start_time, nowSec),
+        compFlowTime: Math.min(r.actual_return_time ?? r.expected_end_time, nowSec),
+        rentNotes: `UUYP 租金 (${r.lease_days}天)`,
+        nowSec,
+      });
+    }
+
+    // 4. Reset potentially truncated UUYP completed-feed flags so next sync can pull pages 2..N
+    const rawProgress = loadAppSetting('order_sync_progress_v1');
+    if (rawProgress) {
+      const progress = parseSettingJson<Record<string, unknown>>(rawProgress, {});
+      let progressMutated = false;
+      for (const [k, v] of Object.entries(progress)) {
+        if (k.startsWith('UUYP:') && v && typeof v === 'object') {
+          const rec = v as Record<string, unknown>;
+          if (rec.completedAt !== undefined) {
+            delete rec.completedAt;
+            progressMutated = true;
+          }
+        }
+      }
+      if (progressMutated) {
+        saveAppSetting('order_sync_progress_v1', JSON.stringify(progress));
+      }
+    }
+
+    saveAppSetting('self_heal_v101_done', 'true');
   });
 }
 
@@ -1028,6 +1235,7 @@ export function repairLegacySettlements(nowSec = Math.floor(Date.now() / 1000)):
   repairRentalOnlyFalseSettlements(nowSec);
   reconcileLedger(nowSec);
   cleanupLegacyRentalOrphans(nowSec);
+  runV101SelfHealOnce(nowSec);
   const db = getDb();
   const cancelled = db.select().from(tradeOrders).where(and(
     ne(tradeOrders.direction, 'BUY'), ne(tradeOrders.matchConfidence, 'IGNORED'))).all()
@@ -1037,7 +1245,10 @@ export function repairLegacySettlements(nowSec = Math.floor(Date.now() / 1000)):
     AND a.settled_type = 'SOLD' AND a.settled_net_cents = 0 AND a.notes = '历史已售出自动归档'
     AND NOT EXISTS (SELECT 1 FROM trade_orders t WHERE t.asset_id = a.id AND t.direction != 'BUY')
   `);
-  if (!cancelled.length && !synthetic.length) return;
+  if (!cancelled.length && !synthetic.length) {
+    saveAppSetting('boot_repair_v101_done', 'true');
+    return;
+  }
 
   runInSyncTransaction(() => {
     const affected = new Set(synthetic.map((asset) => asset.id));
@@ -1047,4 +1258,38 @@ export function repairLegacySettlements(nowSec = Math.floor(Date.now() / 1000)):
     }
     for (const id of affected) repairPositionAfterSaleRemoval(id, nowSec);
   });
+  saveAppSetting('boot_repair_v101_done', 'true');
+}
+
+/**
+ * Cold-start fast path for `usePortfolioStore.initialize()`:
+ * - On first boot after upgrading from v1.0.0 (or after backup restore / DB reset),
+ *   runs full `repairLegacySettlements(nowSec)` synchronously before first paint.
+ * - On subsequent normal cold starts, checks via O(1) indexed LIMIT 1 probes
+ *   whether any pending orders or unlinked orphans exist before running `reconcileLedger`.
+ */
+export function repairLegacySettlementsOnBoot(
+  nowSec = Math.floor(Date.now() / 1000),
+): void {
+  ensureDatabaseInitialized();
+  if (
+    loadAppSetting('boot_repair_v101_done') !== 'true' ||
+    loadAppSetting('self_heal_v101_done') !== 'true'
+  ) {
+    repairLegacySettlements(nowSec);
+    return;
+  }
+
+  const sqliteDb = getSqliteDb();
+  const hasPendingWork = Boolean(
+    sqliteDb.getFirstSync<{ hit: number }>(
+      `SELECT 1 AS hit FROM trade_orders WHERE match_confidence = 'PENDING_CONFIRM' LIMIT 1`,
+    ) ||
+      sqliteDb.getFirstSync<{ hit: number }>(
+        `SELECT 1 AS hit FROM rental_orders WHERE match_confidence = 'PENDING_CONFIRM' LIMIT 1`,
+      ),
+  );
+  if (hasPendingWork) {
+    reconcileLedger(nowSec);
+  }
 }

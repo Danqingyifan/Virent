@@ -357,16 +357,6 @@ export interface WithdrawalRecord {
   createdAt: number;
 }
 
-export interface DepositRecord {
-  id: string;
-  platform: TradingPlatformCode;
-  amountCents: number;
-  channel: string;
-  depositTime: number;
-  notes: string | null;
-  createdAt: number;
-}
-
 export interface AttachedStickerRecord {
   id: string;
   canonicalId: string;

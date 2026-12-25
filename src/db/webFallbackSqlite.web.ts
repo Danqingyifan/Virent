@@ -93,23 +93,32 @@ export async function createWebFallbackSqlite(
   const sqlDb = new SQL.Database(initialBytes);
   let txDepth = 0;
 
+  const isReadOnlySql = (sql: string): boolean => {
+    const trimmed = sql.trim();
+    if (/^(SELECT|EXPLAIN|VALUES)\b/i.test(trimmed)) return true;
+    if (/^PRAGMA\b/i.test(trimmed) && !trimmed.includes('=')) return true;
+    return false;
+  };
+
   const persist = () => {
     try {
       const exported = sqlDb.export();
       window.localStorage.setItem(storageKey, uint8ToBase64(exported));
-    } catch {
-      // ignore quota or private-mode localStorage errors
+    } catch (err) {
+      console.warn('[webFallbackSqlite] Failed to persist database to localStorage:', err);
     }
   };
 
-  const persistIfNotInTx = () => {
-    if (txDepth === 0) persist();
+  const persistIfMutated = (source: string) => {
+    if (txDepth === 0 && !isReadOnlySql(source)) {
+      persist();
+    }
   };
 
   const adapter = {
     execSync(source: string) {
       sqlDb.exec(source);
-      persistIfNotInTx();
+      persistIfMutated(source);
     },
     runSync(source: string, ...params: unknown[]) {
       const stmt = sqlDb.prepare(source);
@@ -122,7 +131,7 @@ export async function createWebFallbackSqlite(
       } finally {
         stmt.free();
       }
-      persistIfNotInTx();
+      persistIfMutated(source);
       return { changes: sqlDb.getRowsModified(), lastInsertRowId: 0 };
     },
     getFirstSync<T>(source: string, ...params: unknown[]): T | null {
@@ -185,7 +194,7 @@ export async function createWebFallbackSqlite(
           } finally {
             stmt.free();
           }
-          persistIfNotInTx();
+          persistIfMutated(source);
           return {
             changes: sqlDb.getRowsModified(),
             lastInsertRowId: 0,
@@ -205,7 +214,7 @@ export async function createWebFallbackSqlite(
           } finally {
             stmt.free();
           }
-          persistIfNotInTx();
+          persistIfMutated(source);
           return {
             getAllSync: () => rows,
             getFirstSync: () => rows[0] ?? null,

@@ -117,9 +117,8 @@ describe('peer-level platform accounts lifecycle', () => {
     expect(renamedFirst.label).toBe('尾号1111');
     expect(() => renamePlatformSubAccount(first.id, '   ')).toThrow();
 
-    // Add a second peer account (always non-incognito)
-    const second = addPlatformSubAccount('C5', '尾号2222', true);
-    expect(second.useIncognito).toBe(false);
+    // Add a second peer account
+    const second = addPlatformSubAccount('C5', '尾号2222');
     expect(second.id).toMatch(/^acct-c5-/);
 
     // Update both wallets and verify aggregate platform balance rollup
@@ -192,7 +191,6 @@ describe('peer-level platform accounts lifecycle', () => {
       id: c5Second.id,
       platform: 'C5',
       label: '小号2',
-      useIncognito: false,
       availableBalanceCents: 0,
       pendingRentCents: 0,
       frozenBalanceCents: 0,

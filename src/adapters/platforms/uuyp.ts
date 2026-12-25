@@ -12,7 +12,6 @@ import {
   UnifiedRentalOrderDTO,
   UnifiedTradeOrderDTO,
   WalletBalanceDTO,
-  WebViewShortcut,
 } from '@/adapters/platforms/types';
 import { hasOrderList, orderPageHasMore } from '@/adapters/platforms/orderPagination';
 import { RentalStatus } from '@/types/domain';
@@ -21,25 +20,6 @@ export const UUYP_WHITELIST_DOMAINS = [
   'youpin898.com',
   'uu898.com',
 ] as const;
-
-export const UUYP_SHORTCUTS: WebViewShortcut[] = [
-  { key: 'home', label: '登录/主页', url: 'https://www.youpin898.com/' },
-  {
-    key: 'lease',
-    label: '我的出租',
-    url: 'https://www.youpin898.com/user/lease-out',
-  },
-  {
-    key: 'buy',
-    label: '我的买单',
-    url: 'https://www.youpin898.com/user/buy-order',
-  },
-  {
-    key: 'wallet',
-    label: '我的钱包',
-    url: 'https://www.youpin898.com/user/wallet',
-  },
-];
 
 const DAY = 86400;
 
@@ -324,12 +304,14 @@ export function parseUuypLeaseOrders(rawJson: unknown): UnifiedRentalOrderDTO[] 
       row.platformFee ?? row.serviceFee ?? row.fee ?? row.commission,
     );
     const explicitNet = toCents(row.netRent ?? row.actualIncome ?? row.income);
+    // Leave platformFeeCents = 0 when neither explicit fee nor explicit net is reported
+    // so downstream mergeRentalSnapshot applies the configured UUYP rental fee rate (default 20%).
     const platformFeeCents =
       explicitFee > 0
         ? explicitFee
         : explicitNet > 0
           ? Math.max(0, grossRentCents - explicitNet)
-          : Math.round(grossRentCents * 0.1);
+          : 0;
     const netRentCents =
       explicitNet > 0
         ? explicitNet
@@ -487,10 +469,14 @@ export function parseUuypTradeOrders(
         dto: UnifiedTradeOrderDTO;
         hasExplicitItemFee: boolean;
       }[] = [];
+      let rejectedAssetCount = 0;
 
       for (let i = 0; i < productList.length; i++) {
         const item = productList[i];
-        if (isRejectedUuypRecord(item)) continue;
+        if (isRejectedUuypRecord(item)) {
+          rejectedAssetCount += 1;
+          continue;
+        }
         const detailNo = String(item.orderDetailNo ?? '').trim();
         const externalOrderId = detailNo
           ? `${baseOrderId}_${detailNo}`
@@ -583,14 +569,17 @@ export function parseUuypTradeOrders(
         : 0;
 
       // UUYP list APIs truncate productDetailList to 3 preview thumbnails.
-      // Expand missing homogeneous wearless items using explicit count or order totalAmount.
+      // Expand missing homogeneous wearless items using explicit count or order totalAmount,
+      // unless any nested child item was rejected/cancelled.
       let targetCount = parsedPreview.length;
       if (
+        rejectedAssetCount === 0 &&
         explicitCount > parsedPreview.length &&
         (isHomogeneousWearless || singleItemNumCount > parsedPreview.length)
       ) {
         targetCount = explicitCount;
       } else if (
+        rejectedAssetCount === 0 &&
         isHomogeneousWearless &&
         uniformUnitCents > 0 &&
         orderTotalCents > previewSumCents
@@ -807,24 +796,31 @@ export async function fetchUuypOrdersNatively(
   fetchImpl: typeof fetch = fetch,
   options?: UuypNativeFetchOptions,
 ): Promise<UuypNativeProbeResponse[]> {
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-    Accept: 'application/json',
-    Origin: 'https://www.youpin898.com',
-    Referer: 'https://www.youpin898.com/',
-    'App-Version': '5.26.0',
-    AppType: '4',
-    Platform: 'android',
-  };
+  const headerMap = new Map<string, [string, string]>([
+    ['content-type', ['Content-Type', 'application/json']],
+    ['accept', ['Accept', 'application/json']],
+    ['origin', ['Origin', 'https://www.youpin898.com']],
+    ['referer', ['Referer', 'https://www.youpin898.com/']],
+    ['app-version', ['App-Version', '5.26.0']],
+    ['apptype', ['AppType', '4']],
+    ['platform', ['Platform', 'android']],
+  ]);
   if (auth.headers) {
     for (const [k, v] of Object.entries(auth.headers)) {
       if (typeof v === 'string' && v.trim()) {
-        headers[k] = v.replace(/[\r\n]/g, '').trim();
+        const cleanKey = k.trim();
+        const lower = cleanKey.toLowerCase();
+        const canonicalKey = headerMap.get(lower)?.[0] ?? cleanKey;
+        headerMap.set(lower, [canonicalKey, v.replace(/[\r\n]/g, '').trim()]);
       }
     }
   }
   if (auth.cookie && auth.cookie.trim()) {
-    headers.Cookie = auth.cookie.replace(/[\r\n]/g, '').trim();
+    headerMap.set('cookie', ['Cookie', auth.cookie.replace(/[\r\n]/g, '').trim()]);
+  }
+  const headers: Record<string, string> = {};
+  for (const [, [k, v]] of headerMap) {
+    headers[k] = v;
   }
 
   const probeOne = async (target: {
@@ -922,48 +918,4 @@ export async function fetchUuypOrdersNatively(
     url: 'https://pc-api.youpin898.com/api/youpin/bff/payment/v1/user/account/info',
     body: {},
   })];
-}
-
-/**
- * Strictly read-only active pull script for Youpin898.
- * Uses the session's captured Authorization token (from passive interceptor or localStorage)
- * and guides user to tap shortcut tabs if dynamic BFF signing is enforced.
- */
-export function buildUuypActivePullScript(_sinceOrderTimeSec: number): string {
-  return `(function(){
-    var post = function(obj){
-      if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
-        window.ReactNativeWebView.postMessage(JSON.stringify(obj));
-      }
-    };
-    async function run(){
-      try {
-        var auth = window.__CS_CAPTURED_AUTH__ || '';
-        if (!auth) {
-          try {
-            var lsToken = localStorage.getItem('token') || localStorage.getItem('uu_token') || localStorage.getItem('Authorization') || '';
-            if (lsToken) auth = lsToken.indexOf('Bearer ') === 0 ? lsToken : ('Bearer ' + lsToken);
-          } catch (e) {}
-        }
-        if (!auth) {
-          post({ type: 'SYNC_STATUS', text: '请先在悠悠网页完成登录，然后依次点击上方「我的出租」「我的买单」「我的钱包」即可自动无感捕获数据' });
-          return;
-        }
-        post({ type: 'SYNC_STATUS', text: '正在尝试读取悠悠钱包信息...' });
-        var res = await fetch('https://api.youpin898.com/api/user/Account/getUserInfo', {
-          method: 'GET',
-          headers: { 'Authorization': auth, 'Accept': 'application/json' }
-        });
-        if (res.ok) {
-          var json = await res.json();
-          post({ type: 'SYNC_CHUNK', platform: 'UUYP', category: 'WALLET', payload: json });
-        }
-        post({ type: 'SYNC_DONE', text: '已就绪！在上方点击「我的出租」「我的买单」翻页浏览时，页面数据会自动被动捕获到下方计数栏' });
-      } catch (err) {
-        post({ type: 'SYNC_STATUS', text: '悠悠接口需使用页面自带签名，请直接点击上方「我的出租」「我的买单」「我的钱包」标签，APP 会自动静默捕获' });
-      }
-    }
-    run();
-    true;
-  })();`;
 }

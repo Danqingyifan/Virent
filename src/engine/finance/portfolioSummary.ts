@@ -106,7 +106,8 @@ export function computePortfolioSummary(
   let principalLiquidationPnlCents = 0;
   let settledRealizedPnlCents = 0;
   let cumNetRentCents = 0;
-  let cumNetRentAfterWithdrawCents = 0;
+  let costedCumNetRentCents = 0;
+  let costedCumNetRentAfterWithdrawCents = 0;
 
   let weightedHoldDaysNumerator = 0;
   let totalRentingDays = 0;
@@ -127,19 +128,13 @@ export function computePortfolioSummary(
     metricsByAssetId[asset.id] = metrics;
 
     cumNetRentCents += metrics.netRentEarnedCents;
-    for (const r of assetRentals) {
-      const rentalNet = r.netRentCents + r.compensationCents;
-      cumNetRentAfterWithdrawCents +=
-        rentalNet *
-        (feeConfig.deductWithdrawFeeInApr
-          ? 1 - getWithdrawFeeRateForPlatform(feeConfig, r.platform)
-          : 1);
-    }
     totalRentingDays += metrics.rentingDays;
     totalHoldingDays += metrics.holdingDays;
 
     if (asset.purchaseCostCents > 0) {
       totalHistoricalCostCents += asset.purchaseCostCents;
+      costedCumNetRentCents += metrics.netRentEarnedCents;
+      costedCumNetRentAfterWithdrawCents += metrics.netRentAfterWithdrawCents;
       weightedHoldDaysNumerator +=
         asset.purchaseCostCents * Math.max(metrics.holdingDays, 1);
     }
@@ -175,6 +170,17 @@ export function computePortfolioSummary(
     settledRealizedPnlCents -
     totalWithdrawFeesCents;
 
+  const costedComprehensivePnlCents =
+    costedCumNetRentCents +
+    principalUnrealizedPnlCents +
+    settledRealizedPnlCents -
+    totalWithdrawFeesCents;
+  const costedComprehensiveLiquidationPnlCents =
+    costedCumNetRentCents +
+    principalLiquidationPnlCents +
+    settledRealizedPnlCents -
+    totalWithdrawFeesCents;
+
   const avgWeightedDays =
     totalHistoricalCostCents > 0
       ? Math.max(weightedHoldDaysNumerator / totalHistoricalCostCents, 1)
@@ -182,19 +188,19 @@ export function computePortfolioSummary(
 
   const overallRealizedRentalApr =
     totalHistoricalCostCents > 0 && avgWeightedDays > 0
-      ? (cumNetRentAfterWithdrawCents / totalHistoricalCostCents) *
+      ? (costedCumNetRentAfterWithdrawCents / totalHistoricalCostCents) *
         (365 / avgWeightedDays)
       : null;
 
   const overallComprehensiveApr =
     totalHistoricalCostCents > 0 && avgWeightedDays > 0
-      ? (totalComprehensivePnlCents / totalHistoricalCostCents) *
+      ? (costedComprehensivePnlCents / totalHistoricalCostCents) *
         (365 / avgWeightedDays)
       : null;
 
   const overallComprehensiveLiquidationApr =
     totalHistoricalCostCents > 0 && avgWeightedDays > 0
-      ? (totalComprehensiveLiquidationPnlCents / totalHistoricalCostCents) *
+      ? (costedComprehensiveLiquidationPnlCents / totalHistoricalCostCents) *
         (365 / avgWeightedDays)
       : null;
 

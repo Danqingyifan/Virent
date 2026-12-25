@@ -30,15 +30,12 @@ export function parseDateBoundarySec(
 ): number | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
-  const m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(trimmed);
-  if (!m) return Number.NaN;
-  const y = Number(m[1]);
-  const mon = Number(m[2]);
-  const d = Number(m[3]);
-  if (mon < 1 || mon > 12 || d < 1 || d > 31) return Number.NaN;
+  if (!/^\d{4}-\d{1,2}-\d{1,2}$/.test(trimmed)) return Number.NaN;
+  const parts = parseYmdParts(trimmed);
+  if (!parts) return Number.NaN;
   const dt = endOfDay
-    ? new Date(y, mon - 1, d, 23, 59, 59, 999)
-    : new Date(y, mon - 1, d, 0, 0, 0, 0);
+    ? new Date(parts.year, parts.month - 1, parts.day, 23, 59, 59, 999)
+    : new Date(parts.year, parts.month - 1, parts.day, 0, 0, 0, 0);
   if (!Number.isFinite(dt.getTime())) return Number.NaN;
   return Math.floor(dt.getTime() / 1000);
 }
@@ -50,10 +47,10 @@ export function parseDateToSecCst(
   dateStr: string,
   fallbackSec?: number,
 ): number {
-  const m = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/.exec(dateStr.trim());
   const fallback = fallbackSec ?? Math.floor(Date.now() / 1000);
-  if (!m) return fallback;
-  const ms = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 4, 0, 0);
+  const parts = parseYmdParts(dateStr);
+  if (!parts) return fallback;
+  const ms = Date.UTC(parts.year, parts.month - 1, parts.day, 4, 0, 0);
   return Number.isFinite(ms) ? Math.floor(ms / 1000) : fallback;
 }
 
@@ -61,13 +58,9 @@ export function parseDateToSecCst(
  * Strict nullable variant of `parseDateToSecCst` for manual order forms.
  */
 export function parseDateInputToCstSec(dateStr: string): number | null {
-  const m = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/.exec(dateStr.trim());
-  if (!m) return null;
-  const year = Number(m[1]);
-  const month = Number(m[2]);
-  const day = Number(m[3]);
-  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
-  const ms = Date.UTC(year, month - 1, day, 4, 0, 0);
+  const parts = parseYmdParts(dateStr);
+  if (!parts) return null;
+  const ms = Date.UTC(parts.year, parts.month - 1, parts.day, 4, 0, 0);
   return Number.isFinite(ms) ? Math.floor(ms / 1000) : null;
 }
 

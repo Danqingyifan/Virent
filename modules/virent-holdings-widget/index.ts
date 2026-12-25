@@ -13,7 +13,7 @@ export interface NativeHoldingsWidgetPayload {
 }
 
 interface VirentHoldingsWidgetNativeModule {
-  updateHoldingsWidget(payloadJson: string): boolean;
+  updateHoldingsWidget(payloadJson: string): Promise<boolean> | boolean;
 }
 
 function getOptionalNativeModule(): VirentHoldingsWidgetNativeModule | null {
@@ -34,18 +34,18 @@ function getOptionalNativeModule(): VirentHoldingsWidgetNativeModule | null {
 
 /**
  * Pushes the latest 1M holdings rows directly to the pure native Android
- * ListView widget. Returns `false` when the native module is absent (web,
- * Vitest, Expo Go, or older APK without the module).
+ * ListView widget off the JS thread. Returns `false` when the native module
+ * is absent (web, Vitest, Expo Go, or older APK without the module).
  */
-export function updateNativeHoldingsWidget(
+export async function updateNativeHoldingsWidget(
   payload: NativeHoldingsWidgetPayload,
-): boolean {
+): Promise<boolean> {
   const mod = getOptionalNativeModule();
   if (!mod || typeof mod.updateHoldingsWidget !== 'function') {
     return false;
   }
   try {
-    return Boolean(mod.updateHoldingsWidget(JSON.stringify(payload)));
+    return Boolean(await Promise.resolve(mod.updateHoldingsWidget(JSON.stringify(payload))));
   } catch {
     return false;
   }

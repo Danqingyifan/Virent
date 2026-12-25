@@ -10,8 +10,8 @@ const statusRank: Record<RentalStatus, number> = {
   ACTIVE: 0,
   RETURNING: 1,
   COMPLETED: 2,
-  BOUGHT_OUT: 2,
-  COMPENSATED: 2,
+  BOUGHT_OUT: 3,
+  COMPENSATED: 3,
 };
 
 type RentalRevision = Pick<UnifiedRentalOrderDTO, 'status' | 'sourceUpdatedAt' | 'expectedEndTime' | 'actualReturnTime' | 'grossRentCents'>;
@@ -21,7 +21,7 @@ export function isStaleRentalSnapshot(incoming: RentalRevision, existing: Rental
   const newVersion = incoming.sourceUpdatedAt ?? 0;
   const oldRank = statusRank[existing.status];
   const newRank = statusRank[incoming.status];
-  if (newRank < oldRank || (oldRank === 2 && existing.status !== incoming.status)) return true;
+  if (newRank < oldRank || (oldRank === 3 && existing.status !== incoming.status)) return true;
   if (newVersion && oldVersion && newVersion < oldVersion) return true;
   if (oldVersion && !newVersion && existing.status === incoming.status) return true;
   return newVersion <= oldVersion && existing.status === incoming.status && (
@@ -103,6 +103,22 @@ export function mergeRentalSnapshot(
   } else {
     order.isSubleased = detectedSubleased;
     order.subleaseRewardCents = order.subleaseRewardCents ?? 0;
+    if (
+      detectedSubleased &&
+      order.platform === 'C5' &&
+      order.subleaseRewardCents === 0 &&
+      order.grossRentCents > 0
+    ) {
+      const rewardRate = getC5SubleaseRewardRate(feeConfig);
+      order.subleaseRewardCents = Math.min(
+        Math.max(0, order.grossRentCents - order.platformFeeCents),
+        Math.round(order.grossRentCents * rewardRate),
+      );
+      order.netRentCents = Math.max(
+        0,
+        order.grossRentCents - order.platformFeeCents - order.subleaseRewardCents,
+      );
+    }
   }
   return order;
 }

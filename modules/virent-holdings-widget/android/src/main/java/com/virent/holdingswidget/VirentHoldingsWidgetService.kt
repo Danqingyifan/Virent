@@ -19,17 +19,35 @@ private class VirentHoldingsFactory(
   private val context: Context,
 ) : RemoteViewsService.RemoteViewsFactory {
   private var rows: List<HoldingWidgetRow> = emptyList()
+  private var stableIds: LongArray = LongArray(0)
+
+  private fun reloadRows() {
+    val loaded = VirentHoldingsWidgetStore.loadPayload(context).rows
+    val ids = LongArray(loaded.size)
+    val used = HashSet<Long>(loaded.size)
+    for ((index, row) in loaded.withIndex()) {
+      var itemId = row.id.hashCode().toLong() and 0xFFFFFFFFL
+      if (!used.add(itemId)) {
+        itemId = (1L shl 33) + index.toLong()
+        used.add(itemId)
+      }
+      ids[index] = itemId
+    }
+    rows = loaded
+    stableIds = ids
+  }
 
   override fun onCreate() {
-    rows = VirentHoldingsWidgetStore.loadPayload(context).rows
+    reloadRows()
   }
 
   override fun onDataSetChanged() {
-    rows = VirentHoldingsWidgetStore.loadPayload(context).rows
+    reloadRows()
   }
 
   override fun onDestroy() {
     rows = emptyList()
+    stableIds = LongArray(0)
   }
 
   override fun getCount(): Int = rows.size
@@ -43,7 +61,8 @@ private class VirentHoldingsFactory(
 
   override fun getViewTypeCount(): Int = 1
 
-  override fun getItemId(position: Int): Long = position.toLong()
+  override fun getItemId(position: Int): Long =
+    stableIds.getOrElse(position) { position.toLong() }
 
   override fun hasStableIds(): Boolean = true
 }

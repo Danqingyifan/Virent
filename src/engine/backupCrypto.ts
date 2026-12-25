@@ -1,6 +1,8 @@
 import {
   bytesToUtf8,
+  sha256BlockMidstate,
   sha256Bytes,
+  sha256FromMidstate,
   utf8ToBytes,
 } from '@/infra/crypto/sha256';
 
@@ -113,15 +115,40 @@ function getRandomBytes(length: number): Uint8Array {
     globalThis.crypto.getRandomValues(buf);
     return buf;
   }
-  for (let i = 0; i < length; i++) {
-    buf[i] = Math.floor(Math.random() * 256);
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const ExpoCrypto = require('expo-crypto') as typeof import('expo-crypto');
+    if (typeof ExpoCrypto.getRandomBytes === 'function') {
+      const nativeBytes = ExpoCrypto.getRandomBytes(length);
+      if (nativeBytes.length === length) {
+        return nativeBytes;
+      }
+    }
+  } catch {
+    // Fall through to explicit CSPRNG error below
   }
-  return buf;
+  throw new Error('当前运行环境缺少安全随机数生成器 (CSPRNG)，无法安全加密备份');
 }
 
 interface HmacKeyPads {
-  iPad: Uint8Array;
-  oPad: Uint8Array;
+  iPadMidstate: Uint32Array;
+  oPadMidstate: Uint32Array;
+}
+
+interface HmacScratch {
+  innerDigest: Uint8Array;
+  state: Uint32Array;
+  w: Uint32Array;
+  block: Uint8Array;
+}
+
+function createHmacScratch(): HmacScratch {
+  return {
+    innerDigest: new Uint8Array(32),
+    state: new Uint32Array(8),
+    w: new Uint32Array(64),
+    block: new Uint8Array(64),
+  };
 }
 
 function createHmacKeyPads(key: Uint8Array): HmacKeyPads {
@@ -136,32 +163,45 @@ function createHmacKeyPads(key: Uint8Array): HmacKeyPads {
     iPad[i] = kPad[i] ^ 0x36;
     oPad[i] = kPad[i] ^ 0x5c;
   }
-  return { iPad, oPad };
+  return {
+    iPadMidstate: sha256BlockMidstate(iPad),
+    oPadMidstate: sha256BlockMidstate(oPad),
+  };
 }
 
 function hmacSha256WithPads(
   pads: HmacKeyPads,
   data: Uint8Array,
-  innerBuf?: Uint8Array,
-  outerBuf?: Uint8Array,
+  out: Uint8Array,
+  scratch: HmacScratch,
 ): Uint8Array {
-  const targetInner =
-    innerBuf && innerBuf.length === 64 + data.length
-      ? innerBuf
-      : new Uint8Array(64 + data.length);
-  targetInner.set(pads.iPad, 0);
-  targetInner.set(data, 64);
-  const inner = sha256Bytes(targetInner);
-
-  const targetOuter =
-    outerBuf && outerBuf.length === 96 ? outerBuf : new Uint8Array(96);
-  targetOuter.set(pads.oPad, 0);
-  targetOuter.set(inner, 64);
-  return sha256Bytes(targetOuter);
+  sha256FromMidstate(
+    pads.iPadMidstate,
+    64,
+    data,
+    scratch.innerDigest,
+    scratch.state,
+    scratch.w,
+    scratch.block,
+  );
+  return sha256FromMidstate(
+    pads.oPadMidstate,
+    64,
+    scratch.innerDigest,
+    out,
+    scratch.state,
+    scratch.w,
+    scratch.block,
+  );
 }
 
 export function hmacSha256(key: Uint8Array, data: Uint8Array): Uint8Array {
-  return hmacSha256WithPads(createHmacKeyPads(key), data);
+  return hmacSha256WithPads(
+    createHmacKeyPads(key),
+    data,
+    new Uint8Array(32),
+    createHmacScratch(),
+  );
 }
 
 export function pbkdf2Sha256(
@@ -171,11 +211,12 @@ export function pbkdf2Sha256(
   keyLenBytes: number,
 ): Uint8Array {
   const pads = createHmacKeyPads(utf8ToBytes(password));
+  const scratch = createHmacScratch();
   const hashLen = 32;
   const blocks = Math.ceil(keyLenBytes / hashLen);
   const out = new Uint8Array(blocks * hashLen);
-  const innerBuf = new Uint8Array(64 + hashLen);
-  const outerBuf = new Uint8Array(64 + hashLen);
+  const u = new Uint8Array(hashLen);
+  const t = new Uint8Array(hashLen);
   const saltAndIdx = new Uint8Array(salt.length + 4);
   saltAndIdx.set(salt, 0);
   const idxView = new DataView(saltAndIdx.buffer, salt.length, 4);
@@ -183,11 +224,11 @@ export function pbkdf2Sha256(
   for (let blockIdx = 1; blockIdx <= blocks; blockIdx++) {
     idxView.setUint32(0, blockIdx, false);
 
-    let u = hmacSha256WithPads(pads, saltAndIdx, undefined, outerBuf);
-    const t = new Uint8Array(u);
+    hmacSha256WithPads(pads, saltAndIdx, u, scratch);
+    t.set(u);
 
     for (let iter = 1; iter < iterations; iter++) {
-      u = hmacSha256WithPads(pads, u, innerBuf, outerBuf);
+      hmacSha256WithPads(pads, u, u, scratch);
       for (let j = 0; j < hashLen; j++) {
         t[j] ^= u[j];
       }
@@ -207,11 +248,12 @@ export async function pbkdf2Sha256Async(
   chunkSize: number = 500,
 ): Promise<Uint8Array> {
   const pads = createHmacKeyPads(utf8ToBytes(password));
+  const scratch = createHmacScratch();
   const hashLen = 32;
   const blocks = Math.ceil(keyLenBytes / hashLen);
   const out = new Uint8Array(blocks * hashLen);
-  const innerBuf = new Uint8Array(64 + hashLen);
-  const outerBuf = new Uint8Array(64 + hashLen);
+  const u = new Uint8Array(hashLen);
+  const t = new Uint8Array(hashLen);
   const saltAndIdx = new Uint8Array(salt.length + 4);
   saltAndIdx.set(salt, 0);
   const idxView = new DataView(saltAndIdx.buffer, salt.length, 4);
@@ -221,12 +263,12 @@ export async function pbkdf2Sha256Async(
   for (let blockIdx = 1; blockIdx <= blocks; blockIdx++) {
     idxView.setUint32(0, blockIdx, false);
 
-    let u = hmacSha256WithPads(pads, saltAndIdx, undefined, outerBuf);
-    const t = new Uint8Array(u);
+    hmacSha256WithPads(pads, saltAndIdx, u, scratch);
+    t.set(u);
     completedIters += 1;
 
     for (let iter = 1; iter < iterations; iter++) {
-      u = hmacSha256WithPads(pads, u, innerBuf, outerBuf);
+      hmacSha256WithPads(pads, u, u, scratch);
       for (let j = 0; j < hashLen; j++) {
         t[j] ^= u[j];
       }
@@ -407,14 +449,27 @@ export async function encryptBackupPayloadAsync(
   };
 }
 
-export function decryptBackupPayload(
-  envelope: EncryptedBackupEnvelope,
-  passphrase: string,
-): string {
+const SALT_BYTES = 16;
+const NONCE_BYTES = 16;
+const MAC_BYTES = 32;
+
+function validateAndParseEnvelope(envelope: EncryptedBackupEnvelope): {
+  iterations: number;
+  salt: Uint8Array;
+  nonce: Uint8Array;
+  ciphertext: Uint8Array;
+  expectedMac: Uint8Array;
+} {
   if (
     !envelope ||
     envelope.format !== 'CS_RENT_LEDGER_BACKUP' ||
     envelope.version !== 1 ||
+    envelope.cipher !== 'SHA256-CTR-HMAC-SHA256' ||
+    envelope.kdf !== 'PBKDF2-HMAC-SHA256' ||
+    typeof envelope.saltB64 !== 'string' ||
+    typeof envelope.nonceB64 !== 'string' ||
+    typeof envelope.ciphertextB64 !== 'string' ||
+    typeof envelope.macB64 !== 'string' ||
     !envelope.saltB64 ||
     !envelope.nonceB64 ||
     !envelope.ciphertextB64 ||
@@ -423,11 +478,43 @@ export function decryptBackupPayload(
     throw new Error('无效的备份文件格式');
   }
 
-  const iterations = Math.max(1000, Math.min(200000, envelope.iterations || DEFAULT_PBKDF2_ITERATIONS));
+  if (
+    typeof envelope.iterations !== 'number' ||
+    !Number.isInteger(envelope.iterations) ||
+    envelope.iterations < 1000 ||
+    envelope.iterations > 200000
+  ) {
+    throw new Error('无效的备份文件格式');
+  }
+
   const salt = base64ToBytes(envelope.saltB64);
   const nonce = base64ToBytes(envelope.nonceB64);
   const ciphertext = base64ToBytes(envelope.ciphertextB64);
   const expectedMac = base64ToBytes(envelope.macB64);
+
+  if (
+    salt.length !== SALT_BYTES ||
+    nonce.length !== NONCE_BYTES ||
+    expectedMac.length !== MAC_BYTES
+  ) {
+    throw new Error('密码错误或备份文件已损坏');
+  }
+
+  return {
+    iterations: envelope.iterations,
+    salt,
+    nonce,
+    ciphertext,
+    expectedMac,
+  };
+}
+
+export function decryptBackupPayload(
+  envelope: EncryptedBackupEnvelope,
+  passphrase: string,
+): string {
+  const { iterations, salt, nonce, ciphertext, expectedMac } =
+    validateAndParseEnvelope(envelope);
 
   const derived = pbkdf2Sha256(passphrase, salt, iterations, 64);
   const encKey = derived.subarray(0, 32);
@@ -454,27 +541,10 @@ export async function decryptBackupPayloadAsync(
     onProgress?: (info: BackupDecryptProgress) => void;
   },
 ): Promise<string> {
-  if (
-    !envelope ||
-    envelope.format !== 'CS_RENT_LEDGER_BACKUP' ||
-    envelope.version !== 1 ||
-    !envelope.saltB64 ||
-    !envelope.nonceB64 ||
-    !envelope.ciphertextB64 ||
-    !envelope.macB64
-  ) {
-    throw new Error('无效的备份文件格式');
-  }
+  const { iterations, salt, nonce, ciphertext, expectedMac } =
+    validateAndParseEnvelope(envelope);
 
   const onProgress = options?.onProgress;
-  const iterations = Math.max(
-    1000,
-    Math.min(200000, envelope.iterations || DEFAULT_PBKDF2_ITERATIONS),
-  );
-  const salt = base64ToBytes(envelope.saltB64);
-  const nonce = base64ToBytes(envelope.nonceB64);
-  const ciphertext = base64ToBytes(envelope.ciphertextB64);
-  const expectedMac = base64ToBytes(envelope.macB64);
 
   const derived = await pbkdf2Sha256Async(
     passphrase,

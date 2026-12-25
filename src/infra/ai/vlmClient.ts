@@ -196,6 +196,7 @@ export async function requestVlmVisionCompletion(params: {
   imageBase64: string;
   mimeType?: string;
   fetchImpl?: typeof fetch;
+  signal?: AbortSignal;
 }): Promise<string> {
   const fetchFn = params.fetchImpl ?? fetch;
   const presetMeta = VLM_PRESETS[params.config.preset] ?? VLM_PRESETS.OPENAI_COMPAT;
@@ -224,7 +225,18 @@ export async function requestVlmVisionCompletion(params: {
 
   const timeoutMs = presetMeta.timeoutMs;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  let timedOut = false;
+  const onExternalAbort = () => controller.abort();
+  if (params.signal) {
+    if (params.signal.aborted) {
+      throw new Error('已取消识别');
+    }
+    params.signal.addEventListener('abort', onExternalAbort, { once: true });
+  }
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
 
   const requestBody: Record<string, unknown> = {
     model,
@@ -242,9 +254,16 @@ export async function requestVlmVisionCompletion(params: {
     ],
   };
 
-  // Disable slow chain-of-thought on local Ollama/Qwen3 VLMs so RTX GPUs finish in ~5-15s
-  if (params.config.preset === 'LOCAL_PC' || /qwen3/i.test(model)) {
+  // Scope non-standard thinking toggle strictly to endpoints that support it
+  const isOllamaEndpoint =
+    params.config.preset === 'LOCAL_PC' ||
+    /:11434\b|\/api\/chat\b/i.test(baseUrl);
+  const isDashScopeEndpoint =
+    params.config.preset === 'QWEN' || /dashscope\.aliyuncs\.com/i.test(baseUrl);
+  if (isOllamaEndpoint) {
     requestBody.think = false;
+  } else if (isDashScopeEndpoint && /qwen3/i.test(model)) {
+    requestBody.enable_thinking = false;
   }
 
   try {
@@ -262,9 +281,14 @@ export async function requestVlmVisionCompletion(params: {
       );
     }
 
-    const json = JSON.parse(rawBody) as {
-      error?: { message?: string };
-    };
+    let json: { error?: { message?: string } };
+    try {
+      json = JSON.parse(rawBody) as { error?: { message?: string } };
+    } catch {
+      throw new Error(
+        `视觉模型返回了非 JSON 响应：${rawBody.slice(0, 160)}`,
+      );
+    }
     if (json && typeof json === 'object' && !Array.isArray(json) && json.error?.message) {
       throw new Error(`模型返回错误：${json.error.message}`);
     }
@@ -275,6 +299,9 @@ export async function requestVlmVisionCompletion(params: {
     return content;
   } catch (err) {
     if (controller.signal.aborted) {
+      if (!timedOut && params.signal?.aborted) {
+        throw new Error('已取消识别');
+      }
       throw new Error(
         `视觉模型识别超时（${Math.round(timeoutMs / 1000)} 秒），请检查网络或裁剪单张长图后重试`,
       );
@@ -282,5 +309,8 @@ export async function requestVlmVisionCompletion(params: {
     throw err;
   } finally {
     clearTimeout(timer);
+    if (params.signal) {
+      params.signal.removeEventListener('abort', onExternalAbort);
+    }
   }
 }

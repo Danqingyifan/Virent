@@ -188,6 +188,10 @@ export function DraggableWidgetList({
   const [draggingId, setDraggingId] = useState<DashboardWidgetId | null>(null);
   const [dragY] = useState(() => new Animated.Value(0));
 
+  if (!isEditing && draggingId !== null) {
+    setDraggingId(null);
+  }
+
   const heightsRef = useRef<Record<string, number>>({});
   const widgetIdsRef = useRef(widgetIds);
   const activeIdRef = useRef<DashboardWidgetId | null>(null);
@@ -226,11 +230,16 @@ export function DraggableWidgetList({
       touchOriginRef.current = null;
       armedIdRef.current = null;
       panGrantedRef.current = false;
+      activeIdRef.current = null;
+      cumulativeOffsetRef.current = 0;
+      dragY.stopAnimation();
+      dragY.setValue(0);
+      onDragStateChangeRef.current(false);
     }
     return () => {
       clearHoldTimer();
     };
-  }, [clearHoldTimer, isEditing]);
+  }, [clearHoldTimer, dragY, isEditing]);
 
   const handleMeasureHeight = useCallback(
     (id: DashboardWidgetId, height: number) => {
@@ -273,6 +282,12 @@ export function DraggableWidgetList({
         const threshold = prevHeight * 0.48 + ITEM_GAP * 0.5;
         if (effectiveDy < -threshold) {
           animateLayout();
+          const nextIds = [...ids];
+          [nextIds[currentIndex - 1], nextIds[currentIndex]] = [
+            nextIds[currentIndex],
+            nextIds[currentIndex - 1],
+          ];
+          widgetIdsRef.current = nextIds;
           onReorderRef.current(currentIndex, currentIndex - 1);
           cumulativeOffsetRef.current -= prevHeight + ITEM_GAP;
           dragY.setValue(dy - cumulativeOffsetRef.current);
@@ -288,6 +303,12 @@ export function DraggableWidgetList({
         const threshold = nextHeight * 0.48 + ITEM_GAP * 0.5;
         if (effectiveDy > threshold) {
           animateLayout();
+          const nextIds = [...ids];
+          [nextIds[currentIndex], nextIds[currentIndex + 1]] = [
+            nextIds[currentIndex + 1],
+            nextIds[currentIndex],
+          ];
+          widgetIdsRef.current = nextIds;
           onReorderRef.current(currentIndex, currentIndex + 1);
           cumulativeOffsetRef.current += nextHeight + ITEM_GAP;
           dragY.setValue(dy - cumulativeOffsetRef.current);

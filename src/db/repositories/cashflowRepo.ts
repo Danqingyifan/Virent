@@ -61,15 +61,15 @@ export function syncTradeCashflowInTx(params: {
     )
     .all();
   if (existingRows.length > 0) {
+    for (let i = 1; i < existingRows.length; i++) {
+      sqliteDb.runSync(`DELETE FROM cashflow_ledger WHERE id = ?`, [existingRows[i].id]);
+    }
     sqliteDb.runSync(
       `UPDATE cashflow_ledger
        SET flow_time = ?, flow_type = ?, amount_cents = ?, asset_id = ?
        WHERE id = ?`,
       [params.flowTime, flowType, amountCents, params.assetId, existingRows[0].id],
     );
-    for (let i = 1; i < existingRows.length; i++) {
-      sqliteDb.runSync(`DELETE FROM cashflow_ledger WHERE id = ?`, [existingRows[i].id]);
-    }
   } else {
     db.insert(cashflowLedger)
       .values({

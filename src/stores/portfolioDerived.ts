@@ -6,14 +6,13 @@ import {
 import {
   getIgnoredRecycleBinEntries,
   getPendingConfirmationOrders,
-  getSteamImportNewItemsSetting,
   loadFullPortfolioState,
   recordTodayNavSnapshot,
 } from '@/db/repositories/portfolioRepo';
 import { computePortfolioSummary } from '@/engine/finance';
 import { primarySyncAccountId } from '@/engine/orderSyncIdentity';
 import {
-  loadPlatformSubAccounts,
+  parsePlatformSubAccounts,
   type PlatformSubAccount,
 } from '@/engine/platformSubAccounts';
 import { buildPortfolioXirrCashflows, calculateXirr } from '@/engine/xirr';
@@ -104,15 +103,28 @@ export function buildDerivedState(nowSec: number) {
       navLiquidationCents: summary.navLiquidationCents,
       createdAt: nowSec,
     };
-    recordTodayNavSnapshot(todayRecord);
     const existingIdx = dailyNavs.findIndex((n) => n.snapshotDate === todayStr);
-    if (existingIdx >= 0) {
-      dailyNavs = [...dailyNavs];
-      dailyNavs[existingIdx] = todayRecord;
-    } else {
-      dailyNavs = [...dailyNavs, todayRecord].sort((a, b) =>
-        a.snapshotDate.localeCompare(b.snapshotDate),
-      );
+    const existingRow = existingIdx >= 0 ? dailyNavs[existingIdx] : null;
+    const isUnchanged =
+      existingRow !== null &&
+      existingRow.cashTotalCents === todayRecord.cashTotalCents &&
+      existingRow.inInventoryValCents === todayRecord.inInventoryValCents &&
+      existingRow.rentingValCents === todayRecord.rentingValCents &&
+      existingRow.cooldownValCents === todayRecord.cooldownValCents &&
+      existingRow.totalCostCents === todayRecord.totalCostCents &&
+      existingRow.cumNetRentCents === todayRecord.cumNetRentCents &&
+      existingRow.navFloorCents === todayRecord.navFloorCents &&
+      existingRow.navLiquidationCents === todayRecord.navLiquidationCents;
+    if (!isUnchanged) {
+      recordTodayNavSnapshot(todayRecord);
+      if (existingIdx >= 0) {
+        dailyNavs = [...dailyNavs];
+        dailyNavs[existingIdx] = todayRecord;
+      } else {
+        dailyNavs = [...dailyNavs, todayRecord].sort((a, b) =>
+          a.snapshotDate.localeCompare(b.snapshotDate),
+        );
+      }
     }
   }
 
@@ -137,13 +149,14 @@ export function buildDerivedState(nowSec: number) {
     valuationMode: snap.valuationMode,
     primaryValuationPlatform: snap.primaryValuationPlatform,
     steamAccounts: snap.steamAccounts,
-    steamImportNewItems: getSteamImportNewItemsSetting(),
-    platformSubAccounts: loadPlatformSubAccounts(),
+    steamImportNewItems: snap.settingsMap.get('steam_import_new_items') === 'true',
+    platformSubAccounts: parsePlatformSubAccounts(
+      snap.settingsMap.get('platform_sub_accounts_v1'),
+    ),
     withdrawals: snap.withdrawals,
-    deposits: snap.deposits,
     isDemoMode: snap.isDemoMode,
-    pendingConfirmOrders: getPendingConfirmationOrders(),
-    ignoredEntries: getIgnoredRecycleBinEntries(),
+    pendingConfirmOrders: getPendingConfirmationOrders(snap),
+    ignoredEntries: getIgnoredRecycleBinEntries(snap),
     summary,
     portfolioXirr,
   };

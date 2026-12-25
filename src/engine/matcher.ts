@@ -2,6 +2,7 @@ import { AssetRecord, MatchConfidence, RentalOrderRecord } from '@/types/domain'
 import {
   computeFingerprintHash,
   hasHighPrecisionFingerprintTraits,
+  normalizeWear,
   sanitizePaintSeed,
   sanitizePaintWear,
 } from '@/engine/fingerprint';
@@ -169,8 +170,27 @@ export function matchIncomingItemToAsset(
     return true;
   });
 
-  // Tier 1: exact physical identity takes precedence over estimated rental-window overlap
-  const exactMatch = fingerprintHash && baseCandidates.find((asset) => asset.fingerprintHash === fingerprintHash);
+  // Tier 1: exact physical identity takes precedence over estimated rental-window overlap.
+  // Matches both stored fingerprintHash and high-precision (seed + 10-digit normalized wear)
+  // across compatible canonicalId aliases or temporarily nulled fingerprints; prefers unsettled holdings.
+  const incomingNormWear =
+    highPrecision && cleanWear.raw ? normalizeWear(cleanWear.raw, 10) : null;
+  const exactMatches =
+    fingerprintHash !== null
+      ? baseCandidates.filter((asset) => {
+          if (asset.fingerprintHash === fingerprintHash) return true;
+          if (cleanSeed === null || !incomingNormWear) return false;
+          const aWear = sanitizePaintWear(asset.paintWearRaw ?? asset.paintWear);
+          const aSeed = sanitizePaintSeed(asset.paintSeed, aWear.num);
+          if (aSeed !== cleanSeed || !aWear.raw) return false;
+          return (
+            hasHighPrecisionFingerprintTraits(aSeed, aWear.raw, 10) &&
+            normalizeWear(aWear.raw, 10) === incomingNormWear
+          );
+        })
+      : [];
+  const exactMatch =
+    exactMatches.find((asset) => asset.status !== 'SETTLED') ?? exactMatches[0];
   if (exactMatch) {
     return { kind: 'MATCHED', assetId: exactMatch.id, confidence: 'EXACT', fingerprintHash };
   }

@@ -9,35 +9,13 @@ import {
 import {
   UnifiedTradeOrderDTO,
   WalletBalanceDTO,
-  type WebViewShortcut,
 } from '@/adapters/platforms/types';
-
-export type { WebViewShortcut };
 
 export const BUFF_WHITELIST_DOMAINS = [
   'buff.163.com',
   '163.com',
   '126.net',
 ] as const;
-
-export const BUFF_SHORTCUTS: WebViewShortcut[] = [
-  { key: 'home', label: '登录/主页', url: 'https://buff.163.com/' },
-  {
-    key: 'buy',
-    label: '购买记录',
-    url: 'https://buff.163.com/market/buy_order/history?game=csgo',
-  },
-  {
-    key: 'sell',
-    label: '出售记录',
-    url: 'https://buff.163.com/market/sell_order/history?game=csgo',
-  },
-  {
-    key: 'wallet',
-    label: '我的钱包',
-    url: 'https://buff.163.com/user-center/asset/',
-  },
-];
 
 function isCompletedBuffState(state: unknown): boolean {
   if (state === 3 || state === '3') return true;
@@ -171,6 +149,20 @@ export function parseBuffBuyHistory(rawJson: unknown): UnifiedTradeOrderDTO[] {
       nowSec,
     );
 
+    const goodsInfo = meta.goodsId ? goodsInfos[meta.goodsId] : undefined;
+    const storedItem =
+      goodsInfo && !item.goods_info
+        ? { ...item, goods_info: goodsInfo }
+        : !item.market_hash_name && !item.goods_info
+          ? {
+              ...item,
+              goods_info: {
+                market_hash_name: meta.marketHashName,
+                name: meta.cnName,
+              },
+            }
+          : item;
+
     out.push({
       platform: 'BUFF',
       externalOrderId,
@@ -185,7 +177,7 @@ export function parseBuffBuyHistory(rawJson: unknown): UnifiedTradeOrderDTO[] {
       feeCents,
       netAmountCents,
       tradeTime,
-      rawPayloadJson: JSON.stringify(item),
+      rawPayloadJson: JSON.stringify(storedItem),
     });
   }
 
@@ -231,6 +223,20 @@ export function parseBuffSellHistory(rawJson: unknown): UnifiedTradeOrderDTO[] {
       nowSec,
     );
 
+    const goodsInfo = meta.goodsId ? goodsInfos[meta.goodsId] : undefined;
+    const storedItem =
+      goodsInfo && !item.goods_info
+        ? { ...item, goods_info: goodsInfo }
+        : !item.market_hash_name && !item.goods_info
+          ? {
+              ...item,
+              goods_info: {
+                market_hash_name: meta.marketHashName,
+                name: meta.cnName,
+              },
+            }
+          : item;
+
     out.push({
       platform: 'BUFF',
       externalOrderId,
@@ -245,7 +251,7 @@ export function parseBuffSellHistory(rawJson: unknown): UnifiedTradeOrderDTO[] {
       feeCents,
       netAmountCents,
       tradeTime,
-      rawPayloadJson: JSON.stringify(item),
+      rawPayloadJson: JSON.stringify(storedItem),
     });
   }
 
@@ -288,69 +294,4 @@ export function parseBuffWallet(rawJson: unknown): WalletBalanceDTO | null {
     pendingRentCents: 0,
     fetchedAt: Math.floor(Date.now() / 1000),
   };
-}
-
-/**
- * Strictly read-only active incremental pull script executed inside BUFF's
- * authenticated WebView session with 800~1400ms random jitter between pages.
- */
-export function buildBuffActivePullScript(sinceOrderTimeSec: number): string {
-  const safeSince = Math.max(0, Math.floor(sinceOrderTimeSec));
-  return `(function(){
-    var post = function(obj){
-      if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
-        window.ReactNativeWebView.postMessage(JSON.stringify(obj));
-      }
-    };
-    var sleep = function(ms){ return new Promise(function(r){ setTimeout(r, ms); }); };
-    var jitter = function(){ return 800 + Math.floor(Math.random() * 600); };
-
-    async function run(){
-      try {
-        post({ type: 'SYNC_STATUS', text: '正在读取 BUFF 钱包余额...' });
-        var wRes = await fetch('/api/asset/get_brief_asset', { credentials: 'include' });
-        if (wRes.ok) {
-          var wJson = await wRes.json();
-          if (wJson && wJson.code === 'OK') {
-            post({ type: 'SYNC_CHUNK', platform: 'BUFF', category: 'WALLET', payload: wJson });
-          } else {
-            post({ type: 'SYNC_ERROR', text: 'BUFF 未登录或会话已过期，请先在上方网页完成登录' });
-            return;
-          }
-        }
-
-        var targets = [
-          { cat: 'BUY', label: '购买记录', url: '/api/market/buy_order/history?game=csgo&page_size=20&page_num=' },
-          { cat: 'SELL', label: '出售记录', url: '/api/market/sell_order/history?game=csgo&page_size=20&page_num=' }
-        ];
-
-        for (var t = 0; t < targets.length; t++) {
-          var cfg = targets[t];
-          for (var page = 1; page <= 8; page++) {
-            await sleep(jitter());
-            post({ type: 'SYNC_STATUS', text: '正在增量读取 BUFF ' + cfg.label + '第 ' + page + ' 页...' });
-            var res = await fetch(cfg.url + page, { credentials: 'include' });
-            if (!res.ok) break;
-            var json = await res.json();
-            if (!json || json.code !== 'OK' || !json.data || !Array.isArray(json.data.items)) break;
-            post({ type: 'SYNC_CHUNK', platform: 'BUFF', category: cfg.cat, payload: json });
-
-            var items = json.data.items;
-            if (items.length === 0) break;
-            var oldest = items[items.length - 1];
-            var oldestTs = Number(oldest.transact_time || oldest.created_time || 0);
-            var totalPage = Number(json.data.total_page || page);
-            if (page >= totalPage || (${safeSince} > 0 && oldestTs > 0 && oldestTs <= ${safeSince})) {
-              break;
-            }
-          }
-        }
-        post({ type: 'SYNC_DONE', text: 'BUFF 增量读取完成，点击下方“写入本地账本”即可入库' });
-      } catch (err) {
-        post({ type: 'SYNC_ERROR', text: 'BUFF 拉取异常: ' + String(err) });
-      }
-    }
-    run();
-    true;
-  })();`;
 }

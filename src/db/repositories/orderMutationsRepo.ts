@@ -34,6 +34,7 @@ import {
   syncTradeCashflowInTx,
 } from '@/db/repositories/cashflowRepo';
 import {
+  closeActiveRentalsOnSettlementInTx,
   DAY,
   genId,
   getLockedRentalFeeIds,
@@ -491,19 +492,16 @@ export function addManualHistoricalSellOrder(
       })
       .run();
 
-    db.insert(cashflowLedger)
-      .values({
-        id: genId('cf'),
-        flowTime: input.settledTime,
-        flowType: input.settledType === 'SOLD' ? 'SELL_IN' : 'BUYOUT_IN',
-        amountCents: netCents,
-        assetId,
-        refOrderType: 'TRADE',
-        refOrderId: sellOrderId,
-        notes: `手动补录历史卖单 (${input.settledType})`,
-        createdAt: nowSec,
-      })
-      .run();
+    syncTradeCashflowInTx({
+      orderId: sellOrderId,
+      assetId,
+      direction: input.settledType === 'BOUGHT_OUT' ? 'BUYOUT' : 'SELL',
+      matchConfidence: 'MANUAL',
+      netAmountCents: netCents,
+      flowTime: input.settledTime,
+      notes: `手动补录历史卖单 (${input.settledType})`,
+      nowSec,
+    });
   });
 
   return assetId;
@@ -911,7 +909,8 @@ export function updateTradeOrderDetails(params: {
     });
 
     const assetRebound = nextAssetId !== oldAssetId;
-    if (assetRebound && oldAssetId) {
+    const directionChanged = order.direction !== nextDirection;
+    if ((assetRebound || directionChanged) && oldAssetId) {
       if (order.direction === 'SELL' || order.direction === 'BUYOUT') {
         repairPositionAfterSaleRemoval(oldAssetId, nowSec);
       } else if (order.direction === 'BUY') {
@@ -990,12 +989,35 @@ export function updateTradeOrderDetails(params: {
             .run();
         }
       } else {
-        refreshSettledAssetFromLatestSaleInTx(nextAssetId, nowSec);
-        if (params.settledType) {
+        const targetAsset = db
+          .select()
+          .from(assets)
+          .where(eq(assets.id, nextAssetId))
+          .get();
+        if (targetAsset && targetAsset.status !== 'SETTLED') {
+          const settledType: SettledType =
+            params.settledType ??
+            (nextDirection === 'BUYOUT' ? 'BOUGHT_OUT' : 'SOLD');
+          closeActiveRentalsOnSettlementInTx(nextAssetId, nextTradeTime, nowSec);
           db.update(assets)
-            .set({ settledType: params.settledType, updatedAt: nowSec })
+            .set({
+              status: 'SETTLED',
+              cooldownUntil: null,
+              settledType,
+              settledTime: nextTradeTime,
+              settledNetCents: nextNet,
+              updatedAt: nowSec,
+            })
             .where(eq(assets.id, nextAssetId))
             .run();
+        } else {
+          refreshSettledAssetFromLatestSaleInTx(nextAssetId, nowSec);
+          if (params.settledType) {
+            db.update(assets)
+              .set({ settledType: params.settledType, updatedAt: nowSec })
+              .where(eq(assets.id, nextAssetId))
+              .run();
+          }
         }
       }
     }
@@ -1242,11 +1264,10 @@ export function updateRentalOrderDetails(params: {
     }
     if (order.assetId) touchedAssetIds.add(order.assetId);
     if (nextAssetId) touchedAssetIds.add(nextAssetId);
+    for (const aid of touchedAssetIds) {
+      recalculateAssetStatusFromDb(aid, nowSec);
+    }
   });
-
-  for (const aid of touchedAssetIds) {
-    recalculateAssetStatusFromDb(aid, nowSec);
-  }
 }
 
 /**
@@ -1286,23 +1307,7 @@ function deleteRentalOrderInTx(
   sqliteDb.runSync(`DELETE FROM rental_orders WHERE id = ?`, [rentalId]);
 
   if (order.assetId && (order.status === 'BOUGHT_OUT' || order.status === 'COMPENSATED')) {
-    const asset = db
-      .select()
-      .from(assets)
-      .where(eq(assets.id, order.assetId))
-      .get();
-    if (asset && asset.status === 'SETTLED' && asset.settledType === order.status) {
-      db.update(assets)
-        .set({
-          status: 'IN_INVENTORY',
-          settledType: null,
-          settledTime: null,
-          settledNetCents: null,
-          updatedAt: nowSec,
-        })
-        .where(eq(assets.id, order.assetId))
-        .run();
-    }
+    repairPositionAfterSaleRemoval(order.assetId, nowSec);
   }
   return { deleted: true, affectedAssetId: order.assetId };
 }

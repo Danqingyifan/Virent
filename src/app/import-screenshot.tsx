@@ -121,6 +121,24 @@ export default function ImportScreenshotScreen() {
   const [progressText, setProgressText] = useState('');
   const [drafts, setDrafts] = useState<RecognizedRentalDraft[]>([]);
   const [tradeDrafts, setTradeDrafts] = useState<RecognizedTradeDraft[]>([]);
+  // Keep raw text buffers so numeric TextInputs never snap back while backspacing/typing decimals
+  const [rentalTextMap, setRentalTextMap] = useState<
+    Record<string, { leaseDays?: string; netRent?: string }>
+  >({});
+  const [tradePriceTextMap, setTradePriceTextMap] = useState<
+    Record<string, string>
+  >({});
+  const mountedRef = useRef(true);
+  const ocrAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      ocrAbortRef.current?.abort();
+      ocrAbortRef.current = null;
+    };
+  }, []);
 
   // Asset picker modal for assigning/changing matched asset on a draft
   const [pickingForDraftId, setPickingForDraftId] = useState<string | null>(null);
@@ -264,9 +282,13 @@ export default function ImportScreenshotScreen() {
     const errors: string[] = [];
     const maxSec = Math.round(presetMeta.timeoutMs / 1000);
     const currentKind = orderKind;
+    ocrAbortRef.current?.abort();
+    const abortController = new AbortController();
+    ocrAbortRef.current = abortController;
 
     try {
       for (let i = 0; i < total; i++) {
+        if (!mountedRef.current || abortController.signal.aborted) break;
         const img = picked.assets[i];
         if (!img.base64) {
           errors.push(t(copy.unreadableImage, i + 1));
@@ -289,6 +311,7 @@ export default function ImportScreenshotScreen() {
         );
 
         const ticker = setInterval(() => {
+          if (!mountedRef.current) return;
           const sec = Math.floor((Date.now() - startedAt) / 1000);
           setProgressText(
             t(copy.recognizing, i + 1, total, dimLabel, approxKb, sec, maxSec),
@@ -305,6 +328,7 @@ export default function ImportScreenshotScreen() {
               defaultPlatform,
               assets,
               dictionaryMap,
+              signal: abortController.signal,
             });
             const elapsedSec = ((Date.now() - startedAt) / 1000).toFixed(1);
             newlyRecognizedRentals.push(...items);
@@ -323,6 +347,7 @@ export default function ImportScreenshotScreen() {
               defaultPlatform,
               assets,
               dictionaryMap,
+              signal: abortController.signal,
             });
             const elapsedSec = ((Date.now() - startedAt) / 1000).toFixed(1);
             newlyRecognizedTrades.push(...items);
@@ -333,6 +358,7 @@ export default function ImportScreenshotScreen() {
             );
           }
         } catch (err) {
+          if (!mountedRef.current || abortController.signal.aborted) break;
           const elapsedSec = ((Date.now() - startedAt) / 1000).toFixed(1);
           const msg = err instanceof Error ? err.message : String(err);
           errors.push(t(copy.imageFailed, i + 1, elapsedSec, msg));
@@ -346,6 +372,8 @@ export default function ImportScreenshotScreen() {
         }
       }
 
+      if (!mountedRef.current || abortController.signal.aborted) return;
+
       const foundCount =
         currentKind === 'RENTAL'
           ? newlyRecognizedRentals.length
@@ -358,8 +386,9 @@ export default function ImportScreenshotScreen() {
         );
       } else if (currentKind !== 'RENTAL' && newlyRecognizedTrades.length > 0) {
         setTradeDrafts((prev) => [...newlyRecognizedTrades, ...prev]);
+        const kindLabel = t(currentKind === 'BUY' ? copy.kindBuy : copy.kindSell);
         setProgressText(
-          `识别完成，共提取 ${newlyRecognizedTrades.length} 笔${currentKind === 'BUY' ? '买单' : '卖单'}，请核对后写入账本`,
+          t(copy.tradeRecognitionComplete, newlyRecognizedTrades.length, kindLabel),
         );
       } else {
         setProgressText(
@@ -374,7 +403,12 @@ export default function ImportScreenshotScreen() {
         Alert.alert(t(copy.recognitionFailed), errors.join('\n'));
       }
     } finally {
-      setIsRecognizing(false);
+      if (ocrAbortRef.current === abortController) {
+        ocrAbortRef.current = null;
+      }
+      if (mountedRef.current) {
+        setIsRecognizing(false);
+      }
     }
   };
 
@@ -419,7 +453,7 @@ export default function ImportScreenshotScreen() {
 
   const handleCommitTrades = () => {
     if (selectedReadyTradeDrafts.length === 0) {
-      Alert.alert('暂无可写入订单', '请先上传截图识别或勾选至少 1 笔有效订单。');
+      Alert.alert(t(copy.noReadyTrades), t(copy.noReadyTradesHint));
       return;
     }
 
@@ -442,13 +476,15 @@ export default function ImportScreenshotScreen() {
     setTradeDrafts((prev) => prev.filter((d) => !writtenIds.has(d.id)));
 
     const parts: string[] = [];
-    if (buys > 0) parts.push(`买单 +${buys}`);
-    if (sells > 0) parts.push(`卖单 +${sells}`);
-    if (pending > 0) parts.push(`待确认 ${pending} 笔`);
+    if (buys > 0) parts.push(t(copy.tradeImportBuys, buys));
+    if (sells > 0) parts.push(t(copy.tradeImportSells, sells));
+    if (pending > 0) parts.push(t(copy.tradeImportPending, pending));
 
     Alert.alert(
-      '批量导入完成',
-      parts.length > 0 ? `已成功写入账本：${parts.join(' · ')}` : '已处理完成。',
+      t(copy.tradeImportComplete),
+      parts.length > 0
+        ? t(copy.tradeImportSummary, parts.join(' · '))
+        : t(copy.tradeImportFallbackDone),
       [{ text: t(copy.done), onPress: () => router.back() }],
     );
   };
@@ -546,13 +582,13 @@ export default function ImportScreenshotScreen() {
           <Text style={styles.cardTitle}>{t(copy.chooseSection)}</Text>
           <Text style={styles.cardSub}>{t(copy.screenshotHint)}</Text>
 
-          <Text style={styles.label}>识别单据类型</Text>
+          <Text style={styles.label}>{t(copy.orderKindLabel)}</Text>
           <View style={styles.chipRow}>
             {(
               [
-                { key: 'RENTAL', label: '租单' },
-                { key: 'BUY', label: '买单' },
-                { key: 'SELL', label: '卖单' },
+                { key: 'RENTAL', label: t(copy.kindRental) },
+                { key: 'BUY', label: t(copy.kindBuy) },
+                { key: 'SELL', label: t(copy.kindSell) },
               ] as { key: ScreenshotOrderKind; label: string }[]
             ).map((opt) => (
               <Pressable
@@ -715,12 +751,27 @@ export default function ImportScreenshotScreen() {
                     <View style={{ flex: 0.7 }}>
                       <Text style={styles.miniLabel}>{t(copy.duration)}</Text>
                       <TextInput
-                        value={String(d.leaseDays)}
-                        onChangeText={(txt) =>
-                          updateDraft(d.id, {
-                            leaseDays: Math.max(1, Number.parseInt(txt, 10) || 1),
-                          })
-                        }
+                        value={rentalTextMap[d.id]?.leaseDays ?? String(d.leaseDays)}
+                        onChangeText={(txt) => {
+                          setRentalTextMap((prev) => ({
+                            ...prev,
+                            [d.id]: { ...prev[d.id], leaseDays: txt },
+                          }));
+                          const parsed = Number.parseInt(txt, 10);
+                          if (Number.isFinite(parsed) && parsed >= 1) {
+                            updateDraft(d.id, { leaseDays: parsed });
+                          }
+                        }}
+                        onBlur={() => {
+                          const raw = rentalTextMap[d.id]?.leaseDays;
+                          const parsed = raw !== undefined ? Number.parseInt(raw, 10) : d.leaseDays;
+                          const finalDays = Number.isFinite(parsed) && parsed >= 1 ? parsed : 1;
+                          updateDraft(d.id, { leaseDays: finalDays });
+                          setRentalTextMap((prev) => ({
+                            ...prev,
+                            [d.id]: { ...prev[d.id], leaseDays: String(finalDays) },
+                          }));
+                        }}
                         keyboardType="number-pad"
                         style={styles.miniInput}
                       />
@@ -728,12 +779,25 @@ export default function ImportScreenshotScreen() {
                     <View style={{ flex: 1 }}>
                       <Text style={styles.miniLabel}>{t(copy.netRent)}</Text>
                       <TextInput
-                        value={(d.netRentCents / 100).toFixed(2)}
-                        onChangeText={(txt) =>
+                        value={rentalTextMap[d.id]?.netRent ?? (d.netRentCents / 100).toFixed(2)}
+                        onChangeText={(txt) => {
+                          setRentalTextMap((prev) => ({
+                            ...prev,
+                            [d.id]: { ...prev[d.id], netRent: txt },
+                          }));
                           updateDraft(d.id, {
                             netRentCents: Math.max(0, yuanToCents(txt)),
-                          })
-                        }
+                          });
+                        }}
+                        onBlur={() => {
+                          setRentalTextMap((prev) => ({
+                            ...prev,
+                            [d.id]: {
+                              ...prev[d.id],
+                              netRent: (d.netRentCents / 100).toFixed(2),
+                            },
+                          }));
+                        }}
                         keyboardType="decimal-pad"
                         style={styles.miniInput}
                       />
@@ -759,8 +823,11 @@ export default function ImportScreenshotScreen() {
           <View style={styles.card}>
             <View style={styles.cardHeaderRow}>
               <Text style={styles.cardTitle}>
-                3. 核对识别结果（{visibleTradeDrafts.length} 笔
-                {orderKind === 'BUY' ? '买单' : '卖单'}）
+                {t(
+                  copy.tradeReviewSection,
+                  visibleTradeDrafts.length,
+                  t(orderKind === 'BUY' ? copy.kindBuy : copy.kindSell),
+                )}
               </Text>
               <Pressable
                 onPress={() =>
@@ -774,8 +841,8 @@ export default function ImportScreenshotScreen() {
             </View>
             <Text style={styles.cardSub}>
               {orderKind === 'BUY'
-                ? '确认饰品名、成交价和日期后，一键批量建仓写入账本。'
-                : '确认卖单后自动平仓核销（箱子/印花自动 FIFO 核销，枪皮也可点下方手动指定）。'}
+                ? t(copy.buyReviewHint)
+                : t(copy.sellReviewHint)}
             </Text>
 
             {visibleTradeDrafts.map((d) => {
@@ -811,8 +878,8 @@ export default function ImportScreenshotScreen() {
                       </Text>
                       <Text style={styles.draftMeta}>
                         {t(PLATFORM_META[d.platform].short)} ·{' '}
-                        {d.direction === 'BUY' ? '买单' : '卖单'}
-                        {d.wearHint ? ` · 磨损 ${d.wearHint}` : ''}
+                        {t(d.direction === 'BUY' ? copy.kindBuy : copy.kindSell)}
+                        {d.wearHint ? t(copy.float, d.wearHint) : ''}
                       </Text>
                     </View>
                     <Pressable
@@ -860,8 +927,8 @@ export default function ImportScreenshotScreen() {
                         numberOfLines={1}
                       >
                         {matchedName
-                          ? `已关联：${matchedName}`
-                          : '自动匹配持仓（点击可手动指定）'}
+                          ? t(copy.tradeMatched, matchedName)
+                          : t(copy.tradeAutoMatch)}
                       </Text>
                     </Pressable>
                   ) : null}
@@ -869,26 +936,33 @@ export default function ImportScreenshotScreen() {
                   <View style={styles.draftInputsRow}>
                     <View style={{ flex: 1 }}>
                       <Text style={styles.miniLabel}>
-                        {d.direction === 'BUY' ? '买入价（元）' : '卖出价（元）'}
+                        {t(d.direction === 'BUY' ? copy.buyPriceLabel : copy.sellPriceLabel)}
                       </Text>
                       <TextInput
-                        value={(d.priceCents / 100).toFixed(2)}
-                        onChangeText={(txt) =>
+                        value={tradePriceTextMap[d.id] ?? (d.priceCents / 100).toFixed(2)}
+                        onChangeText={(txt) => {
+                          setTradePriceTextMap((prev) => ({ ...prev, [d.id]: txt }));
                           updateTradeDraft(d.id, {
                             priceCents: Math.max(0, yuanToCents(txt)),
-                          })
-                        }
+                          });
+                        }}
+                        onBlur={() => {
+                          setTradePriceTextMap((prev) => ({
+                            ...prev,
+                            [d.id]: (d.priceCents / 100).toFixed(2),
+                          }));
+                        }}
                         keyboardType="decimal-pad"
                         style={styles.miniInput}
                       />
                     </View>
                     <View style={{ flex: 1.2 }}>
-                      <Text style={styles.miniLabel}>成交日期</Text>
+                      <Text style={styles.miniLabel}>{t(copy.tradeDateLabel)}</Text>
                       <DatePickerField
                         compact
                         value={d.tradeDateStr}
                         onChange={(txt) => updateTradeDraft(d.id, { tradeDateStr: txt })}
-                        title="成交日期"
+                        title={t(copy.tradeDateLabel)}
                       />
                     </View>
                   </View>
@@ -925,10 +999,13 @@ export default function ImportScreenshotScreen() {
       {orderKind !== 'RENTAL' && visibleTradeDrafts.length > 0 ? (
         <View style={styles.bottomBar}>
           <Text style={styles.bottomSummary}>
-            待写入 {selectedReadyTradeDrafts.length} 笔
-            {orderKind === 'BUY' ? '买单' : '卖单'} · 合计{' '}
-            {formatCents(
-              selectedReadyTradeDrafts.reduce((s, d) => s + d.priceCents, 0),
+            {t(
+              copy.readyTradesSummary,
+              selectedReadyTradeDrafts.length,
+              t(orderKind === 'BUY' ? copy.kindBuy : copy.kindSell),
+              formatCents(
+                selectedReadyTradeDrafts.reduce((s, d) => s + d.priceCents, 0),
+              ),
             )}
           </Text>
           <Pressable
@@ -939,8 +1016,11 @@ export default function ImportScreenshotScreen() {
             onPress={handleCommitTrades}
           >
             <Text style={styles.commitBtnText}>
-              确认写入 {selectedReadyTradeDrafts.length} 笔
-              {orderKind === 'BUY' ? '买单' : '卖单'}
+              {t(
+                copy.commitTradesBtn,
+                selectedReadyTradeDrafts.length,
+                t(orderKind === 'BUY' ? copy.kindBuy : copy.kindSell),
+              )}
             </Text>
           </Pressable>
         </View>

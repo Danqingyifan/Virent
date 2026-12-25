@@ -112,26 +112,30 @@ export function upsertItemPriceHistory(
   let written = 0;
 
   sqlite.withTransactionSync(() => {
-    for (const point of points) {
-      if (!point.priceDate || !Number.isFinite(point.sellFloorCents) || point.sellFloorCents <= 0) {
-        continue;
-      }
-      sqlite.runSync(
-        `INSERT INTO item_price_history (canonical_id, price_date, sell_floor_cents, provider_source, fetched_at)
-         VALUES (?, ?, ?, ?, ?)
-         ON CONFLICT(canonical_id, price_date) DO UPDATE SET
-           sell_floor_cents = excluded.sell_floor_cents,
-           provider_source = excluded.provider_source,
-           fetched_at = excluded.fetched_at;`,
-        [
+    const stmt = sqlite.prepareSync(
+      `INSERT INTO item_price_history (canonical_id, price_date, sell_floor_cents, provider_source, fetched_at)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(canonical_id, price_date) DO UPDATE SET
+         sell_floor_cents = excluded.sell_floor_cents,
+         provider_source = excluded.provider_source,
+         fetched_at = excluded.fetched_at;`,
+    );
+    try {
+      for (const point of points) {
+        if (!point.priceDate || !Number.isFinite(point.sellFloorCents) || point.sellFloorCents <= 0) {
+          continue;
+        }
+        stmt.executeSync([
           canonicalId,
           point.priceDate,
           Math.round(point.sellFloorCents),
           providerSource,
           fetchedAt,
-        ],
-      );
-      written += 1;
+        ]);
+        written += 1;
+      }
+    } finally {
+      stmt.finalizeSync();
     }
   });
 

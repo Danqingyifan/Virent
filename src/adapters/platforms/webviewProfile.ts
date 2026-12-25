@@ -60,6 +60,19 @@ export function prepareNextWebViewProfile(profileName: string): boolean {
   }
 }
 
+export function clearPendingWebViewProfileIfMatches(profileName: string): boolean {
+  const mod = getVirentWebViewProfileModule();
+  if (!mod) return false;
+  try {
+    if (typeof mod.clearPendingProfileIfMatches === 'function') {
+      return Boolean(mod.clearPendingProfileIfMatches(profileName.trim()));
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 export function getLastBoundWebViewProfile(): string {
   const mod = getVirentWebViewProfileModule();
   if (!mod) return 'Default';
@@ -67,6 +80,16 @@ export function getLastBoundWebViewProfile(): string {
     return mod.getLastBoundProfile() || 'Default';
   } catch {
     return 'Default';
+  }
+}
+
+export function getLastWebViewProfileBindError(): string {
+  const mod = getVirentWebViewProfileModule();
+  if (!mod || typeof mod.getLastBindError !== 'function') return '';
+  try {
+    return mod.getLastBindError() || '';
+  } catch {
+    return '';
   }
 }
 

@@ -130,7 +130,10 @@ export function aggregatePortfolioBuckets(
 
     activeCount++;
     const snapshot = priceMap[asset.canonicalId];
-    const floorCents = snapshot?.sellFloorCents ?? asset.purchaseCostCents;
+    const floorCents =
+      snapshot && snapshot.sellFloorCents > 0
+        ? snapshot.sellFloorCents
+        : asset.purchaseCostCents;
     const { bidCents, bidPlatform } = resolveSnapshotBid(snapshot);
     const { sellFeeRate: effSell, withdrawFeeRate: effWithdraw } = resolveRates
       ? resolveRates(bidPlatform ?? snapshot?.primaryPlatform)

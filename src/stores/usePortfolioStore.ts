@@ -10,7 +10,7 @@ import {
   warmWebSqliteIfNeeded,
 } from '@/db/client';
 import {
-  repairLegacySettlements,
+  repairLegacySettlementsOnBoot,
   saveSteamAccounts,
 } from '@/db/repositories/portfolioRepo';
 import { seedIfFirstLaunch } from '@/db/seed';
@@ -65,6 +65,9 @@ function buildWidgetSource(
   };
 }
 
+let activeInitPromise: Promise<void> | null = null;
+let storeEpoch = 0;
+
 export const usePortfolioStore = create<PortfolioStoreState>((set, get) => ({
   isReady: false,
   initError: null,
@@ -89,7 +92,6 @@ export const usePortfolioStore = create<PortfolioStoreState>((set, get) => ({
   steamImportNewItems: false,
   platformSubAccounts: [],
   withdrawals: [],
-  deposits: [],
   isDemoMode: false,
   isSyncingPrices: false,
   isSyncingHistory: false,
@@ -105,84 +107,95 @@ export const usePortfolioStore = create<PortfolioStoreState>((set, get) => ({
   portfolioXirr: null,
 
   initialize: async () => {
-    try {
-      await warmWebSqliteIfNeeded();
-      ensureDatabaseInitialized();
-      seedIfFirstLaunch();
-      const nowSec = Math.floor(Date.now() / 1000);
-      repairLegacySettlements(nowSec);
-      const derived = buildDerivedState(nowSec);
-      // Paint the first screen immediately; enrich catalog/profiles/legacy creds in background
-      set(derived);
-      const bootWidgetSource = buildWidgetSource(derived, nowSec);
-      if (bootWidgetSource) {
-        syncAndroidHomeWidgets(bootWidgetSource);
-      }
+    if (activeInitPromise) return activeInitPromise;
+    const myEpoch = ++storeEpoch;
+    activeInitPromise = (async () => {
+      try {
+        await warmWebSqliteIfNeeded();
+        ensureDatabaseInitialized();
+        seedIfFirstLaunch();
+        const nowSec = Math.floor(Date.now() / 1000);
+        repairLegacySettlementsOnBoot(nowSec);
+        const derived = buildDerivedState(nowSec);
+        // Paint the first screen immediately; enrich catalog/profiles/legacy creds in background
+        set(derived);
+        const bootWidgetSource = buildWidgetSource(derived, nowSec);
+        if (bootWidgetSource) {
+          syncAndroidHomeWidgets(bootWidgetSource);
+        }
 
-      void loadValveCatalog()
-        .then(() => {
-          const info = getValveCatalogInfo();
-          if (!info) return;
-          set((prev) => {
-            const dictionary = prev.dictionary.map((item) => {
-              const vp = getValvePresentation(item);
-              return vp ? { ...item, valvePresentation: vp } : item;
+        void loadValveCatalog()
+          .then(() => {
+            if (storeEpoch !== myEpoch) return;
+            const info = getValveCatalogInfo();
+            if (!info) return;
+            set((prev) => {
+              const dictionary = prev.dictionary.map((item) => {
+                const vp = getValvePresentation(item);
+                return vp ? { ...item, valvePresentation: vp } : item;
+              });
+              const dictionaryMap: Record<string, ItemDictionaryRecord> = {};
+              for (const d of dictionary) {
+                dictionaryMap[d.canonicalId] = d;
+              }
+              return { valveCatalogInfo: info, dictionary, dictionaryMap };
             });
-            const dictionaryMap: Record<string, ItemDictionaryRecord> = {};
-            for (const d of dictionary) {
-              dictionaryMap[d.canonicalId] = d;
-            }
-            return { valveCatalogInfo: info, dictionary, dictionaryMap };
-          });
-        })
-        .catch(() => {});
+          })
+          .catch(() => {});
 
-      void listWebViewProfiles()
-        .then((profiles) => {
-          if (profiles.length > 0) {
-            set({
-              platformSubAccounts: recoverOrphanedWebViewProfiles(profiles),
-            });
-          }
-        })
-        .catch(() => {});
-
-      // Auto-migrate legacy single cred_steam_id64 into multi-account steamAccounts
-      if (derived.steamAccounts.length === 0) {
-        void getVaultSecret('cred_steam_id64')
-          .then((legacyId) => {
-            if (legacyId && /^7656119\d{10}$/.test(legacyId.trim())) {
-              const migrated: SteamAccountEntry[] = [
-                {
-                  steamId64: legacyId.trim(),
-                  label: '主号',
-                  lastSyncedAt: null,
-                  lastScannedCount: 0,
-                },
-              ];
-              saveSteamAccounts(migrated);
-              set({ steamAccounts: migrated });
+        void listWebViewProfiles()
+          .then((profiles) => {
+            if (storeEpoch !== myEpoch) return;
+            if (profiles.length > 0) {
+              set({
+                platformSubAccounts: recoverOrphanedWebViewProfiles(profiles),
+              });
             }
           })
           .catch(() => {});
-      }
 
-      if (
-        !derived.isDemoMode &&
-        derived.assets.some((a) => a.status !== 'SETTLED')
-      ) {
-        void get()
-          .syncLivePrices(false)
-          .catch(() => {
-            // Silent background auto-refresh; ignore missing key or rate-limit on boot
-          });
+        // Auto-migrate legacy single cred_steam_id64 into multi-account steamAccounts
+        if (derived.steamAccounts.length === 0) {
+          void getVaultSecret('cred_steam_id64')
+            .then((legacyId) => {
+              if (storeEpoch !== myEpoch) return;
+              if (get().steamAccounts.length > 0) return;
+              if (legacyId && /^7656119\d{10}$/.test(legacyId.trim())) {
+                const migrated: SteamAccountEntry[] = [
+                  {
+                    steamId64: legacyId.trim(),
+                    label: '主号',
+                    lastSyncedAt: null,
+                    lastScannedCount: 0,
+                  },
+                ];
+                saveSteamAccounts(migrated);
+                set({ steamAccounts: migrated });
+              }
+            })
+            .catch(() => {});
+        }
+
+        if (
+          !derived.isDemoMode &&
+          derived.assets.some((a) => a.status !== 'SETTLED')
+        ) {
+          void get()
+            .syncLivePrices(false)
+            .catch(() => {
+              // Silent background auto-refresh; ignore missing key or rate-limit on boot
+            });
+        }
+      } catch (err) {
+        set({
+          isReady: true,
+          initError: err instanceof Error ? err.message : String(err),
+        });
+      } finally {
+        activeInitPromise = null;
       }
-    } catch (err) {
-      set({
-        isReady: true,
-        initError: err instanceof Error ? err.message : String(err),
-      });
-    }
+    })();
+    return activeInitPromise;
   },
 
   refresh: () => {

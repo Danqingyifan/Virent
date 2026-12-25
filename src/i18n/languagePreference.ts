@@ -58,10 +58,15 @@ export function saveLanguagePreference(language: AppLanguage): void {
   if (typeof document !== 'undefined') {
     try {
       window.localStorage.setItem(WEB_LANGUAGE_KEY, language);
-      return;
     } catch {
-      // Fall back to the SQLite settings table.
+      // Ignore storage errors and still persist to SQLite below.
     }
+    try {
+      saveAppSetting(LANGUAGE_SETTING_KEY, language);
+    } catch {
+      // Ignore if web SQLite is not warmed yet; localStorage already has the choice.
+    }
+    return;
   }
   saveAppSetting(LANGUAGE_SETTING_KEY, language);
 }

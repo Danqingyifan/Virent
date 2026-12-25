@@ -109,7 +109,6 @@ export const webSyncMessages = {
     "已选采集类型「{0}」（不会跳转网页）。请进入对应页面后点右侧「采集当前页」",
     "Selected {0}. Open the corresponding page, then tap This page.",
   ],
-  stop: ["停止翻页", "Stop"],
   allPages: ["自动全采", "All pages"],
   collectWallet: ["采集钱包", "Collect wallet"],
   thisPage: ["仅本页", "This page"],

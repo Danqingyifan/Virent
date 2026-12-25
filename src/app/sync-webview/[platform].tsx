@@ -61,7 +61,9 @@ import {
   SAMPLE_JSON_BY_PLATFORM,
 } from '@/hooks/webviewSyncHelpers';
 import {
+  clearPendingWebViewProfileIfMatches,
   getLastBoundWebViewProfile,
+  getLastWebViewProfileBindError,
   getWebViewProfileName,
   isWebViewMultiProfileSupported,
   prepareNextWebViewProfile,
@@ -106,7 +108,12 @@ export default function PlatformWebViewSyncScreen() {
     useState<ExplicitCaptureCategory>(platform === 'UUYP' ? 'LEASE' : 'BUY');
   const [interceptedCount, setInterceptedCount] = useState(0);
   const [recentUrls, setRecentUrls] = useState<string[]>([]);
-  const [isAutoPaginating, setIsAutoPaginating] = useState(false);
+  const [isAutoPaginating, setIsAutoPaginatingRaw] = useState(false);
+  const isAutoPaginatingRef = useRef(false);
+  const setIsAutoPaginating = (next: boolean) => {
+    isAutoPaginatingRef.current = next;
+    setIsAutoPaginatingRaw(next);
+  };
   const [isOneTapSyncing, setIsOneTapSyncing] = useState(false);
   const autoStopRef = useRef(false);
   const oneTapActiveRef = useRef(false);
@@ -114,6 +121,8 @@ export default function PlatformWebViewSyncScreen() {
   const oneTapWaitingLoadRef = useRef(false);
   const oneTapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const oneTapStepTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const runOneTapStepRef = useRef<(stepIdx: number) => void>(() => {});
+  const commitCapturedToLedgerRef = useRef<(isOneTap?: boolean) => void>(() => {});
   const oneTapLoginDetectedRef = useRef(false);
   const [showManualMode, setShowManualMode] = useState(Platform.OS === 'web');
   const [showSingleCapture, setShowSingleCapture] = useState(false);
@@ -165,6 +174,11 @@ export default function PlatformWebViewSyncScreen() {
     }
   };
 
+  const targetProfileNameRef = useRef(targetProfileName);
+  useEffect(() => {
+    targetProfileNameRef.current = targetProfileName;
+  }, [targetProfileName]);
+
   useLayoutEffect(() => {
     let cancelled = false;
     prepareNextWebViewProfile(targetProfileName);
@@ -181,9 +195,11 @@ export default function PlatformWebViewSyncScreen() {
 
   useEffect(() => {
     return () => {
+      autoStopRef.current = true;
+      isAutoPaginatingRef.current = false;
       oneTapActiveRef.current = false;
       clearOneTapTimers();
-      prepareNextWebViewProfile('');
+      clearPendingWebViewProfileIfMatches(targetProfileNameRef.current);
     };
   }, []);
 
@@ -244,7 +260,7 @@ export default function PlatformWebViewSyncScreen() {
     if (oneTapStepTimeoutRef.current) clearTimeout(oneTapStepTimeoutRef.current);
     oneTapStepTimeoutRef.current = setTimeout(() => {
       if (!oneTapActiveRef.current) return;
-      runOneTapStep(stepIdx + 1);
+      runOneTapStepRef.current(stepIdx + 1);
     }, 12000);
   };
 
@@ -253,7 +269,7 @@ export default function PlatformWebViewSyncScreen() {
     if (oneTapTimerRef.current) clearTimeout(oneTapTimerRef.current);
     oneTapTimerRef.current = setTimeout(() => {
       if (!oneTapActiveRef.current) return;
-      runOneTapStep(nextIdx);
+      runOneTapStepRef.current(nextIdx);
     }, delayMs);
   };
 
@@ -271,7 +287,7 @@ export default function PlatformWebViewSyncScreen() {
         Object.keys(rentalMapRef.current).length +
         (walletRef.current ? 1 : 0);
       if (count > 0) {
-        commitCapturedToLedger(true);
+        commitCapturedToLedgerRef.current(true);
       } else {
         setStatusText(t(copy.oneTapDoneEmptyBody));
         Alert.alert(t(copy.oneTapDoneEmptyTitle), t(copy.oneTapDoneEmptyBody));
@@ -314,6 +330,9 @@ export default function PlatformWebViewSyncScreen() {
       triggerStepCollect(stepIdx);
     }, 5500);
   };
+  useEffect(() => {
+    runOneTapStepRef.current = runOneTapStep;
+  });
 
   const handleStartOneTapSync = () => {
     setShowSingleCapture(false);
@@ -652,12 +671,19 @@ export default function PlatformWebViewSyncScreen() {
     oneTapActiveRef.current = false;
     oneTapWaitingLoadRef.current = false;
     clearOneTapTimers();
+    setIsAutoPaginating(false);
     setIsOneTapSyncing(false);
     webViewRef.current?.injectJavaScript(buildStopAutoPaginateScript());
     setStatusText(t(copy.stopping));
   };
 
   const handleGoHome = () => {
+    autoStopRef.current = true;
+    oneTapActiveRef.current = false;
+    oneTapWaitingLoadRef.current = false;
+    clearOneTapTimers();
+    setIsAutoPaginating(false);
+    setIsOneTapSyncing(false);
     setShowManualMode(false);
     prepareNextWebViewProfile(targetProfileName);
     loggedProfileKeyRef.current = null;
@@ -703,7 +729,7 @@ export default function PlatformWebViewSyncScreen() {
     buyList.length + sellList.length + rentalList.length + (wallet ? 1 : 0);
 
   const commitCapturedToLedger = (isOneTap = false) => {
-    if (isAutoPaginating) return;
+    if (isAutoPaginatingRef.current) return;
     const buys = Object.values(buyMapRef.current);
     const sells = Object.values(sellMapRef.current);
     const rentals = Object.values(rentalMapRef.current);
@@ -770,6 +796,9 @@ export default function PlatformWebViewSyncScreen() {
   };
 
   const handleCommitToLedger = () => commitCapturedToLedger(false);
+  useEffect(() => {
+    commitCapturedToLedgerRef.current = commitCapturedToLedger;
+  });
 
   useEffect(() => {
     canGoBackRef.current = false;
@@ -939,11 +968,20 @@ export default function PlatformWebViewSyncScreen() {
             const instanceKey = `${webViewKey}-${effectiveAccountId}`;
             if (loggedProfileKeyRef.current !== instanceKey) {
               loggedProfileKeyRef.current = instanceKey;
+              const boundProfile = getLastBoundWebViewProfile();
+              const bindErr = getLastWebViewProfileBindError();
               logDiag(
-                'INFO',
+                targetProfileName && boundProfile !== targetProfileName ? 'WARN' : 'INFO',
                 'WEBVIEW',
-                `[${platform}] WebView Profile 已绑定: ${getLastBoundWebViewProfile()} (accountId=${effectiveAccountId})`,
+                `[${platform}] WebView Profile 已绑定: ${boundProfile} (expected=${targetProfileName || 'Default'}, accountId=${effectiveAccountId}${bindErr ? `, err=${bindErr}` : ''})`,
               );
+              if (
+                Platform.OS === 'android' &&
+                targetProfileName &&
+                boundProfile !== targetProfileName
+              ) {
+                setStatusText(t(copy.multiProfileUnavailable));
+              }
             }
             if (oneTapActiveRef.current && oneTapWaitingLoadRef.current) {
               oneTapWaitingLoadRef.current = false;
@@ -1382,6 +1420,9 @@ export default function PlatformWebViewSyncScreen() {
                 ]}
                 onPress={() => {
                   setMoreMenuOpen(false);
+                  if (isOneTapSyncing || isAutoPaginating) {
+                    handleStopAutoPaginate();
+                  }
                   setShowManualMode((v) => !v);
                 }}
               >

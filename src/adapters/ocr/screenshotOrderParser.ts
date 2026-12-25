@@ -8,6 +8,7 @@ import {
   TradingPlatformCode,
 } from '@/types/domain';
 import { yuanToCents } from '@/engine/finance';
+import { formatDateYmd, parseYmdParts } from '@/utils/dateInput';
 
 export type ScreenshotOrderKind = 'RENTAL' | 'BUY' | 'SELL';
 
@@ -83,30 +84,87 @@ function buildTradeSystemPrompt(direction: 'BUY' | 'SELL'): string {
 3. 只返回 JSON 数组，例如：[{"skinName":"AK-47 | 火神 (略有磨损)","platform":"UUYP","priceYuan":2380.5,"tradeDate":"2026-05-10","wearHint":"0.0894"}]`;
 }
 
-function stripJsonFences(text: string): string {
-  // Strip <think>...</think> blocks emitted by reasoning VLMs (e.g. qwen3-vl)
-  const noThink = text.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
-  const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(noThink);
-  if (fenced) return fenced[1].trim();
-  const firstBracket = noThink.indexOf('[');
-  const lastBracket = noThink.lastIndexOf(']');
-  if (firstBracket >= 0 && lastBracket > firstBracket) {
-    return noThink.slice(firstBracket, lastBracket + 1);
+function extractBalancedJsonArray(text: string): string | null {
+  const start = text.indexOf('[');
+  if (start < 0) return null;
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let i = start; i < text.length; i++) {
+    const ch = text[i];
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === '\\') {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+    } else if (ch === '[') {
+      depth += 1;
+    } else if (ch === ']') {
+      depth -= 1;
+      if (depth === 0) {
+        return text.slice(start, i + 1);
+      }
+    }
   }
-  return noThink;
+  return null;
+}
+
+function stripJsonFences(text: string): string {
+  // Strip <think>...</think> blocks (and any unclosed <think> tail) emitted by reasoning VLMs
+  const noThink = text
+    .replace(/<think>[\s\S]*?<\/think>/gi, '')
+    .replace(/<think>[\s\S]*$/gi, '')
+    .trim();
+  const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(noThink);
+  const candidate = fenced ? fenced[1].trim() : noThink;
+  const balanced = extractBalancedJsonArray(candidate);
+  return balanced ?? candidate;
+}
+
+function safeParseVlmJson(rawText: string): unknown {
+  const cleaned = stripJsonFences(rawText);
+  try {
+    return JSON.parse(cleaned) as unknown;
+  } catch {
+    throw new Error('视觉模型未返回合法的 JSON 数组，请重试或更换模型');
+  }
 }
 
 function normalizeDateStr(raw: unknown): string {
   const today = new Date();
-  const fallback = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  const fallback = formatDateYmd(
+    today.getFullYear(),
+    today.getMonth() + 1,
+    today.getDate(),
+  );
   if (typeof raw !== 'string') return fallback;
-  const full = /(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})/.exec(raw.trim());
+  const trimmed = raw.trim();
+  const full = /(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})/.exec(trimmed);
   if (full) {
-    return `${full[1]}-${String(Number(full[2])).padStart(2, '0')}-${String(Number(full[3])).padStart(2, '0')}`;
+    const ymd = `${full[1]}-${String(Number(full[2])).padStart(2, '0')}-${String(Number(full[3])).padStart(2, '0')}`;
+    return parseYmdParts(ymd) ? ymd : fallback;
   }
-  const md = /(\d{1,2})[-/.月](\d{1,2})/.exec(raw.trim());
+  const md = /(\d{1,2})[-/.月](\d{1,2})/.exec(trimmed);
   if (md) {
-    return `${today.getFullYear()}-${String(Number(md[1])).padStart(2, '0')}-${String(Number(md[2])).padStart(2, '0')}`;
+    const month = Number(md[1]);
+    const day = Number(md[2]);
+    let year = today.getFullYear();
+    const candidateThisYear = formatDateYmd(year, month, day);
+    if (!parseYmdParts(candidateThisYear)) return fallback;
+    // If scanning a Dec/Nov screenshot in Jan/Feb, avoid mapping to the future
+    if (month > today.getMonth() + 2) {
+      year -= 1;
+      const prevYear = formatDateYmd(year, month, day);
+      return parseYmdParts(prevYear) ? prevYear : fallback;
+    }
+    return candidateThisYear;
   }
   return fallback;
 }
@@ -175,10 +233,14 @@ export function matchRecognizedSkinToAsset(
     const enNorm = en.replace(/\s+/g, '');
 
     let score = 0;
-    if (cnNorm && (cnNorm === queryNorm || cnNorm.includes(queryNorm) || queryNorm.includes(cnNorm))) {
-      score += 60;
-    } else if (enNorm && (enNorm === queryNorm || enNorm.includes(queryNorm) || queryNorm.includes(enNorm))) {
-      score += 60;
+    if (cnNorm && cnNorm === queryNorm) {
+      score += 80;
+    } else if (enNorm && enNorm === queryNorm) {
+      score += 80;
+    } else if (cnNorm && (cnNorm.includes(queryNorm) || queryNorm.includes(cnNorm))) {
+      score += 55;
+    } else if (enNorm && (enNorm.includes(queryNorm) || queryNorm.includes(enNorm))) {
+      score += 55;
     } else {
       const targetStr = `${cn} ${en}`;
       let matchedTokens = 0;
@@ -218,8 +280,7 @@ export function parseVlmRentalJsonResponse(
   assets: AssetRecord[],
   dictionaryMap: Record<string, ItemDictionaryRecord>,
 ): RecognizedRentalDraft[] {
-  const cleaned = stripJsonFences(rawText);
-  const parsed = JSON.parse(cleaned) as unknown;
+  const parsed = safeParseVlmJson(rawText);
   const arr = Array.isArray(parsed)
     ? parsed
     : parsed && typeof parsed === 'object' && Array.isArray((parsed as Record<string, unknown>).orders)
@@ -286,6 +347,7 @@ export async function extractRentalsFromScreenshot(params: {
   assets: AssetRecord[];
   dictionaryMap: Record<string, ItemDictionaryRecord>;
   fetchImpl?: typeof fetch;
+  signal?: AbortSignal;
 }): Promise<RecognizedRentalDraft[]> {
   const knownNames = collectKnownSkinNames(params.assets, params.dictionaryMap);
   const userPrompt =
@@ -301,6 +363,7 @@ export async function extractRentalsFromScreenshot(params: {
     imageBase64: params.imageBase64,
     mimeType: params.mimeType,
     fetchImpl: params.fetchImpl,
+    signal: params.signal,
   });
 
   return parseVlmRentalJsonResponse(
@@ -318,8 +381,7 @@ export function parseVlmTradeJsonResponse(
   assets: AssetRecord[],
   dictionaryMap: Record<string, ItemDictionaryRecord>,
 ): RecognizedTradeDraft[] {
-  const cleaned = stripJsonFences(rawText);
-  const parsed = JSON.parse(cleaned) as unknown;
+  const parsed = safeParseVlmJson(rawText);
   const arr = Array.isArray(parsed)
     ? parsed
     : parsed &&
@@ -376,6 +438,7 @@ export async function extractTradesFromScreenshot(params: {
   assets: AssetRecord[];
   dictionaryMap: Record<string, ItemDictionaryRecord>;
   fetchImpl?: typeof fetch;
+  signal?: AbortSignal;
 }): Promise<RecognizedTradeDraft[]> {
   const knownNames = collectKnownSkinNames(params.assets, params.dictionaryMap);
   const dirCn = params.direction === 'BUY' ? '购买' : '出售';
@@ -392,6 +455,7 @@ export async function extractTradesFromScreenshot(params: {
     imageBase64: params.imageBase64,
     mimeType: params.mimeType,
     fetchImpl: params.fetchImpl,
+    signal: params.signal,
   });
 
   return parseVlmTradeJsonResponse(
@@ -404,9 +468,9 @@ export async function extractTradesFromScreenshot(params: {
 }
 
 function dateStrToSec(dateStr: string): number {
-  const m = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/.exec(dateStr.trim());
-  if (!m) return Math.floor(Date.now() / 1000);
-  const ms = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 4, 0, 0);
+  const parts = parseYmdParts(dateStr.trim().replace(/\//g, '-'));
+  if (!parts) return Math.floor(Date.now() / 1000);
+  const ms = Date.UTC(parts.year, parts.month - 1, parts.day, 4, 0, 0);
   return Number.isFinite(ms) ? Math.floor(ms / 1000) : Math.floor(Date.now() / 1000);
 }
 
@@ -420,6 +484,7 @@ export function buildSyncBatchesFromTradeDrafts(
   dictionaryMap: Record<string, ItemDictionaryRecord>,
 ): PlatformSyncBatch[] {
   const byPlatform = new Map<TradingPlatformCode, PlatformSyncBatch>();
+  const claimedMatchedAssetIds = new Set<string>();
 
   for (let i = 0; i < drafts.length; i++) {
     const d = drafts[i];
@@ -437,11 +502,18 @@ export function buildSyncBatchesFromTradeDrafts(
       byPlatform.set(d.platform, batch);
     }
 
-    const matchedAsset = d.matchedAssetId
+    const rawMatchedAsset = d.matchedAssetId
       ? assets.find((a) => a.id === d.matchedAssetId)
       : undefined;
-    const matchedDict = matchedAsset
-      ? dictionaryMap[matchedAsset.canonicalId]
+    const matchedAsset =
+      rawMatchedAsset && !claimedMatchedAssetIds.has(rawMatchedAsset.id)
+        ? rawMatchedAsset
+        : undefined;
+    if (matchedAsset) {
+      claimedMatchedAssetIds.add(matchedAsset.id);
+    }
+    const matchedDict = rawMatchedAsset
+      ? dictionaryMap[rawMatchedAsset.canonicalId]
       : undefined;
 
     const dto: UnifiedTradeOrderDTO = {

@@ -33,13 +33,18 @@ import {
   addIgnoredExternalOrderKeys,
   type IgnoredEntryRecord,
 } from '@/db/repositories/recycleBinRepo';
+import { syncTradeCashflowInTx } from '@/db/repositories/cashflowRepo';
 import {
+  closeActiveRentalsOnSettlementInTx,
   genId,
   isTradingPlatform,
   lookupDictDisplayName,
   runInSyncTransaction,
 } from '@/db/repositories/repoShared';
-import { loadFullPortfolioState } from '@/db/repositories/settingsAndWalletRepo';
+import {
+  loadFullPortfolioState,
+  type FullPortfolioSnapshot,
+} from '@/db/repositories/settingsAndWalletRepo';
 
 export interface PendingConfirmOrderItem {
   orderType: 'RENTAL' | 'TRADE';
@@ -56,8 +61,10 @@ export interface PendingConfirmOrderItem {
   candidateAssets: AssetRecord[];
 }
 
-export function getPendingConfirmationOrders(): PendingConfirmOrderItem[] {
-  const snapshot = loadFullPortfolioState();
+export function getPendingConfirmationOrders(
+  preloadedSnapshot?: FullPortfolioSnapshot,
+): PendingConfirmOrderItem[] {
+  const snapshot = preloadedSnapshot ?? loadFullPortfolioState();
   const dictMap = new Map(snapshot.dictionary.map((d) => [d.canonicalId, d]));
   const matchingNames = (assetId: string, orderId: string) => {
     const asset = dictMap.get(assetId);
@@ -314,24 +321,24 @@ export function confirmPendingOrderMatch(params: {
             .where(eq(assets.id, params.targetAssetId))
             .run();
         }
-        if (order.netAmountCents > 0) {
-          db.insert(cashflowLedger)
-            .values({
-              id: genId('cf'),
-              flowTime: order.tradeTime,
-              flowType: 'PURCHASE_OUT',
-              amountCents: -order.netAmountCents,
-              assetId: params.targetAssetId,
-              refOrderType: 'TRADE',
-              refOrderId: order.id,
-              notes: `${order.platform} 人工确认绑定买入`,
-              createdAt: nowSec,
-            })
-            .run();
-        }
+        syncTradeCashflowInTx({
+          orderId: order.id,
+          assetId: params.targetAssetId,
+          direction: 'BUY',
+          matchConfidence: 'MANUAL',
+          netAmountCents: order.netAmountCents,
+          flowTime: order.tradeTime,
+          notes: `${order.platform} 人工确认绑定买入`,
+          nowSec,
+        });
       } else {
         const settledType: SettledType =
           order.direction === 'BUYOUT' ? 'BOUGHT_OUT' : 'SOLD';
+        closeActiveRentalsOnSettlementInTx(
+          params.targetAssetId,
+          order.tradeTime,
+          nowSec,
+        );
         db.update(assets)
           .set({
             status: 'SETTLED',
@@ -344,30 +351,24 @@ export function confirmPendingOrderMatch(params: {
           .where(eq(assets.id, params.targetAssetId))
           .run();
 
-        if (order.netAmountCents > 0) {
-          db.insert(cashflowLedger)
-            .values({
-              id: genId('cf'),
-              flowTime: order.tradeTime,
-              flowType: settledType === 'SOLD' ? 'SELL_IN' : 'BUYOUT_IN',
-              amountCents: order.netAmountCents,
-              assetId: params.targetAssetId,
-              refOrderType: 'TRADE',
-              refOrderId: order.id,
-              notes: `${order.platform} 人工确认绑定平仓`,
-              createdAt: nowSec,
-            })
-            .run();
-        }
+        syncTradeCashflowInTx({
+          orderId: order.id,
+          assetId: params.targetAssetId,
+          direction: settledType === 'SOLD' ? 'SELL' : 'BUYOUT',
+          matchConfidence: 'MANUAL',
+          netAmountCents: order.netAmountCents,
+          flowTime: order.tradeTime,
+          notes: `${order.platform} 人工确认绑定平仓`,
+          nowSec,
+        });
       }
+    }
+    if (params.orderType === 'RENTAL' && !params.skipRecalc) {
+      recalculateAssetStatusFromDb(params.targetAssetId, nowSec);
     }
   };
   if (params.skipTransaction) work();
   else sqliteDb.withTransactionSync(work);
-
-  if (params.orderType === 'RENTAL' && !params.skipRecalc) {
-    recalculateAssetStatusFromDb(params.targetAssetId, nowSec);
-  }
 }
 
 /**
@@ -378,6 +379,7 @@ export function createAssetAndConfirmPendingOrder(params: {
   orderType: 'RENTAL' | 'TRADE';
   orderId: string;
   nowSec?: number;
+  skipTransaction?: boolean;
 }): string {
   ensureDatabaseInitialized();
   const db = getDb();
@@ -411,7 +413,7 @@ export function createAssetAndConfirmPendingOrder(params: {
     eventTime = order.tradeTime;
   }
 
-  runInSyncTransaction(() => {
+  const work = () => {
     db.insert(assets)
     .values({
       id: assetId,
@@ -447,7 +449,10 @@ export function createAssetAndConfirmPendingOrder(params: {
       nowSec,
       skipTransaction: true,
     });
-  });
+  };
+
+  if (params.skipTransaction) work();
+  else runInSyncTransaction(work);
 
   return assetId;
 }
@@ -662,9 +667,17 @@ export function batchArchiveOrphanPendingOrders(
   const pending = getPendingConfirmationOrders().filter((item) =>
     item.orderType === 'TRADE' && item.candidateAssets.length === 0 && archivable.has(item.orderId),
   );
-  for (const item of pending) {
-    createAssetAndConfirmPendingOrder({ orderType: item.orderType, orderId: item.orderId, nowSec });
-  }
+  if (pending.length === 0) return 0;
+  runInSyncTransaction(() => {
+    for (const item of pending) {
+      createAssetAndConfirmPendingOrder({
+        orderType: item.orderType,
+        orderId: item.orderId,
+        nowSec,
+        skipTransaction: true,
+      });
+    }
+  });
   return pending.length;
 }
 

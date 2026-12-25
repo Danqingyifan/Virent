@@ -275,6 +275,7 @@ export function buildPassiveInterceptorScript(
 
     var origFetch = window.fetch;
     if (typeof origFetch === 'function') {
+      window.__CS_ORIG_FETCH__ = origFetch;
       window.fetch = function(input, init){
         var reqHeaders = {};
         var reqBody = null;
@@ -295,10 +296,14 @@ export function buildPassiveInterceptorScript(
           }
           if (init && typeof init.body === 'string') {
             reqBody = init.body;
+          } else if (init && typeof URLSearchParams !== 'undefined' && init.body instanceof URLSearchParams) {
+            reqBody = init.body.toString();
           }
         } catch (e) {}
         var url = typeof input === 'string' ? input : (input && input.url ? input.url : '');
-        var method = (init && init.method) ? init.method : 'GET';
+        var method = (init && init.method)
+          ? init.method
+          : (input && typeof input === 'object' && input.method ? input.method : 'GET');
         return origFetch.apply(this, arguments).then(function(res){
           try {
             if (res && res.ok) {
@@ -329,11 +334,21 @@ export function buildPassiveInterceptorScript(
     };
     XMLHttpRequest.prototype.send = function(body){
       var xhr = this;
-      var reqBody = typeof body === 'string' ? body : null;
+      var reqBody = typeof body === 'string'
+        ? body
+        : (typeof URLSearchParams !== 'undefined' && body instanceof URLSearchParams ? body.toString() : null);
       xhr.addEventListener('load', function(){
         try {
           if (xhr.status >= 200 && xhr.status < 300) {
-            pushCaptured(xhr.__csUrl, xhr.__csMethod, xhr.status, xhr.responseText, xhr.__csHeaders, reqBody);
+            var respText = '';
+            if (xhr.responseType === '' || xhr.responseType === 'text') {
+              respText = xhr.responseText;
+            } else if (xhr.responseType === 'json' && xhr.response && typeof xhr.response === 'object') {
+              respText = JSON.stringify(xhr.response);
+            }
+            if (respText) {
+              pushCaptured(xhr.__csUrl, xhr.__csMethod, xhr.status, respText, xhr.__csHeaders, reqBody);
+            }
           }
         } catch (e) {}
       });

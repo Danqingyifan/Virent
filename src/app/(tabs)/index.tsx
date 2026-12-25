@@ -123,6 +123,14 @@ export default function DashboardScreen() {
   const [widgetLayout, setWidgetLayout] = useState<DashboardWidgetConfigItem[]>(
     () => loadDashboardWidgetLayout(),
   );
+  const layoutSyncKey = isReady ? lastRefreshedAt : -1;
+  const [prevLayoutSyncKey, setPrevLayoutSyncKey] = useState(layoutSyncKey);
+  if (prevLayoutSyncKey !== layoutSyncKey) {
+    setPrevLayoutSyncKey(layoutSyncKey);
+    if (isReady) {
+      setWidgetLayout(loadDashboardWidgetLayout());
+    }
+  }
   const [isEditingLayout, setIsEditingLayout] = useState(false);
   const [isDraggingWidget, setIsDraggingWidget] = useState(false);
   const [isScrubbingChart, setIsScrubbingChart] = useState(false);

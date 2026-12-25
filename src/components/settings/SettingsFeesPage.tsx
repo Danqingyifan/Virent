@@ -61,9 +61,15 @@ export function SettingsFeesPage() {
     String(Number((getC5SubleaseRewardRate(feeConfig) * 100).toFixed(2))),
   );
 
-  const [prevFeeConfig, setPrevFeeConfig] = useState(feeConfig);
-  if (prevFeeConfig !== feeConfig) {
-    setPrevFeeConfig(feeConfig);
+  const rateSignature = JSON.stringify({
+    sell: TRADING_PLATFORMS.map((p) => getSellFeeRateForPlatform(feeConfig, p)),
+    withdraw: TRADING_PLATFORMS.map((p) => getWithdrawFeeRateForPlatform(feeConfig, p)),
+    rental: TRADING_PLATFORMS.map((p) => getRentalFeeRateForPlatform(feeConfig, p)),
+    c5Reward: getC5SubleaseRewardRate(feeConfig),
+  });
+  const [prevRateSignature, setPrevRateSignature] = useState(rateSignature);
+  if (prevRateSignature !== rateSignature) {
+    setPrevRateSignature(rateSignature);
     setSellFeePctMap({
       BUFF: (getSellFeeRateForPlatform(feeConfig, 'BUFF') * 100).toFixed(1),
       UUYP: (getSellFeeRateForPlatform(feeConfig, 'UUYP') * 100).toFixed(1),
@@ -239,17 +245,10 @@ export function SettingsFeesPage() {
             onPress={() => {
               const sellRates = buildSellRatesFromInputs();
               const withdrawRates = buildWithdrawRatesFromInputs();
-              const fallbackPlatform: TradingPlatformCode =
-                primaryValuationPlatform;
-              updateFeeConfig({
-                sellFeeRate: sellRates[fallbackPlatform],
-                withdrawFeeRate: withdrawRates[fallbackPlatform],
-                sellFeeRates: sellRates,
-                withdrawFeeRates: withdrawRates,
-              });
               const res = recalculateOrderFees({
                 rentalFeeRates: buildRentalRatesFromInputs(),
                 sellFeeRates: sellRates,
+                withdrawFeeRates: withdrawRates,
                 c5SubleaseRewardRate: buildC5SubleaseRewardRateFromInput(),
               });
               Alert.alert(

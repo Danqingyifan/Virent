@@ -22,6 +22,7 @@ import {
   pickBackupTextFile,
   type PickedBackupFile,
 } from '@/utils/backupFilePicker';
+import { formatDateYmd } from '@/utils/dateInput';
 import {
   saveAndShareTextFile,
   saveBackupFileLocally,
@@ -72,7 +73,12 @@ export function SettingsBackupPage() {
   const handleExportCsv = async () => {
     try {
       const csv = generateCsvExport();
-      const stamp = new Date().toISOString().slice(0, 10);
+      const now = new Date();
+      const stamp = formatDateYmd(
+        now.getFullYear(),
+        now.getMonth() + 1,
+        now.getDate(),
+      );
       await saveAndShareTextFile(
         `virent-ledger-${stamp}.csv`,
         csv,
@@ -113,9 +119,13 @@ export function SettingsBackupPage() {
       );
       setBackupExportProgress({ stage: 'SAVING', percent: 95 });
       const now = new Date();
-      const stamp = `${now.toISOString().slice(0, 10)}-${String(
-        now.getHours(),
-      ).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
+      const stamp = `${formatDateYmd(
+        now.getFullYear(),
+        now.getMonth() + 1,
+        now.getDate(),
+      )}-${String(now.getHours()).padStart(2, '0')}${String(
+        now.getMinutes(),
+      ).padStart(2, '0')}`;
       const filename = `virent-backup-${stamp}.cszbackup.json`;
       const saved = await saveBackupFileLocally(
         filename,

@@ -1,8 +1,8 @@
+import { logDiag } from '@/utils/diagLogger';
+
 export type VaultSecretKey =
   | 'cred_steamdt_api_key'
   | 'cred_csqaq_api_token'
-  | 'cred_buff_session_cookie'
-  | 'cred_uuyp_bearer_token'
   | 'cred_steam_id64'
   | 'cred_vlm_api_key';
 
@@ -43,9 +43,18 @@ export async function saveVaultSecret(
     return;
   }
   const SecureStore = getNativeSecureStore();
-  await SecureStore.setItemAsync(key, trimmed, {
-    keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
-  });
+  try {
+    await SecureStore.setItemAsync(key, trimmed, {
+      keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
+    });
+  } catch (err) {
+    logDiag(
+      'ERROR',
+      'SYSTEM',
+      `安全密钥写入失败 (${key}): ${err instanceof Error ? err.message : String(err)}`,
+    );
+    throw err;
+  }
 }
 
 export async function getVaultSecret(
@@ -55,14 +64,31 @@ export async function getVaultSecret(
     return memoryFallback.get(key) ?? null;
   }
   const SecureStore = getNativeSecureStore();
-  return SecureStore.getItemAsync(key);
+  try {
+    return await SecureStore.getItemAsync(key);
+  } catch (err) {
+    logDiag(
+      'WARN',
+      'SYSTEM',
+      `安全密钥读取异常 (${key})，已降级为空: ${err instanceof Error ? err.message : String(err)}`,
+    );
+    return null;
+  }
 }
 
-export async function deleteVaultSecret(key: VaultSecretKey): Promise<void> {
+async function deleteVaultSecret(key: VaultSecretKey): Promise<void> {
   if (isWebBrowser() || isNodeTestRuntime()) {
     memoryFallback.delete(key);
     return;
   }
   const SecureStore = getNativeSecureStore();
-  await SecureStore.deleteItemAsync(key);
+  try {
+    await SecureStore.deleteItemAsync(key);
+  } catch (err) {
+    logDiag(
+      'WARN',
+      'SYSTEM',
+      `安全密钥删除异常 (${key}): ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
 }

@@ -1,8 +1,9 @@
-import React, { useMemo, useState, useSyncExternalStore } from 'react';
+import React, { useCallback, useMemo, useState, useSyncExternalStore } from 'react';
 import {
+  Alert,
+  FlatList,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -10,6 +11,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import {
   clearDiagLogs,
+  type DiagLogEntry,
   DiagLevel,
   DiagScope,
   formatDiagLogsForExport,
@@ -19,6 +21,7 @@ import {
   subscribeDiagLogs,
 } from '@/utils/diagLogger';
 import { saveAndShareTextFile } from '@/utils/fileExport';
+import { formatDateYmd } from '@/utils/dateInput';
 import { MinimalDropdown } from '@/components/MinimalDropdown';
 import { COLORS, RADIUS, SPACING } from '@/theme/tokens';
 import { logsMessages as copy } from '@/i18n/messages/logs';
@@ -42,6 +45,42 @@ function levelColor(level: DiagLevel): string {
   return COLORS.accent;
 }
 
+const DiagLogRow = React.memo(function DiagLogRow({
+  entry,
+}: {
+  entry: DiagLogEntry;
+}) {
+  const color = levelColor(entry.level);
+  return (
+    <View style={styles.logCard}>
+      <View style={styles.logHeader}>
+        <Text
+          style={[
+            styles.badge,
+            {
+              color,
+              borderColor: color,
+            },
+          ]}
+        >
+          {entry.scope} · {entry.level}
+        </Text>
+        <Text style={styles.timeText}>{formatDiagTime(entry.ts)}</Text>
+      </View>
+      <Text style={styles.msgText} selectable>
+        {entry.message}
+      </Text>
+      {entry.detail ? (
+        <View style={styles.detailBox}>
+          <Text style={styles.detailText} selectable>
+            {entry.detail}
+          </Text>
+        </View>
+      ) : null}
+    </View>
+  );
+});
+
 export default function DiagnosticLogsScreen() {
   const { t } = useTranslation();
   const logs = useSyncExternalStore(subscribeDiagLogs, getDiagLogs, getDiagLogs);
@@ -63,27 +102,37 @@ export default function DiagnosticLogsScreen() {
   }, [logs, filter]);
 
   const handleExport = async () => {
-    const exportScope =
-      filter === 'ALL'
-        ? 'ALL'
-        : filter === 'ERRORS'
-          ? 'ERRORS'
-          : filter === 'API_MARKET'
-            ? 'ALL'
-            : filter;
-    const text = formatDiagLogsForExport(exportScope);
-    const stamp = new Date().toISOString().slice(0, 10);
-    const res = await saveAndShareTextFile(
-      `cs-diag-logs-${stamp}.txt`,
-      text,
-      'text/plain;charset=utf-8',
-    );
-    setFeedback(
-      res.delivered === 'DOWNLOAD'
-        ? t(copy.exported)
-        : t(copy.shared),
-    );
+    try {
+      const text = formatDiagLogsForExport(filter);
+      const now = new Date();
+      const stamp = formatDateYmd(
+        now.getFullYear(),
+        now.getMonth() + 1,
+        now.getDate(),
+      );
+      const res = await saveAndShareTextFile(
+        `cs-diag-logs-${stamp}.txt`,
+        text,
+        'text/plain;charset=utf-8',
+      );
+      setFeedback(
+        res.delivered === 'DOWNLOAD'
+          ? t(copy.exported)
+          : t(copy.shared),
+      );
+    } catch (err) {
+      Alert.alert(
+        t(copy.export),
+        err instanceof Error ? err.message : String(err),
+      );
+    }
   };
+
+  const renderLogItem = useCallback(
+    ({ item }: { item: DiagLogEntry }) => <DiagLogRow entry={item} />,
+    [],
+  );
+  const keyExtractor = useCallback((item: DiagLogEntry) => item.id, []);
 
   return (
     <View style={styles.container}>
@@ -120,46 +169,23 @@ export default function DiagnosticLogsScreen() {
       ) : null}
 
       {/* Log List */}
-      <ScrollView
+      <FlatList
         style={styles.list}
         contentContainerStyle={styles.listContent}
-      >
-        {filteredLogs.length === 0 ? (
+        data={filteredLogs}
+        keyExtractor={keyExtractor}
+        renderItem={renderLogItem}
+        initialNumToRender={16}
+        maxToRenderPerBatch={12}
+        windowSize={7}
+        removeClippedSubviews={Platform.OS === 'android'}
+        ListEmptyComponent={
           <View style={styles.emptyBox}>
             <Text style={styles.emptyTitle}>{t(copy.noLogs)}</Text>
             <Text style={styles.emptySub}>{t(copy.noLogsHint)}</Text>
           </View>
-        ) : (
-          filteredLogs.map((entry) => (
-            <View key={entry.id} style={styles.logCard}>
-              <View style={styles.logHeader}>
-                <Text
-                  style={[
-                    styles.badge,
-                    {
-                      color: levelColor(entry.level),
-                      borderColor: levelColor(entry.level),
-                    },
-                  ]}
-                >
-                  {entry.scope} · {entry.level}
-                </Text>
-                <Text style={styles.timeText}>{formatDiagTime(entry.ts)}</Text>
-              </View>
-              <Text style={styles.msgText} selectable>
-                {entry.message}
-              </Text>
-              {entry.detail ? (
-                <View style={styles.detailBox}>
-                  <Text style={styles.detailText} selectable>
-                    {entry.detail}
-                  </Text>
-                </View>
-              ) : null}
-            </View>
-          ))
-        )}
-      </ScrollView>
+        }
+      />
 
       {/* Bottom Action Bar */}
       <View style={styles.bottomBar}>

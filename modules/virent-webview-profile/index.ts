@@ -1,7 +1,9 @@
 export interface VirentWebViewProfileNativeModule {
   isMultiProfileSupported(): boolean;
   prepareNextProfile(profileName: string | null): boolean;
+  clearPendingProfileIfMatches?(profileName: string | null): boolean;
   getLastBoundProfile(): string;
+  getLastBindError?(): string;
   deleteProfile(profileName: string): Promise<boolean>;
   listProfiles(): Promise<string[]>;
 }

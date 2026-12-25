@@ -153,7 +153,7 @@ it('migrates a v1 ledger and preserves manually entered rentals, confirmed bindi
   `);
   resetDatabaseInitFlagForTests();
   const migrated = loadFullPortfolioState();
-  expect(getSqliteDb().getFirstSync('PRAGMA user_version')).toEqual({ user_version: 5 });
+  expect(getSqliteDb().getFirstSync('PRAGMA user_version')).toEqual({ user_version: 6 });
   expect(getSqliteDb().getFirstSync('PRAGMA foreign_key_check')).toBeNull();
   expect(migrated.tradeOrders.find((o) => o.externalOrderId === purchase.externalOrderId)?.assetId).toBe(assetId);
   expect(migrated.rentalOrders.find((r) => r.id === manualId)?.netRentCents).toBe(1440);

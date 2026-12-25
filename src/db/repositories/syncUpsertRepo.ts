@@ -13,7 +13,16 @@ import {
 import { sanitizePaintSeed, sanitizePaintWear } from '@/engine/fingerprint';
 import type { AssetStatus, MatchConfidence, SettledType } from '@/types/domain';
 import { recalculateAssetStatusFromDb } from '@/db/repositories/assetRepo';
-import { DAY, genId } from '@/db/repositories/repoShared';
+import {
+  syncRentalCashflowInTx,
+  syncTradeCashflowInTx,
+} from '@/db/repositories/cashflowRepo';
+import {
+  closeActiveRentalsOnSettlementInTx,
+  DAY,
+  genId,
+  resolveSafeFingerprintHash,
+} from '@/db/repositories/repoShared';
 
 export function claimLegacySyncOrder(orderType: 'TRADE' | 'RENTAL', orderId: string, accountId: string): void {
   const table = orderType === 'TRADE' ? tradeOrders : rentalOrders;
@@ -88,6 +97,15 @@ export function upsertSyncedBuyOrderAndAsset(params: {
         (existingAsset.costSource === 'UNLINKED' ||
           existingAsset.purchaseCostCents === 0)
       ) {
+        const candidateFp =
+          existingAsset.fingerprintHash ??
+          (existingAsset.canonicalId === params.canonicalId
+            ? params.fingerprintHash
+            : null);
+        const safeFp =
+          existingAsset.status === 'SETTLED'
+            ? candidateFp
+            : resolveSafeFingerprintHash(candidateFp, effectiveAssetId);
         db.update(assets)
           .set({
             costSource: 'SYNCED',
@@ -95,8 +113,7 @@ export function upsertSyncedBuyOrderAndAsset(params: {
             purchaseOrderId: orderId,
             purchaseTime: params.order.tradeTime,
             purchaseCostCents: params.order.netAmountCents,
-            fingerprintHash:
-              existingAsset.fingerprintHash ?? (existingAsset.canonicalId === params.canonicalId ? params.fingerprintHash : null),
+            fingerprintHash: safeFp,
             paintWearRaw: existingAsset.paintWearRaw ?? wearRaw,
             paintWear: existingAsset.paintWear ?? wearNum,
             paintSeed: existingAsset.paintSeed ?? cleanSeed,
@@ -108,18 +125,7 @@ export function upsertSyncedBuyOrderAndAsset(params: {
         backfilledOrphan = true;
       }
     } else if (params.createNewAsset) {
-      // Guard against UNIQUE constraint on assets.fingerprint_hash (e.g. re-buying a previously sold skin)
-      let safeFp = params.fingerprintHash;
-      if (safeFp) {
-        const fpClash = db
-          .select({ id: assets.id })
-          .from(assets)
-          .where(eq(assets.fingerprintHash, safeFp))
-          .get();
-        if (fpClash) {
-          safeFp = null;
-        }
-      }
+      const safeFp = resolveSafeFingerprintHash(params.fingerprintHash);
 
       effectiveAssetId = genId('asset-sync');
       const purchaseCooldownUntil = params.order.tradeTime + 8 * DAY;
@@ -275,6 +281,12 @@ export function upsertSyncedSellOrBuyoutOrder(params: {
     }
 
     if (params.targetAssetId) {
+      closeActiveRentalsOnSettlementInTx(
+        params.targetAssetId,
+        params.order.tradeTime,
+        params.nowSec,
+      );
+
       db.update(assets)
         .set({
           status: 'SETTLED',
@@ -288,21 +300,16 @@ export function upsertSyncedSellOrBuyoutOrder(params: {
         .run();
       settledAsset = true;
 
-      if (params.order.netAmountCents > 0) {
-        db.insert(cashflowLedger)
-          .values({
-            id: genId('cf'),
-            flowTime: params.order.tradeTime,
-            flowType: settledType === 'SOLD' ? 'SELL_IN' : 'BUYOUT_IN',
-            amountCents: params.order.netAmountCents,
-            assetId: params.targetAssetId,
-            refOrderType: 'TRADE',
-            refOrderId: orderId,
-            notes: `${params.order.platform} 同步平仓 (${params.order.externalOrderId})`,
-            createdAt: params.nowSec,
-          })
-          .run();
-      }
+      syncTradeCashflowInTx({
+        orderId,
+        assetId: params.targetAssetId,
+        direction: settledType === 'SOLD' ? 'SELL' : 'BUYOUT',
+        matchConfidence: params.matchConfidence,
+        netAmountCents: params.order.netAmountCents,
+        flowTime: params.order.tradeTime,
+        notes: `${params.order.platform} 同步平仓 (${params.order.externalOrderId})`,
+        nowSec: params.nowSec,
+      });
     }
   };
 
@@ -459,29 +466,25 @@ export function upsertSyncedRentalOrder(params: {
         .run();
     }
 
-    if (effectiveAssetId) {
-      const cfTime = Math.min(
-        params.order.actualReturnTime ?? params.order.startTime,
+    const cfTime = Math.min(
+      params.order.actualReturnTime ?? params.order.startTime,
+      params.nowSec,
+    );
+    syncRentalCashflowInTx({
+      rentalId,
+      assetId: effectiveAssetId,
+      matchConfidence: values.matchConfidence,
+      netRentCents: params.order.netRentCents,
+      compensationCents: params.order.compensationCents,
+      flowTime: cfTime,
+      compFlowTime: Math.min(
+        params.order.actualReturnTime ?? params.order.expectedEndTime,
         params.nowSec,
-      );
-      for (const [flowType, amountCents, notes] of [
-        ['RENT_IN', params.order.netRentCents, `${params.order.platform} 同步租金 (${params.order.leaseDays}天)`],
-        ['COMPENSATION_IN', params.order.compensationCents, `${params.order.platform} 同步赔偿收入`],
-      ] as const) {
-        if (amountCents <= 0) {
-          db.delete(cashflowLedger).where(and(eq(cashflowLedger.refOrderType, 'RENTAL'),
-            eq(cashflowLedger.refOrderId, rentalId), eq(cashflowLedger.flowType, flowType))).run();
-          continue;
-        }
-        const flow = { flowTime: cfTime, amountCents, assetId: effectiveAssetId, notes };
-        db.insert(cashflowLedger).values({
-          ...flow, id: genId('cf'), flowType, refOrderType: 'RENTAL', refOrderId: rentalId, createdAt: params.nowSec,
-        }).onConflictDoUpdate({
-          target: [cashflowLedger.refOrderType, cashflowLedger.refOrderId, cashflowLedger.flowType],
-          set: flow,
-        }).run();
-      }
-    }
+      ),
+      rentNotes: `${params.order.platform} 同步租金 (${params.order.leaseDays}天)`,
+      compNotes: `${params.order.platform} 同步赔偿收入`,
+      nowSec: params.nowSec,
+    });
   };
 
   const write = () => {
@@ -496,13 +499,12 @@ export function upsertSyncedRentalOrder(params: {
       if (removed.changes > 0) removedOrphanId = previousAssetId;
       else recalculateAssetStatusFromDb(previousAssetId, params.nowSec);
     }
+    if (changed && effectiveAssetId && !params.skipRecalc) {
+      recalculateAssetStatusFromDb(effectiveAssetId, params.nowSec);
+    }
   };
   if (params.skipTransaction) write();
   else sqliteDb.withTransactionSync(write);
-
-  if (changed && effectiveAssetId && !params.skipRecalc) {
-    recalculateAssetStatusFromDb(effectiveAssetId, params.nowSec);
-  }
 
   return {
     rentalId,

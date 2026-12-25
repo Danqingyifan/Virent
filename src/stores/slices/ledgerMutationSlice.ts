@@ -1,7 +1,5 @@
 import {
-  addDepositRecord,
   addManualBuyOrder,
-  addManualHistoricalSellOrder,
   addManualRentalOrder,
   addWithdrawalRecord,
   attachStickersToAsset,
@@ -10,9 +8,7 @@ import {
   batchSettleAssetsZero,
   batchUpdateAssetHoldingPurpose,
   batchUpdateAssetManualStatus,
-  createManualAsset,
   deleteAssetFromLedger,
-  deleteDepositRecord,
   deleteRentalOrderById,
   deleteTradeOrderById,
   deleteWithdrawalRecord,
@@ -25,9 +21,7 @@ import {
   updateAssetHoldingPurpose,
   updateAssetManualStatus,
   updateAssetSettlementDetails,
-  updatePlatformWalletBalance,
   updateRentalOrderDetails,
-  updateRentalOrderFee,
   updateTradeOrderDetails,
 } from '@/db/repositories/portfolioRepo';
 import type {
@@ -41,9 +35,7 @@ type LedgerMutationSlice = Pick<
   | 'updateAssetSettlement'
   | 'updateRentalDetails'
   | 'batchDeleteOrders'
-  | 'addAsset'
   | 'addManualBuy'
-  | 'addManualHistoricalSell'
   | 'updateAssetCost'
   | 'updateAssetStatus'
   | 'updateAssetPurpose'
@@ -52,13 +44,10 @@ type LedgerMutationSlice = Pick<
   | 'batchSettleAssetsZero'
   | 'batchRemoveAssets'
   | 'addRental'
-  | 'updateRentalFee'
   | 'deleteRentalOrder'
   | 'deleteTradeOrder'
   | 'addWithdrawal'
   | 'deleteWithdrawal'
-  | 'addDeposit'
-  | 'deleteDeposit'
   | 'setManualFloorPrice'
   | 'removeAsset'
   | 'attachStickers'
@@ -66,7 +55,6 @@ type LedgerMutationSlice = Pick<
   | 'mergeAssets'
   | 'settleAssetById'
   | 'undoSale'
-  | 'updateWallet'
 >;
 
 export function createLedgerMutationSlice(
@@ -94,20 +82,8 @@ export function createLedgerMutationSlice(
       return count;
     },
 
-    addAsset: (input) => {
-      const id = createManualAsset(input);
-      get().refresh();
-      return id;
-    },
-
     addManualBuy: (input) => {
       const id = addManualBuyOrder(input);
-      get().refresh();
-      return id;
-    },
-
-    addManualHistoricalSell: (input) => {
-      const id = addManualHistoricalSellOrder(input);
       get().refresh();
       return id;
     },
@@ -157,11 +133,6 @@ export function createLedgerMutationSlice(
       return id;
     },
 
-    updateRentalFee: (rentalId, platformFeeCents) => {
-      updateRentalOrderFee({ rentalId, platformFeeCents });
-      get().refresh();
-    },
-
     deleteRentalOrder: (rentalId) => {
       deleteRentalOrderById(rentalId);
       get().refresh();
@@ -180,17 +151,6 @@ export function createLedgerMutationSlice(
 
     deleteWithdrawal: (withdrawalId) => {
       deleteWithdrawalRecord(withdrawalId);
-      get().refresh();
-    },
-
-    addDeposit: (input) => {
-      const rec = addDepositRecord(input);
-      get().refresh();
-      return rec;
-    },
-
-    deleteDeposit: (depositId) => {
-      deleteDepositRecord(depositId);
       get().refresh();
     },
 
@@ -227,11 +187,6 @@ export function createLedgerMutationSlice(
 
     undoSale: (assetId) => {
       undoAssetSale(assetId);
-      get().refresh();
-    },
-
-    updateWallet: (params) => {
-      updatePlatformWalletBalance(params);
       get().refresh();
     },
   };

@@ -7,11 +7,13 @@ import {
 import {
   type MultiSteamAccountScanResult,
   reconcileMultiSteamInventories,
-  reconcileSteamInventory,
   type ScannedSteamSkin,
   SteamInventoryAdapter,
 } from '@/adapters/steam/inventory';
-import { saveSteamAccounts } from '@/db/repositories/portfolioRepo';
+import {
+  loadAllItemPriceHistory,
+  saveSteamAccounts,
+} from '@/db/repositories/portfolioRepo';
 import {
   addPlatformSubAccount,
   removePlatformSubAccount,
@@ -22,7 +24,6 @@ import {
 import { ingestPlatformSyncBatch } from '@/engine/syncIngestor';
 import { inBothLanguages } from '@/i18n/language';
 import { syncFeedbackMessages as syncCopy } from '@/i18n/messages/syncFeedback';
-import { getVaultSecret } from '@/infra/security/vault';
 import {
   formatSteamResult,
   primaryPlatformAccount,
@@ -40,7 +41,6 @@ type SyncSlice = Pick<
   | 'syncLivePrices'
   | 'syncPriceHistory'
   | 'stopHistorySync'
-  | 'syncSteamInventory'
   | 'addSteamAccount'
   | 'updateSteamAccount'
   | 'removeSteamAccount'
@@ -82,9 +82,9 @@ export function createSyncSlice(
           language: get().appLanguage,
           shouldStop: () => historyStopRequested,
           onProgress: (progress) => set({ historySyncProgress: progress }),
-          onBatchSaved: () => get().refresh(),
+          onBatchSaved: () => set({ itemPriceHistory: loadAllItemPriceHistory() }),
         });
-        get().refresh();
+        set({ itemPriceHistory: loadAllItemPriceHistory() });
         const summaryText = inBothLanguages((t) =>
           result.cancelled
             ? t(
@@ -115,6 +115,15 @@ export function createSyncSlice(
     },
 
     syncLivePrices: async (force = false) => {
+      if (get().isSyncingPrices) {
+        return {
+          updatedCount: 0,
+          skippedCachedCount: 0,
+          providerUsed: 'CACHE' as const,
+          fallbackUsed: false,
+          syncedAt: Math.floor(Date.now() / 1000),
+        };
+      }
       set({ isSyncingPrices: true });
       try {
         const result = await syncMarketPrices({
@@ -144,35 +153,6 @@ export function createSyncSlice(
         throw err;
       } finally {
         set({ isSyncingPrices: false });
-      }
-    },
-
-    syncSteamInventory: async (steamId64Override?: string) => {
-      set({ isSyncingSteam: true });
-      try {
-        const steamId =
-          steamId64Override?.trim() || (await getVaultSecret('cred_steam_id64')) || '';
-        if (!steamId) {
-          throw new Error('请先填写 17 位 Steam 64 位 ID');
-        }
-        const adapter = new SteamInventoryAdapter();
-        const scanned = await adapter.fetchOwnerInventory(steamId);
-        const importNewUnlinked = get().steamImportNewItems;
-        const result = reconcileSteamInventory(
-          steamId,
-          scanned,
-          Math.floor(Date.now() / 1000),
-          { importNewUnlinked },
-        );
-        get().refresh();
-        set({
-          lastSteamSyncInfo: inBothLanguages((t) =>
-            formatSteamResult(t, result, importNewUnlinked),
-          ),
-        });
-        return result;
-      } finally {
-        set({ isSyncingSteam: false });
       }
     },
 
@@ -233,6 +213,9 @@ export function createSyncSlice(
     },
 
     syncAllSteamInventories: async (targetSteamId64?: string) => {
+      if (get().isSyncingSteam) {
+        throw new Error('正在扫描 Steam 库存，请稍候完成后再试');
+      }
       set({ isSyncingSteam: true });
       try {
         const allAccounts = get().steamAccounts;
@@ -248,7 +231,7 @@ export function createSyncSlice(
         const scans: { steamId64: string; label: string; items: ScannedSteamSkin[] }[] = [];
         const accountResults: MultiSteamAccountScanResult[] = [];
         const nowSec = Math.floor(Date.now() / 1000);
-        const updatedMap = new Map(allAccounts.map((a) => [a.steamId64, { ...a }]));
+        const syncedStatsById = new Map<string, { lastSyncedAt: number; lastScannedCount: number }>();
 
         for (let i = 0; i < targets.length; i++) {
           const acc = targets[i];
@@ -263,11 +246,10 @@ export function createSyncSlice(
               label: acc.label,
               scannedCount: items.length,
             });
-            const entry = updatedMap.get(acc.steamId64);
-            if (entry) {
-              entry.lastSyncedAt = nowSec;
-              entry.lastScannedCount = items.length;
-            }
+            syncedStatsById.set(acc.steamId64, {
+              lastSyncedAt: nowSec,
+              lastScannedCount: items.length,
+            });
           } catch (err) {
             accountResults.push({
               steamId64: acc.steamId64,
@@ -291,7 +273,21 @@ export function createSyncSlice(
                 syncedAt: nowSec,
               };
 
-        saveSteamAccounts(Array.from(updatedMap.values()));
+        // Re-read fresh steamAccounts so concurrent user edits/removals during scan are preserved
+        if (syncedStatsById.size > 0) {
+          const latestAccounts = get().steamAccounts;
+          const merged = latestAccounts.map((acc) => {
+            const stats = syncedStatsById.get(acc.steamId64);
+            return stats
+              ? {
+                  ...acc,
+                  lastSyncedAt: stats.lastSyncedAt,
+                  lastScannedCount: stats.lastScannedCount,
+                }
+              : acc;
+          });
+          saveSteamAccounts(merged);
+        }
         get().refresh();
 
         const failedCount = accountResults.filter((r) => r.error).length;
@@ -313,18 +309,21 @@ export function createSyncSlice(
     },
 
     ingestSyncBatch: (batch, subAccountId) => {
+      const subAccounts = get().platformSubAccounts;
       const accountId =
         subAccountId ??
         (batch.progress
-          ? primaryPlatformAccount(batch.platform, get().platformSubAccounts)
+          ? primaryPlatformAccount(batch.platform, subAccounts)
           : undefined);
+      const hasPersistedSubAccount =
+        Boolean(accountId) && subAccounts.some((s) => s.id === accountId);
       const nowSec = Math.floor(Date.now() / 1000);
       const report = ingestPlatformSyncBatch(
-        accountId && batch.wallet ? { ...batch, wallet: null } : batch,
+        hasPersistedSubAccount && batch.wallet ? { ...batch, wallet: null } : batch,
         nowSec,
         {
           subAccountId: accountId,
-          updateSubAccount: accountId
+          updateSubAccount: hasPersistedSubAccount && accountId
             ? () => {
                 if (batch.wallet) {
                   updateSubAccountWalletAndRollup({

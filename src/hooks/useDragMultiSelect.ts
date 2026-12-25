@@ -152,17 +152,21 @@ function createDragMultiSelectController(
 
       const maxScroll = Math.max(0, contentHeight - effectiveViewport);
       const nextY = Math.max(0, Math.min(maxScroll, scrollOffset + delta));
-      if (Math.abs(nextY - scrollOffset) > 0.2) {
-        scrollOffset = nextY;
-        if (scrollNode) {
-          if ('scrollTo' in scrollNode) {
-            scrollNode.scrollTo({ y: nextY, animated: false });
-          } else {
-            scrollNode.scrollToOffset({ offset: nextY, animated: false });
-          }
-        }
-        applyPointer(pointer.pageX, pointer.pageY);
+      if (Math.abs(nextY - scrollOffset) <= 0.2) {
+        rafId = null;
+        lastFrameTime = 0;
+        return;
       }
+
+      scrollOffset = nextY;
+      if (scrollNode) {
+        if ('scrollTo' in scrollNode) {
+          scrollNode.scrollTo({ y: nextY, animated: false });
+        } else {
+          scrollNode.scrollToOffset({ offset: nextY, animated: false });
+        }
+      }
+      applyPointer(pointer.pageX, pointer.pageY);
 
       rafId = requestAnimationFrame(tick);
     };
@@ -273,6 +277,13 @@ function createDragMultiSelectController(
     clearRowLayouts: () => {
       rowLayouts.clear();
     },
+    pruneRowLayouts: (validRowCount: number) => {
+      for (const rowIdx of rowLayouts.keys()) {
+        if (rowIdx < 0 || rowIdx >= validRowCount) {
+          rowLayouts.delete(rowIdx);
+        }
+      }
+    },
     setListOriginY: (y: number) => {
       listOriginY = y;
     },
@@ -302,6 +313,7 @@ export function useDragMultiSelect(options: UseDragMultiSelectOptions) {
     handleContentSizeChange: controller.handleContentSizeChange,
     registerRowLayout: controller.registerRowLayout,
     clearRowLayouts: controller.clearRowLayouts,
+    pruneRowLayouts: controller.pruneRowLayouts,
     setListOriginY: controller.setListOriginY,
     startDragAtIndex: controller.startDragAtIndex,
     endDrag: controller.endDrag,
