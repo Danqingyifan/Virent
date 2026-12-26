@@ -7,14 +7,7 @@ import { toLocalDateKey } from '@/engine/navHistory';
 import type {
   AssetComputedMetrics,
   AssetRecord,
-  FeeConfig,
 } from '@/types/domain';
-
-const FEE: FeeConfig = {
-  sellFeeRate: 0.025,
-  withdrawFeeRate: 0.01,
-  deductWithdrawFeeInApr: false,
-};
 
 function makeAsset(overrides: Partial<AssetRecord>): AssetRecord {
   return {
@@ -49,7 +42,6 @@ function makeAsset(overrides: Partial<AssetRecord>): AssetRecord {
 function makeMetrics(
   assetId: string,
   marketFloorValueCents: number,
-  liquidationNetValueCents = Math.round(marketFloorValueCents * 0.965),
 ): AssetComputedMetrics {
   return {
     assetId,
@@ -66,7 +58,6 @@ function makeMetrics(
     paybackRatio: 0,
     daysToPayback: null,
     marketFloorValueCents,
-    liquidationNetValueCents,
     effectiveValueCents: marketFloorValueCents,
     principalPnlCents: marketFloorValueCents - 10000,
     totalPnlCents: marketFloorValueCents - 10000,
@@ -111,9 +102,6 @@ describe('holdingsMovers engine', () => {
         ],
       },
       range: '1M',
-      valuationMode: 'FLOOR',
-      feeConfig: FEE,
-      primaryValuationPlatform: 'BUFF',
       nowSec,
     });
 
@@ -175,33 +163,5 @@ describe('holdingsMovers engine', () => {
       'unknown',
       'knife',
     ]);
-  });
-
-  it('returns null delta instead of -100% in LIQUIDATION mode when an item has zero buy bid', () => {
-    const assets = [makeAsset({ id: 'unbid-1', canonicalId: 'unbid' })];
-    const metricsByAssetId: Record<string, AssetComputedMetrics> = {
-      'unbid-1': makeMetrics('unbid-1', 50000, 0), // floor ¥500, liquidation ¥0 (no bid)
-    };
-    const movers = buildHoldingMovers({
-      assets,
-      metricsByAssetId,
-      itemPriceHistory: {
-        unbid: [
-          { priceDate: toLocalDateKey(nowSec - 30 * day), sellFloorCents: 48000 },
-          { priceDate: toLocalDateKey(nowSec - 1 * day), sellFloorCents: 50000 },
-        ],
-      },
-      range: '1M',
-      valuationMode: 'LIQUIDATION',
-      feeConfig: FEE,
-      primaryValuationPlatform: 'BUFF',
-      nowSec,
-    });
-
-    expect(movers).toHaveLength(1);
-    expect(movers[0].unitValueCents).toBe(0);
-    expect(movers[0].deltaCents).toBeNull();
-    expect(movers[0].deltaPct).toBeNull();
-    expect(movers[0].sparklineValues).toEqual([]);
   });
 });

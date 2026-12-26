@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Alert, Pressable, Switch, Text, View } from 'react-native';
+import { Alert, Pressable, Text, View } from 'react-native';
 import { useShallow } from 'zustand/react/shallow';
 import { WithdrawalModal } from '@/components/settings/WithdrawalModal';
 import { settingsStyles as styles } from '@/components/settings/settingsShared';
@@ -15,39 +15,19 @@ import { usePortfolioStore } from '@/stores/usePortfolioStore';
 import { COLORS, formatShortDate, PLATFORM_META } from '@/theme/tokens';
 import type { TradingPlatformCode } from '@/types/domain';
 import { formatDateYmd } from '@/utils/dateInput';
-import {
-  type LocalReminderConfig,
-  requestAndEnableLocalReminders,
-  saveLocalReminderConfig,
-  sendTestLocalReminder,
-  syncLocalReminderNotifications,
-} from '@/utils/localReminders';
-
-const REMINDER_HOURS = [9, 10, 12, 20] as const;
 
 function todayLocalYmd(): string {
   const now = new Date();
   return formatDateYmd(now.getFullYear(), now.getMonth() + 1, now.getDate());
 }
 
-interface SettingsWithdrawalsRemindersPageProps {
-  reminderConfig: LocalReminderConfig;
-  onReminderConfigChange: (next: LocalReminderConfig) => void;
-}
-
-export function SettingsWithdrawalsRemindersPage({
-  reminderConfig,
-  onReminderConfigChange,
-}: SettingsWithdrawalsRemindersPageProps) {
-  const { language, t } = useTranslation();
+export function SettingsWithdrawalsPage() {
+  const { t } = useTranslation();
   const {
     feeConfig,
     withdrawals,
     cashflows,
     summary,
-    assets,
-    rentalsByAsset,
-    dictionaryMap,
     addWithdrawal,
     deleteWithdrawal,
   } = usePortfolioStore(
@@ -56,15 +36,11 @@ export function SettingsWithdrawalsRemindersPage({
       withdrawals: s.withdrawals,
       cashflows: s.cashflows,
       summary: s.summary,
-      assets: s.assets,
-      rentalsByAsset: s.rentalsByAsset,
-      dictionaryMap: s.dictionaryMap,
       addWithdrawal: s.addWithdrawal,
       deleteWithdrawal: s.deleteWithdrawal,
     })),
   );
 
-  // Withdrawals ledger modal state
   const [withdrawalModalOpen, setWithdrawalModalOpen] = useState(false);
   const [wdPlatform, setWdPlatform] = useState<TradingPlatformCode>('UUYP');
   const [wdGrossInput, setWdGrossInput] = useState('');
@@ -123,70 +99,6 @@ export function SettingsWithdrawalsRemindersPage({
         formatCents(feeCents),
       ),
     );
-  };
-
-  const handleToggleReminders = async (enabled: boolean) => {
-    if (!enabled) {
-      const next = { ...reminderConfig, enabled: false };
-      onReminderConfigChange(next);
-      saveLocalReminderConfig(next);
-      await syncLocalReminderNotifications({
-        assets,
-        rentalsByAsset,
-        dictionaryMap,
-        language,
-        config: next,
-      }).catch(() => {});
-      return;
-    }
-    const res = await requestAndEnableLocalReminders({
-      config: { ...reminderConfig, enabled: true },
-      assets,
-      rentalsByAsset,
-      dictionaryMap,
-      language,
-    });
-    if (!res.granted) {
-      Alert.alert(
-        t(copy.reminderPermissionDenied),
-        t(copy.reminderPermissionDeniedBody),
-      );
-      return;
-    }
-    onReminderConfigChange({ ...reminderConfig, enabled: true });
-    Alert.alert(
-      t(copy.reminderScheduled),
-      t(copy.reminderScheduledBody, res.scheduledCount),
-    );
-  };
-
-  const updateReminderPrefs = async (partial: Partial<LocalReminderConfig>) => {
-    const next: LocalReminderConfig = { ...reminderConfig, ...partial };
-    onReminderConfigChange(next);
-    saveLocalReminderConfig(next);
-    if (next.enabled) {
-      await syncLocalReminderNotifications({
-        assets,
-        rentalsByAsset,
-        dictionaryMap,
-        language,
-        config: next,
-      }).catch(() => {});
-    }
-  };
-
-  const handleSendTestReminder = async () => {
-    const res = await sendTestLocalReminder(language);
-    if (res.sent) {
-      Alert.alert(t(copy.testReminderSent), t(copy.testReminderSentBody));
-    } else if (res.reason === 'DENIED') {
-      Alert.alert(
-        t(copy.reminderPermissionDenied),
-        t(copy.reminderPermissionDeniedBody),
-      );
-    } else {
-      Alert.alert(t(copy.reminderUnsupported));
-    }
   };
 
   return (
@@ -275,75 +187,6 @@ export function SettingsWithdrawalsRemindersPage({
             </View>
           ))
         )}
-      </View>
-
-      <Text style={styles.groupLabel}>{t(copy.remindersTitle)}</Text>
-      <View style={styles.sectionCard}>
-        <Text style={styles.subMeta}>{t(copy.remindersHint)}</Text>
-        <View style={styles.switchRow}>
-          <Text style={[styles.subTitle, styles.switchLabel]}>
-            {t(copy.remindersEnable)}
-          </Text>
-          <Switch
-            value={reminderConfig.enabled}
-            onValueChange={(v) => void handleToggleReminders(v)}
-            trackColor={{ false: COLORS.border, true: COLORS.green }}
-            thumbColor="#FFFFFF"
-          />
-        </View>
-        <Text style={styles.fieldLabel}>{t(copy.reminderTime)}</Text>
-        <View style={styles.segRow}>
-          {REMINDER_HOURS.map((hr) => (
-            <Pressable
-              key={hr}
-              onPress={() => void updateReminderPrefs({ reminderHour: hr })}
-              style={[
-                styles.segPill,
-                reminderConfig.reminderHour === hr && styles.segPillActive,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.segText,
-                  reminderConfig.reminderHour === hr && styles.segTextActive,
-                ]}
-              >
-                {String(hr).padStart(2, '0')}:00
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-        <Text style={styles.fieldLabel}>{t(copy.reminderLead)}</Text>
-        <View style={styles.segRow}>
-          {([0, 1] as const).map((days) => (
-            <Pressable
-              key={days}
-              onPress={() =>
-                void updateReminderPrefs({ notifyDaysBefore: days })
-              }
-              style={[
-                styles.segPill,
-                reminderConfig.notifyDaysBefore === days && styles.segPillActive,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.segText,
-                  reminderConfig.notifyDaysBefore === days &&
-                    styles.segTextActive,
-                ]}
-              >
-                {days === 0 ? t(copy.leadSameDay) : t(copy.leadOneDay)}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-        <Pressable
-          style={styles.ghostBtn}
-          onPress={() => void handleSendTestReminder()}
-        >
-          <Text style={styles.ghostBtnText}>{t(copy.sendTestReminder)}</Text>
-        </Pressable>
       </View>
 
       <WithdrawalModal

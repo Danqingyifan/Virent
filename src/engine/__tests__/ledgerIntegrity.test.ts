@@ -21,8 +21,6 @@ import {
 import {
   computePortfolioSummary,
   DEFAULT_FEE_CONFIG,
-  getSellFeeRateForPlatform,
-  getWithdrawFeeRateForPlatform,
 } from '@/engine/finance';
 import { auditLedgerIntegrity } from '@/engine/ledgerAudit';
 import type { PriceSnapshotRecord } from '@/types/domain';
@@ -365,22 +363,10 @@ describe('v1.0 inward ledger integrity & closure', () => {
       realizedWithdrawFeeCents,
     );
 
-    const expectedLiqValue = Math.round(
-      230000 *
-        (1 - getSellFeeRateForPlatform(feeConfig, 'BUFF')) *
-        (1 - getWithdrawFeeRateForPlatform(feeConfig, 'BUFF')),
-    );
-
     expect(summary.totalWithdrawFeesCents).toBe(1500);
     expect(summary.principalUnrealizedPnlCents).toBe(50000);
-    expect(summary.principalLiquidationPnlCents).toBe(expectedLiqValue - 200000);
     expect(summary.totalComprehensivePnlCents).toBe(10000 + 50000 - 1500);
-    expect(summary.totalComprehensiveLiquidationPnlCents).toBe(
-      10000 + (expectedLiqValue - 200000) - 1500,
-    );
-    expect(summary.overallComprehensiveLiquidationApr).not.toBe(
-      summary.overallComprehensiveApr,
-    );
+    expect(summary.overallComprehensiveApr).not.toBeNull();
   });
 
   it('P0-5: allows undoAssetSale for BOUGHT_OUT and COMPENSATED settlements', () => {

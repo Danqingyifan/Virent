@@ -26,12 +26,28 @@ function formatMonthDayTime(date: Date | null | undefined): string | null {
   return `${mm}-${dd} ${hh}:${min}`;
 }
 
+export function isPreviewOrDevBuild(): boolean {
+  if (__DEV__) return true;
+  const channel = (Updates.channel ?? '').toLowerCase();
+  if (channel === 'preview' || channel === 'development' || channel === 'dev') {
+    return true;
+  }
+  const androidPkg = Constants.expoConfig?.android?.package ?? '';
+  const iosBundle = Constants.expoConfig?.ios?.bundleIdentifier ?? '';
+  return (
+    androidPkg.endsWith('.preview') ||
+    androidPkg.endsWith('.dev') ||
+    iosBundle.endsWith('.preview') ||
+    iosBundle.endsWith('.dev')
+  );
+}
+
 export function getAppRuntimeVersionInfo(
   language: AppLanguage = 'zh-CN',
 ): AppRuntimeVersionInfo {
   const appVersion =
     Constants.expoConfig?.version ||
-    '1.1.1';
+    '1.2.6';
   const channel = Updates.channel || (__DEV__ ? 'dev' : 'local');
   const isOta = Boolean(Updates.isEnabled && !Updates.isEmbeddedLaunch && Updates.updateId);
   const updateShortId = Updates.updateId ? Updates.updateId.slice(0, 8) : null;
@@ -60,6 +76,57 @@ export function getAppRuntimeVersionInfo(
     createdAtLabel,
     compactBadge,
     canCheckOta,
+  };
+}
+
+export async function checkHasAvailableOtaUpdate(): Promise<boolean> {
+  if (Platform.OS === 'web' || __DEV__ || !Updates.isEnabled) {
+    return false;
+  }
+  try {
+    const check = await Updates.checkForUpdateAsync();
+    return Boolean(check.isAvailable);
+  } catch {
+    return false;
+  }
+}
+
+export async function applyAvailableOtaUpdate(
+  isAlreadyPending: boolean,
+  language: AppLanguage = 'zh-CN',
+): Promise<{
+  status: 'UPDATED' | 'UP_TO_DATE';
+  message: string;
+}> {
+  if (isAlreadyPending) {
+    await Updates.reloadAsync();
+    return {
+      status: 'UPDATED',
+      message:
+        language === 'en'
+          ? 'Applying update…'
+          : '正在应用新版本...',
+    };
+  }
+
+  const fetched = await Updates.fetchUpdateAsync();
+  if (fetched.isNew) {
+    await Updates.reloadAsync();
+    return {
+      status: 'UPDATED',
+      message:
+        language === 'en'
+          ? 'Update downloaded. Restarting app…'
+          : '已下载新版本并正在重启应用...',
+    };
+  }
+
+  return {
+    status: 'UP_TO_DATE',
+    message:
+      language === 'en'
+        ? 'You are already on the latest version.'
+        : '当前已是最新版本。',
   };
 }
 

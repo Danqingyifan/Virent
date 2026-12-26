@@ -21,7 +21,6 @@ import {
   getSellFeeRateForPlatform,
   getWithdrawFeeRateForPlatform,
 } from '@/engine/platformFees';
-import { buildPortfolioXirrCashflows, calculateXirr } from '@/engine/xirr';
 import { saveLanguagePreference } from '@/i18n/languagePreference';
 import type {
   PortfolioGet,
@@ -37,7 +36,6 @@ type SettingsSlice = Pick<
   | 'setDisplayCurrency'
   | 'setUsdCnyRate'
   | 'refreshUsdCnyRate'
-  | 'setValuationMode'
   | 'setPrimaryValuationPlatform'
   | 'setSteamImportNewItems'
   | 'updateFeeConfig'
@@ -56,7 +54,7 @@ export function createSettingsSlice(
     overrides?: Partial<
       Pick<
         PortfolioStoreState,
-        'appLanguage' | 'displayCurrency' | 'usdCnyRate' | 'valuationMode'
+        'appLanguage' | 'displayCurrency' | 'usdCnyRate'
       >
     >,
   ) => {
@@ -66,7 +64,6 @@ export function createSettingsSlice(
         appLanguage: overrides?.appLanguage ?? state.appLanguage,
         displayCurrency: overrides?.displayCurrency ?? state.displayCurrency,
         usdCnyRate: overrides?.usdCnyRate ?? state.usdCnyRate,
-        valuationMode: overrides?.valuationMode ?? state.valuationMode,
         primaryValuationPlatform: state.primaryValuationPlatform,
         dictionary: state.dictionary,
         assets: state.assets,
@@ -137,30 +134,6 @@ export function createSettingsSlice(
       } finally {
         set({ isRefreshingFxRate: false });
       }
-    },
-
-    setValuationMode: (mode) => {
-      if (mode === get().valuationMode) return;
-      saveAppSetting('valuation_mode', mode);
-      const state = get();
-      if (!state.summary) {
-        get().refresh();
-        return;
-      }
-      const terminalItemsValue =
-        mode === 'FLOOR'
-          ? state.summary.buckets.activeItemsFloorCents
-          : state.summary.buckets.activeItemsLiquidationCents;
-      const terminalValueCents =
-        terminalItemsValue + state.summary.buckets.pendingRentCents;
-      const xirrFlows = buildPortfolioXirrCashflows(
-        state.cashflows,
-        terminalValueCents,
-        state.lastRefreshedAt,
-      );
-      const portfolioXirr = calculateXirr(xirrFlows);
-      set({ valuationMode: mode, portfolioXirr });
-      pushWidgets({ valuationMode: mode });
     },
 
     setPrimaryValuationPlatform: (platform) => {

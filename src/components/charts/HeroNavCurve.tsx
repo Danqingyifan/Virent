@@ -8,12 +8,10 @@ import {
 } from 'react-native';
 import Svg, { Circle, Line, Path } from 'react-native-svg';
 import type { NavHistoryPoint } from '@/engine/navHistory';
-import type { ValuationMode } from '@/types/domain';
 import { COLORS, SPACING } from '@/theme/tokens';
 
 interface HeroNavCurveProps {
   points: readonly NavHistoryPoint[];
-  valuationMode: ValuationMode;
   startValueCents: number;
   accentColor: string;
   fullBleed?: boolean;
@@ -32,7 +30,6 @@ const MOVE_CANCEL_PX = 10;
 
 export function HeroNavCurve({
   points,
-  valuationMode,
   startValueCents,
   accentColor,
   fullBleed = false,
@@ -159,9 +156,7 @@ export function HeroNavCurve({
       return null;
     }
 
-    const values = points.map((p) =>
-      valuationMode === 'LIQUIDATION' ? p.navLiquidationCents : p.navFloorCents,
-    );
+    const values = points.map((p) => p.navFloorCents);
     const allVals = [...values, startValueCents];
     const rawMin = Math.min(...allVals);
     const rawMax = Math.max(...allVals);
@@ -185,7 +180,7 @@ export function HeroNavCurve({
       linePath,
       baselineY,
     };
-  }, [chartWidth, points, startValueCents, valuationMode]);
+  }, [chartWidth, points, startValueCents]);
 
   if (!geometry) {
     return null;

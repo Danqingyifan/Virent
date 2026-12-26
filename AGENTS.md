@@ -51,3 +51,7 @@ All releases follow **SemVer 2.0.0 (`MAJOR.MINOR.PATCH`)**:
 - **OTA vs. APK Build (`runtimeVersion.policy = "fingerprint"`)**:
   - Pure JS/TS `PATCH` or `MINOR` releases do **not** change the native fingerprint and may ship directly via EAS OTA (`npm run ota:prod`).
   - Any native change (`modules/`, `plugins/`, new native dependencies, icons, permissions, or Expo SDK upgrades) or major milestone APK release **must** increment `android.versionCode` in `app.json`, build a new APK (`npm run build:prod`), and publish it to GitHub Releases.
+- **Branching & GitHub Sync (`preview` + `main`)**:
+  - `main` strictly tracks **Production** releases (`production` EAS channel + annotated `vX.Y.Z` tags).
+  - `preview` tracks **Preview** test iterations (`preview` EAS channel, `APP_VARIANT=preview`). Every time a Preview version is bumped and pushed via OTA, immediately commit and push to `origin/preview`.
+  - Once verified and approved for production, merge `preview` into `main`, tag `vX.Y.Z`, push `main` + tag to `origin`, and publish the `production` EAS OTA.

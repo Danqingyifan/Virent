@@ -16,6 +16,7 @@ import type { AppLanguage } from '@/i18n/language';
 import { logDiag } from '@/utils/diagLogger';
 
 const CSQAQ_GOOD_ID_CACHE_KEY = 'csqaq_good_id_cache_v1';
+const KLINE_WEEKLY_BACKFILL_EPOCH_KEY = 'kline_weekly_backfill_epoch_v1';
 const HISTORY_FRESH_TTL_SEC = 24 * 60 * 60;
 const MIN_CACHED_POINTS = 7;
 
@@ -41,6 +42,8 @@ export interface HistorySyncResult {
 
 export interface HistorySyncOptions {
   force?: boolean;
+  /** Optional single canonicalId to sync only one item instead of the whole portfolio */
+  targetCanonicalId?: string;
   nowSec?: number;
   language?: AppLanguage;
   onProgress?: (progress: HistorySyncProgress) => void;
@@ -124,6 +127,9 @@ export async function syncHistoricalMarketPrices(
   }
 
   const targets = Array.from(weightByCanonical.entries())
+    .filter(([canonicalId]) =>
+      options.targetCanonicalId ? canonicalId === options.targetCanonicalId : true,
+    )
     .map(([canonicalId, weight]) => {
       const dict = dictMap.get(canonicalId);
       const marketHashName = dict?.marketHashName?.trim() ?? '';
@@ -141,6 +147,20 @@ export async function syncHistoricalMarketPrices(
   const goodIdCache = loadCsqaqGoodIdCache();
   let cacheDirty = false;
   let csqaqGoodIdsPrefetched = false;
+
+  // One-time backfill watermark so existing SteamDT daily-only caches automatically
+  // pull multi-year weekly (type=3) history on their first sync after upgrade.
+  let weeklyBackfillEpoch = 0;
+  if (steamDtKey) {
+    const rawEpoch = loadAppSetting(KLINE_WEEKLY_BACKFILL_EPOCH_KEY);
+    const parsedEpoch = rawEpoch ? Number.parseInt(rawEpoch, 10) : NaN;
+    if (Number.isFinite(parsedEpoch) && parsedEpoch > 0) {
+      weeklyBackfillEpoch = parsedEpoch;
+    } else {
+      weeklyBackfillEpoch = nowSec;
+      saveAppSetting(KLINE_WEEKLY_BACKFILL_EPOCH_KEY, String(nowSec));
+    }
+  }
 
   let fetchedItems = 0;
   let skippedCachedItems = 0;
@@ -166,8 +186,11 @@ export async function syncHistoricalMarketPrices(
 
       const target = targets[i];
       const cov = coverage[target.canonicalId];
+      const hasWeeklyBackfill =
+        !steamDtKey || (cov !== undefined && cov.lastFetchedAt >= weeklyBackfillEpoch);
       const isFresh =
         !options.force &&
+        hasWeeklyBackfill &&
         cov !== undefined &&
         cov.count >= MIN_CACHED_POINTS &&
         nowSec - cov.lastFetchedAt < HISTORY_FRESH_TTL_SEC;
@@ -215,8 +238,12 @@ export async function syncHistoricalMarketPrices(
             .slice(i)
             .filter((t) => {
               const tCov = coverage[t.canonicalId];
+              const tHasWeekly =
+                !steamDtKey ||
+                (tCov !== undefined && tCov.lastFetchedAt >= weeklyBackfillEpoch);
               const tFresh =
                 !options.force &&
+                tHasWeekly &&
                 tCov !== undefined &&
                 tCov.count >= MIN_CACHED_POINTS &&
                 nowSec - tCov.lastFetchedAt < HISTORY_FRESH_TTL_SEC;

@@ -40,8 +40,8 @@ export const DASHBOARD_WIDGET_CATALOG: DashboardWidgetMeta[] = [
     category: 'FINANCE',
     title: ['账户总净值', 'Total net asset value'],
     subtitle: [
-      '底价/秒出总净值、XIRR、在持本金、累计净租金与综合盈亏',
-      'Floor/quick-sale NAV, XIRR, active cost, net rent, and total P&L',
+      '账户总市值、XIRR、在持本金、累计净租金与综合盈亏',
+      'Market value, XIRR, active cost, net rent, and total P&L',
     ],
     defaultEnabled: true,
   },

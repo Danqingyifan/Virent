@@ -222,7 +222,6 @@ describe('Display currency (CNY / USD) formatting, persistence, FX adapter & wid
       appLanguage: 'en',
       displayCurrency: 'USD',
       usdCnyRate: 7.25,
-      valuationMode: 'FLOOR',
       primaryValuationPlatform: 'BUFF',
       dictionary,
       assets,

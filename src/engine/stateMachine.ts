@@ -1,14 +1,11 @@
-import { resolveSnapshotBid } from '@/engine/valuationBid';
 import {
   AssetRecord,
   AssetStatus,
   PlatformAccountRecord,
-  PlatformCode,
   PortfolioBucketBreakdown,
   PriceSnapshotRecord,
   RentalOrderRecord,
   SettledType,
-  ValuationPlatform,
 } from '@/types/domain';
 
 export interface StatusResolutionInput {
@@ -102,18 +99,11 @@ export function aggregatePortfolioBuckets(
   assets: AssetRecord[],
   priceMap: Record<string, PriceSnapshotRecord>,
   accounts: PlatformAccountRecord[],
-  sellFeeRate = 0.025,
-  withdrawFeeRate = 0.01,
-  resolveRates?: (platform?: PlatformCode | ValuationPlatform) => {
-    sellFeeRate: number;
-    withdrawFeeRate: number;
-  },
 ): PortfolioBucketBreakdown {
   let inInventoryCents = 0;
   let rentingCents = 0;
   let cooldownCents = 0;
   let activeItemsFloorCents = 0;
-  let activeItemsLiquidationCents = 0;
   let activeCount = 0;
   let settledCount = 0;
 
@@ -134,17 +124,8 @@ export function aggregatePortfolioBuckets(
       snapshot && snapshot.sellFloorCents > 0
         ? snapshot.sellFloorCents
         : asset.purchaseCostCents;
-    const { bidCents, bidPlatform } = resolveSnapshotBid(snapshot);
-    const { sellFeeRate: effSell, withdrawFeeRate: effWithdraw } = resolveRates
-      ? resolveRates(bidPlatform ?? snapshot?.primaryPlatform)
-      : { sellFeeRate, withdrawFeeRate };
-    const liqCents =
-      bidCents > 0
-        ? Math.round(bidCents * (1 - effSell) * (1 - effWithdraw))
-        : 0;
 
     activeItemsFloorCents += floorCents;
-    activeItemsLiquidationCents += liqCents;
 
     if (asset.status === 'RENTING') {
       rentingCents += floorCents;
@@ -175,7 +156,6 @@ export function aggregatePortfolioBuckets(
     rentingCents,
     cooldownCents,
     activeItemsFloorCents,
-    activeItemsLiquidationCents,
     activeCount,
     settledCount,
   };

@@ -757,7 +757,7 @@ describe('v1.0.1 Data Correctness & Flow Stability Suite', () => {
       updatedAt: NOW - 10 * DAY,
     };
 
-    // 1. Flat market in LIQUIDATION mode should report 0% delta (no fake bid-ask cliff)
+    // 1. Flat market should report 0% delta
     const mCosted = computeAssetMetrics(asset, [], quote, DEFAULT_FEE_CONFIG, NOW, 'BUFF');
     const movers = buildHoldingMovers({
       assets: [asset],
@@ -766,9 +766,6 @@ describe('v1.0.1 Data Correctness & Flow Stability Suite', () => {
         'ak-redline': [{ priceDate: '2025-09-20', sellFloorCents: 100000 }],
       },
       range: '1M',
-      valuationMode: 'LIQUIDATION',
-      feeConfig: DEFAULT_FEE_CONFIG,
-      primaryValuationPlatform: 'BUFF',
       nowSec: NOW,
     });
     expect(movers).toHaveLength(1);
@@ -861,20 +858,15 @@ describe('v1.0.1 Data Correctness & Flow Stability Suite', () => {
       itemPriceHistory: {
         'ak-redline': [{ priceDate: '2025-10-07', sellFloorCents: 100000 }],
       },
-      feeConfig: DEFAULT_FEE_CONFIG,
-      primaryValuationPlatform: 'BUFF',
       nowSec: NOW,
       currentNavFloorCents: 300000,
-      currentNavLiquidationCents: 250000,
       currentActiveCostCents: 100000,
       currentOpenPnlFloorCents: 0,
-      currentOpenPnlLiquidationCents: -13128,
     });
     const klinePt = navPts.find((p) => p.date === '2025-10-07');
     const snapPt = navPts.find((p) => p.date === '2025-10-08');
     expect(klinePt?.openPnlFloorCents).toBe(0);
-    // Recorded snapshot must subtract discounted cash (99000), not gross 100000
-    expect(snapPt?.openPnlLiquidationCents).toBe(86872 - 100000);
+    expect(snapPt?.openPnlFloorCents).toBe(0);
 
     // 6. Large-portfolio XIRR converges cleanly
     const largeXirr = calculateXirr([

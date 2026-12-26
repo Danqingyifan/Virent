@@ -11,8 +11,6 @@ export type TradingPlatformCode = 'BUFF' | 'UUYP' | 'C5' | 'ECO';
 
 export type ValuationPlatform = 'BUFF' | 'UUYP' | 'C5';
 
-export type ValuationMode = 'FLOOR' | 'LIQUIDATION';
-
 export type DisplayCurrency = 'CNY' | 'USD';
 
 export type AssetStatus =
@@ -253,7 +251,6 @@ export interface AssetComputedMetrics {
   paybackRatio: number | null; // 0..N, null if unlinked/zero cost
   daysToPayback: number | null;
   marketFloorValueCents: number;
-  liquidationNetValueCents: number;
   effectiveValueCents: number; // settledNetCents if settled, else marketFloorValueCents
   principalPnlCents: number | null;
   totalPnlCents: number | null;
@@ -302,7 +299,6 @@ export interface PortfolioBucketBreakdown {
   rentingCents: number; // RENTING
   cooldownCents: number; // COOLDOWN
   activeItemsFloorCents: number;
-  activeItemsLiquidationCents: number;
   activeCount: number;
   settledCount: number;
 }
@@ -326,19 +322,15 @@ export interface MonthlyRentPoint {
 export interface PortfolioSummary {
   buckets: PortfolioBucketBreakdown;
   navFloorCents: number;
-  navLiquidationCents: number;
   activeCostCents: number;
   totalHistoricalCostCents: number;
   principalUnrealizedPnlCents: number;
-  principalLiquidationPnlCents: number;
   settledRealizedPnlCents: number;
   cumNetRentCents: number;
   totalWithdrawFeesCents: number;
   totalComprehensivePnlCents: number;
-  totalComprehensiveLiquidationPnlCents: number;
   overallRealizedRentalApr: number | null;
   overallComprehensiveApr: number | null;
-  overallComprehensiveLiquidationApr: number | null;
   overallOccupancyRate: number;
   metricsByAssetId: Record<string, AssetComputedMetrics>;
   topPerformers: AssetComputedMetrics[];

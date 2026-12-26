@@ -38,7 +38,6 @@ function buildWidgetSource(
     | 'appLanguage'
     | 'displayCurrency'
     | 'usdCnyRate'
-    | 'valuationMode'
     | 'primaryValuationPlatform'
     | 'dictionary'
     | 'assets'
@@ -56,7 +55,6 @@ function buildWidgetSource(
     appLanguage: state.appLanguage,
     displayCurrency: state.displayCurrency,
     usdCnyRate: state.usdCnyRate,
-    valuationMode: state.valuationMode,
     primaryValuationPlatform: state.primaryValuationPlatform,
     dictionary: state.dictionary,
     assets: state.assets,
@@ -95,7 +93,6 @@ export const usePortfolioStore = create<PortfolioStoreState>((set, get) => ({
   usdCnyRate: DEFAULT_USD_CNY_RATE,
   usdCnyRateUpdatedAt: null,
   isRefreshingFxRate: false,
-  valuationMode: 'FLOOR',
   primaryValuationPlatform: 'BUFF',
   steamAccounts: [],
   steamImportNewItems: false,

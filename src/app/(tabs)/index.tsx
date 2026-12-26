@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   Platform,
   Pressable,
@@ -10,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import { Tabs, useRouter } from 'expo-router';
+import * as Updates from 'expo-updates';
 import { Ionicons } from '@expo/vector-icons';
 import { usePortfolioStore } from '@/stores/usePortfolioStore';
 import { useShallow } from 'zustand/react/shallow';
@@ -46,6 +48,11 @@ import { dashboardMessages as copy } from '@/i18n/messages/dashboard';
 import { navigationMessages as navCopy } from '@/i18n/messages/navigation';
 import { useTranslation } from '@/i18n/useTranslation';
 import { itemDisplayName } from '@/i18n/itemName';
+import { localizeErrorMessage } from '@/i18n/storedText';
+import {
+  applyAvailableOtaUpdate,
+  checkHasAvailableOtaUpdate,
+} from '@/utils/appVersionInfo';
 
 const CASH_PLATFORMS: TradingPlatformCode[] = ['BUFF', 'UUYP', 'C5', 'ECO'];
 
@@ -67,17 +74,14 @@ export default function DashboardScreen() {
     pendingConfirmOrders,
     summary,
     portfolioXirr,
-    valuationMode,
     primaryValuationPlatform,
     prices,
     dailyNavs,
     itemPriceHistory,
-    feeConfig,
     isDemoMode,
     isSyncingPrices,
     isSyncingHistory,
     historySyncProgress,
-    setValuationMode,
     initialize,
     refresh,
     syncLivePrices,
@@ -100,17 +104,14 @@ export default function DashboardScreen() {
       pendingConfirmOrders: s.pendingConfirmOrders,
       summary: s.summary,
       portfolioXirr: s.portfolioXirr,
-      valuationMode: s.valuationMode,
       primaryValuationPlatform: s.primaryValuationPlatform,
       prices: s.prices,
       dailyNavs: s.dailyNavs,
       itemPriceHistory: s.itemPriceHistory,
-      feeConfig: s.feeConfig,
       isDemoMode: s.isDemoMode,
       isSyncingPrices: s.isSyncingPrices,
       isSyncingHistory: s.isSyncingHistory,
       historySyncProgress: s.historySyncProgress,
-      setValuationMode: s.setValuationMode,
       initialize: s.initialize,
       refresh: s.refresh,
       syncLivePrices: s.syncLivePrices,
@@ -138,6 +139,46 @@ export default function DashboardScreen() {
   const [showFormulaInfo, setShowFormulaInfo] = useState(false);
   const [navRange, setNavRange] = useState<NavRangeKey>('1M');
   const [hasMarketApi, setHasMarketApi] = useState(false);
+  const { isUpdateAvailable, isUpdatePending } = Updates.useUpdates();
+  const [manualUpdateAvailable, setManualUpdateAvailable] = useState(false);
+  const [isApplyingUpdate, setIsApplyingUpdate] = useState(false);
+
+  const showUpdateAction =
+    Platform.OS !== 'web' &&
+    !__DEV__ &&
+    Updates.isEnabled &&
+    (isUpdateAvailable || isUpdatePending || manualUpdateAvailable);
+
+  // Silently check for OTA updates once on app launch
+  useEffect(() => {
+    let cancelled = false;
+    void checkHasAvailableOtaUpdate().then((available) => {
+      if (!cancelled && available) {
+        setManualUpdateAvailable(true);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handleApplyAvailableUpdate = useCallback(async () => {
+    if (isApplyingUpdate) return;
+    setIsApplyingUpdate(true);
+    try {
+      const res = await applyAvailableOtaUpdate(isUpdatePending, language);
+      if (res.status === 'UP_TO_DATE') {
+        setManualUpdateAvailable(false);
+      }
+    } catch (err) {
+      Alert.alert(
+        t(copy.otaUpdateFailedTitle),
+        localizeErrorMessage(language, err),
+      );
+    } finally {
+      setIsApplyingUpdate(false);
+    }
+  }, [isApplyingUpdate, isUpdatePending, language, t]);
 
   const enabledWidgetIds = useMemo(
     () => widgetLayout.filter((w) => w.enabled).map((w) => w.id),
@@ -210,6 +251,29 @@ export default function DashboardScreen() {
               color={COLORS.textSecondary}
             />
           </Pressable>
+          {showUpdateAction ? (
+            <Pressable
+              disabled={isApplyingUpdate}
+              onPress={() => void handleApplyAvailableUpdate()}
+              hitSlop={10}
+              style={styles.headerIconBtn}
+              accessibilityRole="button"
+              accessibilityLabel={t(copy.otaUpdateAvailable)}
+            >
+              {isApplyingUpdate ? (
+                <ActivityIndicator size="small" color={COLORS.green} />
+              ) : (
+                <View style={styles.updateIconWrap}>
+                  <Ionicons
+                    name="arrow-down-circle-outline"
+                    size={21}
+                    color={COLORS.green}
+                  />
+                  <View style={styles.updateDot} />
+                </View>
+              )}
+            </Pressable>
+          ) : null}
           <Pressable
             onPress={() => router.push('/settings')}
             hitSlop={10}
@@ -225,7 +289,14 @@ export default function DashboardScreen() {
           </Pressable>
         </View>
       ),
-    [isEditingLayout, router, t],
+    [
+      handleApplyAvailableUpdate,
+      isApplyingUpdate,
+      isEditingLayout,
+      router,
+      showUpdateAction,
+      t,
+    ],
   );
 
   const persistLayout = (next: DashboardWidgetConfigItem[]) => {
@@ -393,27 +464,21 @@ export default function DashboardScreen() {
       itemPriceHistory,
       rentalOrders,
       withdrawals,
-      feeConfig,
-      primaryValuationPlatform,
       nowSec: lastRefreshedAt,
       currentNavFloorCents: summary.navFloorCents,
-      currentNavLiquidationCents: summary.navLiquidationCents,
       currentActiveCostCents: summary.activeCostCents,
       currentCashTotalCents: summary.buckets.cashTotalCents,
       currentCumNetRentCents: summary.cumNetRentCents,
       currentOpenPnlFloorCents: summary.totalComprehensivePnlCents,
-      currentOpenPnlLiquidationCents: summary.totalComprehensiveLiquidationPnlCents,
     });
   }, [
     accounts,
     assets,
     dailyNavs,
-    feeConfig,
     itemPriceHistory,
     lastRefreshedAt,
     needNavHistory,
     prices,
-    primaryValuationPlatform,
     rentalOrders,
     summary,
     withdrawals,
@@ -424,10 +489,9 @@ export default function DashboardScreen() {
       selectNavHistoryRange(
         navHistory,
         navRange,
-        valuationMode,
         lastRefreshedAt,
       ),
-    [lastRefreshedAt, navHistory, navRange, valuationMode],
+    [lastRefreshedAt, navHistory, navRange],
   );
 
   const moversEnabled = enabledWidgetSet.has('HOLDINGS_MOVERS');
@@ -438,21 +502,15 @@ export default function DashboardScreen() {
       metricsByAssetId: summary.metricsByAssetId,
       itemPriceHistory,
       range: navRange,
-      valuationMode,
-      feeConfig,
-      primaryValuationPlatform,
       nowSec: lastRefreshedAt,
     });
   }, [
     assets,
-    feeConfig,
     itemPriceHistory,
     lastRefreshedAt,
     moversEnabled,
     navRange,
-    primaryValuationPlatform,
     summary,
-    valuationMode,
   ]);
 
   // Top 5 rental earners (gated behind TOP_EARNERS widget)
@@ -510,10 +568,7 @@ export default function DashboardScreen() {
     );
   }
 
-  const displayComprehensiveApr =
-    valuationMode === 'FLOOR'
-      ? summary.overallComprehensiveApr
-      : summary.overallComprehensiveLiquidationApr;
+  const displayComprehensiveApr = summary.overallComprehensiveApr;
 
   const renderWidget = (id: DashboardWidgetId) => {
     switch (id) {
@@ -522,8 +577,6 @@ export default function DashboardScreen() {
           <HeroNavSection
             summary={summary}
             portfolioXirr={portfolioXirr}
-            valuationMode={valuationMode}
-            onChangeValuationMode={setValuationMode}
             navRange={navRange}
             onChangeNavRange={setNavRange}
             periodStats={periodStats}
@@ -751,7 +804,6 @@ export default function DashboardScreen() {
           <NavTrendChart
             data={dailyNavs}
             history={navHistory}
-            valuationMode={valuationMode}
             nowSec={lastRefreshedAt}
           />
         );
@@ -1078,6 +1130,20 @@ const styles = StyleSheet.create({
   },
   headerIconBtn: {
     padding: 4,
+  },
+  updateIconWrap: {
+    position: 'relative',
+  },
+  updateDot: {
+    position: 'absolute',
+    top: -1,
+    right: -1,
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: COLORS.green,
+    borderWidth: 1.5,
+    borderColor: COLORS.bg,
   },
   demoBanner: {
     flexDirection: 'row',

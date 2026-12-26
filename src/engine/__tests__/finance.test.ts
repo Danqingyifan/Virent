@@ -10,7 +10,6 @@ import {
   getWithdrawFeeRateForPlatform,
   mergeTimeIntervalsToDays,
 } from '@/engine/finance';
-import { isSaneBuyBid } from '@/engine/valuationBid';
 import {
   AssetRecord,
   ItemDictionaryRecord,
@@ -148,9 +147,6 @@ describe('rental finance engine', () => {
     const expectedApr = ((11500 * 0.99) / 200000) * (365 / 100);
     expect(m.realizedRentalApr).toBeCloseTo(expectedApr, 6);
 
-    // Liquidation net = round(200000 * 0.975 * 0.99) = 193050
-    expect(m.liquidationNetValueCents).toBe(193050);
-
     // Total PnL = 11500 + (210000 - 200000) = 21500
     expect(m.totalPnlCents).toBe(21500);
   });
@@ -243,8 +239,6 @@ describe('rental finance engine', () => {
 
     // 2 active items * 210000 + 100000 cash = 520000
     expect(summary.navFloorCents).toBe(520000);
-    // Liquidation: cash 100000 * 0.99 = 99000 + 2 * round(200000 * 0.975 * 0.99) = 99000 + 386100 = 485100
-    expect(summary.navLiquidationCents).toBe(485100);
     expect(summary.settledRealizedPnlCents).toBe(30000);
     expect(summary.todoAlerts.some((t) => t.kind === 'UNLINKED_COST')).toBe(true);
     expect(summary.todoAlerts.some((t) => t.kind === 'COOLDOWN_READY')).toBe(true);
@@ -390,8 +384,6 @@ describe('rental finance engine', () => {
     };
 
     const m = computeAssetMetrics(asset, rentals, quotes['skin-uuyp'], feeConfig, NOW);
-    // UUYP liquidation: round(200000 * 0.98 * 0.995) = 195020
-    expect(m.liquidationNetValueCents).toBe(195020);
     // After-withdraw rent: 10000 * 0.995 + 10000 * 0.98 = 19750
     const expectedApr = (19750 / 200000) * (365 / 100);
     expect(m.realizedRentalApr).toBeCloseTo(expectedApr, 6);
@@ -405,9 +397,6 @@ describe('rental finance engine', () => {
       NOW,
       'BUFF',
     );
-    // Cash liq: BUFF 100000*0.99 (99000) + C5 100000*0.98 (98000) = 197000
-    // Item liq: 195020 -> total 392020
-    expect(summary.navLiquidationCents).toBe(392020);
     expect(summary.overallRealizedRentalApr).toBeCloseTo(expectedApr, 6);
   });
 
@@ -989,7 +978,7 @@ describe('rental finance engine', () => {
     ).toBe(500000);
   });
 
-  it('falls back to another RMB platform buy bid and applies that platform fee rates', () => {
+  it('selects preferred RMB platform sell floor and ignores legacy Steam quotes', () => {
     const quotes = {
       BUFF: {
         platform: 'BUFF' as const,
@@ -1001,66 +990,6 @@ describe('rental finance engine', () => {
         platform: 'UUYP' as const,
         sellFloorCents: 320,
         buyBidCents: 290,
-        updatedAt: NOW,
-      },
-    };
-    const picked = selectBestPlatformQuote(quotes, 'BUFF');
-    expect(picked).toEqual({
-      platform: 'BUFF',
-      sellFloorCents: 318,
-      buyBidCents: 290,
-    });
-
-    const snapshot: PriceSnapshotRecord = {
-      canonicalId: 'ak47-vulcan-mw',
-      primaryPlatform: 'BUFF',
-      sellFloorCents: 318,
-      buyBidCents: 0,
-      platformPrices: quotes,
-      providerSource: 'STEAMDT',
-      fetchedAt: NOW,
-    };
-
-    const asset = makeAsset({ purchaseCostCents: 500 });
-    const metrics = computeAssetMetrics(
-      asset,
-      [],
-      snapshot,
-      DEFAULT_FEE_CONFIG,
-      NOW,
-    );
-    // UUYP sell fee 2%, withdraw fee 1% -> round(290 * 0.98 * 0.99) = 281
-    expect(metrics.liquidationNetValueCents).toBe(281);
-
-    const summary = computePortfolioSummary(
-      [asset],
-      {},
-      { 'ak47-vulcan-mw': snapshot },
-      [],
-      DEFAULT_FEE_CONFIG,
-      NOW,
-    );
-    expect(summary.navLiquidationCents).toBe(281);
-  });
-
-  it('reports 0 liquidation value when no cash platform has a buy bid and ignores legacy Steam quotes', () => {
-    const quotes = {
-      BUFF: {
-        platform: 'BUFF' as const,
-        sellFloorCents: 318,
-        buyBidCents: null,
-        updatedAt: NOW,
-      },
-      UUYP: {
-        platform: 'UUYP' as const,
-        sellFloorCents: 315,
-        buyBidCents: null,
-        updatedAt: NOW,
-      },
-      C5: {
-        platform: 'C5' as const,
-        sellFloorCents: 320,
-        buyBidCents: null,
         updatedAt: NOW,
       },
     };
@@ -1083,134 +1012,9 @@ describe('rental finance engine', () => {
         'BUFF',
       ),
     ).toBeNull();
-
-    const snapshot: PriceSnapshotRecord = {
-      canonicalId: 'ak47-vulcan-mw',
-      primaryPlatform: 'BUFF',
-      sellFloorCents: 318,
-      buyBidCents: 0,
-      platformPrices: quotes,
-      providerSource: 'STEAMDT',
-      fetchedAt: NOW,
-    };
-
-    const asset = makeAsset({ purchaseCostCents: 500 });
-    const metrics = computeAssetMetrics(
-      asset,
-      [],
-      snapshot,
-      DEFAULT_FEE_CONFIG,
-      NOW,
-    );
-    expect(metrics.liquidationNetValueCents).toBe(0);
   });
 
-  it('skips abnormal custom buy bids above sell floor and falls back to normal platform bid', () => {
-    // Mirrors verified live SteamDT Vice Gloves (FT) quotes where C5/UUYP bids exceed lowest ask
-    const quotes = {
-      C5: {
-        platform: 'C5' as const,
-        sellFloorCents: 245500,
-        buyBidCents: 340000,
-        updatedAt: NOW,
-      },
-      UUYP: {
-        platform: 'UUYP' as const,
-        sellFloorCents: 249000,
-        buyBidCents: 430000,
-        updatedAt: NOW,
-      },
-      BUFF: {
-        platform: 'BUFF' as const,
-        sellFloorCents: 245000,
-        buyBidCents: 241000,
-        updatedAt: NOW,
-      },
-    };
-
-    expect(selectBestPlatformQuote(quotes, 'C5')).toEqual({
-      platform: 'C5',
-      sellFloorCents: 245500,
-      buyBidCents: 241000,
-    });
-
-    const snapshot: PriceSnapshotRecord = {
-      canonicalId: 'gloves-vice-ft',
-      primaryPlatform: 'C5',
-      sellFloorCents: 245500,
-      buyBidCents: 340000,
-      platformPrices: quotes,
-      providerSource: 'STEAMDT',
-      fetchedAt: NOW,
-    };
-    const asset = makeAsset({ canonicalId: 'gloves-vice-ft', purchaseCostCents: 260000 });
-    const metrics = computeAssetMetrics(
-      asset,
-      [],
-      snapshot,
-      DEFAULT_FEE_CONFIG,
-      NOW,
-    );
-    // Falls back to BUFF bid (241000) with BUFF sell fee 2.5% and withdraw fee 1% -> round(241000 * 0.975 * 0.99) = 232625
-    expect(metrics.liquidationNetValueCents).toBe(232625);
-
-    // When every platform's bid exceeds its own sell floor, treat as no sane bid (0)
-    const allAbnormalSnapshot: PriceSnapshotRecord = {
-      canonicalId: 'gloves-vice-ft',
-      primaryPlatform: 'C5',
-      sellFloorCents: 245500,
-      buyBidCents: 340000,
-      platformPrices: {
-        C5: quotes.C5,
-        UUYP: quotes.UUYP,
-      },
-      providerSource: 'STEAMDT',
-      fetchedAt: NOW,
-    };
-    expect(
-      computeAssetMetrics(asset, [], allAbnormalSnapshot, DEFAULT_FEE_CONFIG, NOW)
-        .liquidationNetValueCents,
-    ).toBe(0);
-
-    // Fallback path when platformPrices is empty also rejects buyBid > sellFloor
-    const flatAbnormalSnapshot: PriceSnapshotRecord = {
-      canonicalId: 'gloves-vice-ft',
-      primaryPlatform: 'C5',
-      sellFloorCents: 245500,
-      buyBidCents: 340000,
-      platformPrices: {},
-      providerSource: 'STEAMDT',
-      fetchedAt: NOW,
-    };
-    expect(
-      computeAssetMetrics(asset, [], flatAbnormalSnapshot, DEFAULT_FEE_CONFIG, NOW)
-        .liquidationNetValueCents,
-    ).toBe(0);
-
-    const summary = computePortfolioSummary(
-      [asset],
-      {},
-      { 'ak47-vulcan-mw': snapshot },
-      [],
-      DEFAULT_FEE_CONFIG,
-      NOW,
-    );
-    expect(summary.navLiquidationCents).toBe(0);
-  });
-
-  it('reports 0 liquidation value when market quote is completely missing', () => {
-    const asset = makeAsset({ purchaseCostCents: 500 });
-    const metrics = computeAssetMetrics(
-      asset,
-      [],
-      undefined,
-      DEFAULT_FEE_CONFIG,
-      NOW,
-    );
-    expect(metrics.liquidationNetValueCents).toBe(0);
-  });
-
-  it('excludes frozenBalanceCents from navLiquidationCents consistently with cashTotalCents and navFloorCents', () => {
+  it('excludes frozenBalanceCents from cashTotalCents and navFloorCents', () => {
     const accounts: PlatformAccountRecord[] = [
       {
         id: 'UUYP',
@@ -1238,18 +1042,5 @@ describe('rental finance engine', () => {
     );
     expect(summary.buckets.cashTotalCents).toBe(60000);
     expect(summary.navFloorCents).toBe(60000);
-    expect(summary.navLiquidationCents).toBe(
-      Math.round(60000 * (1 - getWithdrawFeeRateForPlatform(DEFAULT_FEE_CONFIG, 'UUYP'))),
-    );
-    expect(summary.navLiquidationCents).toBeLessThanOrEqual(summary.navFloorCents);
-  });
-
-  it('validates buy bids with isSaneBuyBid', () => {
-    expect(isSaneBuyBid(241000, 245000)).toBe(true);
-    expect(isSaneBuyBid(245000, 245000)).toBe(true);
-    expect(isSaneBuyBid(340000, 245500)).toBe(false);
-    expect(isSaneBuyBid(0, 245500)).toBe(false);
-    expect(isSaneBuyBid(null, 245500)).toBe(false);
-    expect(isSaneBuyBid(15000, null)).toBe(true);
   });
 });

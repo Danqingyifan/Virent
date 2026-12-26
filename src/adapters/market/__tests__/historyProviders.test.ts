@@ -14,6 +14,7 @@ import {
   upsertItemPriceHistory,
 } from '@/db/repositories/portfolioRepo';
 import {
+  fetchSteamDtItemHistory,
   parseCsqaqChartPayload,
   parseSteamDtKlinePayload,
   prefetchCsqaqGoodIds,
@@ -320,5 +321,72 @@ describe('Historical K-line providers & incremental sync', () => {
       { priceDate: '2026-12-02', sellFloorCents: 10500 },
       { priceDate: '2026-12-03', sellFloorCents: 11200 },
     ]);
+  });
+
+  it('merges SteamDT weekly (type=3) long history before the daily (type=2) window and keeps weekly failures non-fatal', async () => {
+    const requestedTypes: number[] = [];
+    const fetchMock = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body ?? '{}')) as { type?: number };
+      requestedTypes.push(Number(body.type));
+      if (body.type === 2) {
+        return jsonRes({
+          success: true,
+          data: [
+            { date: '2025-12-26', close: 200 },
+            { date: '2026-06-01', close: 250 },
+            { date: '2026-12-25', close: 210 },
+          ],
+        });
+      }
+      if (body.type === 3) {
+        return jsonRes({
+          success: true,
+          data: [
+            { date: '2024-05-08', close: 180 },
+            { date: '2025-09-19', close: 545.7 },
+            // Overlapping/newer weekly points inside the daily window must not override daily closes
+            { date: '2025-12-26', close: 999 },
+            { date: '2026-03-01', close: 888 },
+          ],
+        });
+      }
+      return jsonRes({ success: true, data: [] });
+    });
+
+    const merged = await fetchSteamDtItemHistory({
+      apiKey: 'sdt-test',
+      marketHashName: '★ Nomad Knife | Slaughter (Factory New)',
+      primaryPlatform: 'BUFF',
+      fetchImpl: fetchMock as unknown as typeof fetch,
+    });
+
+    expect(requestedTypes).toEqual([2, 3]);
+    expect(merged).toEqual([
+      { priceDate: '2024-05-08', sellFloorCents: 18000 },
+      { priceDate: '2025-09-19', sellFloorCents: 54570 },
+      { priceDate: '2025-12-26', sellFloorCents: 20000 },
+      { priceDate: '2026-06-01', sellFloorCents: 25000 },
+      { priceDate: '2026-12-25', sellFloorCents: 21000 },
+    ]);
+
+    // Weekly request failure stays non-fatal and preserves the daily series
+    const partialFailMock = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body ?? '{}')) as { type?: number };
+      if (body.type === 2) {
+        return jsonRes({
+          success: true,
+          data: [{ date: '2026-12-25', close: 210 }],
+        });
+      }
+      return jsonRes({ success: false, errorMsg: 'weekly temporarily unavailable' });
+    });
+
+    const fallbackDaily = await fetchSteamDtItemHistory({
+      apiKey: 'sdt-test',
+      marketHashName: '★ Nomad Knife | Slaughter (Factory New)',
+      primaryPlatform: 'BUFF',
+      fetchImpl: partialFailMock as unknown as typeof fetch,
+    });
+    expect(fallbackDaily).toEqual([{ priceDate: '2026-12-25', sellFloorCents: 21000 }]);
   });
 });

@@ -1,8 +1,4 @@
-import {
-  getSellFeeRateForPlatform,
-  getWithdrawFeeRateForPlatform,
-} from '@/engine/platformFees';
-import { resolveSnapshotBid } from '@/engine/valuationBid';
+import { getWithdrawFeeRateForPlatform } from '@/engine/platformFees';
 import type {
   AssetComputedMetrics,
   AssetRecord,
@@ -168,24 +164,6 @@ export function computeAssetMetrics(
       : quote && quote.sellFloorCents > 0
         ? quote.sellFloorCents
         : asset.purchaseCostCents;
-  const { bidCents, bidPlatform } = resolveSnapshotBid(quote);
-  const effectivePlatform =
-    bidPlatform ?? quote?.primaryPlatform ?? fallbackPlatform;
-  const effSellFeeRate = getSellFeeRateForPlatform(feeConfig, effectivePlatform);
-  const effWithdrawFeeRate = getWithdrawFeeRateForPlatform(
-    feeConfig,
-    effectivePlatform,
-  );
-  const liquidationNetValueCents =
-    asset.status === 'SETTLED'
-      ? asset.settledNetCents ?? 0
-      : bidCents > 0
-        ? Math.round(
-            bidCents *
-              (1 - effSellFeeRate) *
-              (1 - effWithdrawFeeRate),
-          )
-        : 0;
 
   const effectiveValueCents =
     asset.status === 'SETTLED'
@@ -233,7 +211,6 @@ export function computeAssetMetrics(
     paybackRatio,
     daysToPayback,
     marketFloorValueCents,
-    liquidationNetValueCents,
     effectiveValueCents,
     principalPnlCents,
     totalPnlCents,

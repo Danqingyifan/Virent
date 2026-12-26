@@ -77,12 +77,8 @@ export function buildDerivedState(nowSec: number) {
     realizedWithdrawFeeCents,
   );
 
-  const terminalItemsValue =
-    snap.valuationMode === 'FLOOR'
-      ? summary.buckets.activeItemsFloorCents
-      : summary.buckets.activeItemsLiquidationCents;
   const terminalValueCents =
-    terminalItemsValue + summary.buckets.pendingRentCents;
+    summary.buckets.activeItemsFloorCents + summary.buckets.pendingRentCents;
 
   const xirrFlows = buildPortfolioXirrCashflows(
     snap.cashflows,
@@ -104,7 +100,7 @@ export function buildDerivedState(nowSec: number) {
       totalCostCents: summary.activeCostCents,
       cumNetRentCents: summary.cumNetRentCents,
       navFloorCents: summary.navFloorCents,
-      navLiquidationCents: summary.navLiquidationCents,
+      navLiquidationCents: summary.navFloorCents,
       createdAt: nowSec,
     };
     const existingIdx = dailyNavs.findIndex((n) => n.snapshotDate === todayStr);
@@ -153,7 +149,6 @@ export function buildDerivedState(nowSec: number) {
     displayCurrency: snap.displayCurrency,
     usdCnyRate: snap.usdCnyRate,
     usdCnyRateUpdatedAt: snap.usdCnyRateUpdatedAt,
-    valuationMode: snap.valuationMode,
     primaryValuationPlatform: snap.primaryValuationPlatform,
     steamAccounts: snap.steamAccounts,
     steamImportNewItems: snap.settingsMap.get('steam_import_new_items') === 'true',

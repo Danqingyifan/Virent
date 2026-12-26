@@ -1,8 +1,4 @@
 import { computeAssetMetrics } from '@/engine/finance/assetMetrics';
-import {
-  getSellFeeRateForPlatform,
-  getWithdrawFeeRateForPlatform,
-} from '@/engine/platformFees';
 import { buildPortfolioTodoAlerts } from '@/engine/portfolioAlerts';
 import { aggregatePortfolioBuckets } from '@/engine/stateMachine';
 import {
@@ -74,28 +70,9 @@ export function computePortfolioSummary(
     assets,
     quotesByCanonical,
     accounts,
-    feeConfig.sellFeeRate,
-    feeConfig.withdrawFeeRate,
-    (platform) => ({
-      sellFeeRate: getSellFeeRateForPlatform(
-        feeConfig,
-        platform ?? primaryValuationPlatform,
-      ),
-      withdrawFeeRate: getWithdrawFeeRateForPlatform(
-        feeConfig,
-        platform ?? primaryValuationPlatform,
-      ),
-    }),
   );
 
   const navFloorCents = buckets.cashTotalCents + buckets.activeItemsFloorCents;
-  const cashLiquidationCents = accounts.reduce((sum, acc) => {
-    const accCash = acc.availableBalanceCents + acc.pendingRentCents;
-    const wdRate = getWithdrawFeeRateForPlatform(feeConfig, acc.platform);
-    return sum + Math.round(accCash * (1 - wdRate));
-  }, 0);
-  const navLiquidationCents =
-    cashLiquidationCents + buckets.activeItemsLiquidationCents;
 
   const metricsByAssetId: Record<string, AssetComputedMetrics> = {};
   const allRentals: RentalOrderRecord[] = [];
@@ -103,7 +80,6 @@ export function computePortfolioSummary(
   let activeCostCents = 0;
   let totalHistoricalCostCents = 0;
   let principalUnrealizedPnlCents = 0;
-  let principalLiquidationPnlCents = 0;
   let settledRealizedPnlCents = 0;
   let cumNetRentCents = 0;
   let costedCumNetRentCents = 0;
@@ -146,8 +122,6 @@ export function computePortfolioSummary(
     } else {
       if (asset.purchaseCostCents > 0) {
         activeCostCents += asset.purchaseCostCents;
-        principalLiquidationPnlCents +=
-          metrics.liquidationNetValueCents - asset.purchaseCostCents;
       }
       if (metrics.principalPnlCents !== null) {
         principalUnrealizedPnlCents += metrics.principalPnlCents;
@@ -164,20 +138,10 @@ export function computePortfolioSummary(
     principalUnrealizedPnlCents +
     settledRealizedPnlCents -
     totalWithdrawFeesCents;
-  const totalComprehensiveLiquidationPnlCents =
-    cumNetRentCents +
-    principalLiquidationPnlCents +
-    settledRealizedPnlCents -
-    totalWithdrawFeesCents;
 
   const costedComprehensivePnlCents =
     costedCumNetRentCents +
     principalUnrealizedPnlCents +
-    settledRealizedPnlCents -
-    totalWithdrawFeesCents;
-  const costedComprehensiveLiquidationPnlCents =
-    costedCumNetRentCents +
-    principalLiquidationPnlCents +
     settledRealizedPnlCents -
     totalWithdrawFeesCents;
 
@@ -195,12 +159,6 @@ export function computePortfolioSummary(
   const overallComprehensiveApr =
     totalHistoricalCostCents > 0 && avgWeightedDays > 0
       ? (costedComprehensivePnlCents / totalHistoricalCostCents) *
-        (365 / avgWeightedDays)
-      : null;
-
-  const overallComprehensiveLiquidationApr =
-    totalHistoricalCostCents > 0 && avgWeightedDays > 0
-      ? (costedComprehensiveLiquidationPnlCents / totalHistoricalCostCents) *
         (365 / avgWeightedDays)
       : null;
 
@@ -239,19 +197,15 @@ export function computePortfolioSummary(
   return {
     buckets,
     navFloorCents,
-    navLiquidationCents,
     activeCostCents,
     totalHistoricalCostCents,
     principalUnrealizedPnlCents,
-    principalLiquidationPnlCents,
     settledRealizedPnlCents,
     cumNetRentCents,
     totalWithdrawFeesCents,
     totalComprehensivePnlCents,
-    totalComprehensiveLiquidationPnlCents,
     overallRealizedRentalApr,
     overallComprehensiveApr,
-    overallComprehensiveLiquidationApr,
     overallOccupancyRate,
     metricsByAssetId,
     topPerformers,

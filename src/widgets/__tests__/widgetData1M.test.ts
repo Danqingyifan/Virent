@@ -150,7 +150,6 @@ describe('Desktop holdings widget 1M data & native config plugin', () => {
 
     const snapshot = buildWidgetSnapshotFromState({
       appLanguage: 'en',
-      valuationMode: 'FLOOR',
       primaryValuationPlatform: 'C5',
       dictionary,
       assets,

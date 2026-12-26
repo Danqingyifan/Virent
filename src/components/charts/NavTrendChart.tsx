@@ -13,7 +13,7 @@ import {
   type NavRangeKey,
   selectNavHistoryRange,
 } from '@/engine/navHistory';
-import { PortfolioDailyNavRecord, ValuationMode } from '@/types/domain';
+import { PortfolioDailyNavRecord } from '@/types/domain';
 import { formatCents } from '@/engine/finance';
 import { COLORS, RADIUS, SPACING } from '@/theme/tokens';
 import { chartsMessages as copy } from '@/i18n/messages/charts';
@@ -22,7 +22,6 @@ import { useTranslation } from '@/i18n/useTranslation';
 interface NavTrendChartProps {
   data: PortfolioDailyNavRecord[];
   history?: readonly NavHistoryPoint[];
-  valuationMode: ValuationMode;
   nowSec?: number;
 }
 
@@ -34,7 +33,6 @@ const PAD_BOTTOM = 16;
 export function NavTrendChart({
   data,
   history,
-  valuationMode,
   nowSec,
 }: NavTrendChartProps) {
   const { language, t } = useTranslation();
@@ -46,7 +44,6 @@ export function NavTrendChart({
     return data.map((d) => ({
       date: d.snapshotDate,
       navFloorCents: d.navFloorCents,
-      navLiquidationCents: d.navLiquidationCents,
       costBasisCents: d.totalCostCents,
       isRecordedSnapshot: true,
     }));
@@ -55,8 +52,8 @@ export function NavTrendChart({
   const refNowSec = nowSec ?? fallbackNowSec;
 
   const periodStats = useMemo(
-    () => selectNavHistoryRange(normalizedHistory, range, valuationMode, refNowSec),
-    [normalizedHistory, range, refNowSec, valuationMode],
+    () => selectNavHistoryRange(normalizedHistory, range, refNowSec),
+    [normalizedHistory, range, refNowSec],
   );
 
   const sliced = periodStats.points;
@@ -75,9 +72,7 @@ export function NavTrendChart({
         };
       }
 
-      const navValues = sliced.map((d) =>
-        valuationMode === 'FLOOR' ? d.navFloorCents : d.navLiquidationCents,
-      );
+      const navValues = sliced.map((d) => d.navFloorCents);
       const costValues = sliced.map((d) => d.costBasisCents);
       const allValues = [...navValues, ...costValues];
 
@@ -118,7 +113,7 @@ export function NavTrendChart({
         startLabel: sliced[0].date.slice(5),
         endLabel: sliced[sliced.length - 1].date.slice(5),
       };
-    }, [sliced, valuationMode]);
+    }, [sliced]);
 
   return (
     <View style={styles.card}>
@@ -128,9 +123,7 @@ export function NavTrendChart({
           <View style={styles.legendRow}>
             <View style={styles.legendPill}>
               <View style={[styles.swatch, { backgroundColor: COLORS.accent }]} />
-              <Text style={styles.legendText}>
-                {valuationMode === 'FLOOR' ? t(copy.floorNav) : t(copy.quickSaleNav)}
-              </Text>
+              <Text style={styles.legendText}>{t(copy.floorNav)}</Text>
             </View>
             <View style={styles.legendPill}>
               <View

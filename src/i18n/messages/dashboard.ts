@@ -81,9 +81,6 @@ export const dashboardMessages = {
   sortDeltaDesc: ["赚得最多", "Top gain"],
   sortDeltaAsc: ["亏得最多", "Top loss"],
   sortNameAsc: ["按名称", "Name"],
-  floorNav: ["账户总净值 · 底价", "Net asset value · Floor"],
-  floor: ["底价", "Floor"],
-  liquidation: ["秒出", "Quick sale"],
   activeCost: ["在持本金", "Active cost basis"],
   unrealizedPnl: ["本金浮盈", "Unrealized P&L"],
   totalPnl: ["综合总盈亏", "Total P&L"],
@@ -109,5 +106,7 @@ export const dashboardMessages = {
     "3. 含涨跌综合年化：(累计净租金 + 本金涨跌浮盈亏) ÷ 购入总成本 × (365 ÷ 持有天数)，用于评估“租金有没有跑赢饰品跌价”。",
     "3. Total APR = (cumulative net rent + unrealized P&L) ÷ purchase cost × (365 ÷ days held). This shows how rent and changes in item value contribute to overall returns.",
   ],
+  otaUpdateAvailable: ["有新版本可用，点击更新", "Update available — tap to install"],
+  otaUpdateFailedTitle: ["更新失败", "Update failed"],
   gotIt: ["明白了", "Got it"],
 } as const;

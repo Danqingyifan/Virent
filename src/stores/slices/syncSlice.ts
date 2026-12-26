@@ -40,6 +40,7 @@ type SyncSlice = Pick<
   PortfolioStoreState,
   | 'syncLivePrices'
   | 'syncPriceHistory'
+  | 'syncItemPriceHistory'
   | 'stopHistorySync'
   | 'addSteamAccount'
   | 'updateSteamAccount'
@@ -112,6 +113,17 @@ export function createSyncSlice(
         historyStopRequested = false;
         set({ isSyncingHistory: false, historySyncProgress: null });
       }
+    },
+
+    syncItemPriceHistory: async (canonicalId: string) => {
+      const result = await syncHistoricalMarketPrices({
+        force: true,
+        targetCanonicalId: canonicalId,
+        language: get().appLanguage,
+        onBatchSaved: () => set({ itemPriceHistory: loadAllItemPriceHistory() }),
+      });
+      set({ itemPriceHistory: loadAllItemPriceHistory() });
+      return result;
     },
 
     syncLivePrices: async (force = false) => {

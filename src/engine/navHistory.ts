@@ -1,17 +1,10 @@
 import type { ItemPriceHistoryPoint } from '@/db/repositories/priceHistoryRepo';
-import {
-  getSellFeeRateForPlatform,
-  getWithdrawFeeRateForPlatform,
-} from '@/engine/platformFees';
 import type {
   AssetRecord,
-  FeeConfig,
   PlatformAccountRecord,
   PortfolioDailyNavRecord,
   PriceSnapshotRecord,
   RentalOrderRecord,
-  ValuationMode,
-  ValuationPlatform,
   WithdrawalRecord,
 } from '@/types/domain';
 
@@ -21,11 +14,9 @@ export const NAV_RANGE_KEYS: NavRangeKey[] = ['1W', '1M', '3M', 'YTD', '1Y', 'MA
 export interface NavHistoryPoint {
   date: string; // 'YYYY-MM-DD'
   navFloorCents: number;
-  navLiquidationCents: number;
   costBasisCents: number;
   cumNetRentCents?: number;
   openPnlFloorCents?: number;
-  openPnlLiquidationCents?: number;
   isRecordedSnapshot: boolean;
 }
 
@@ -134,16 +125,12 @@ export interface BuildNavHistoryParams {
   itemPriceHistory?: Record<string, readonly ItemPriceHistoryPoint[]>;
   rentalOrders?: readonly RentalOrderRecord[];
   withdrawals?: readonly WithdrawalRecord[];
-  feeConfig: FeeConfig;
-  primaryValuationPlatform?: ValuationPlatform;
   nowSec: number;
   currentNavFloorCents?: number;
-  currentNavLiquidationCents?: number;
   currentActiveCostCents?: number;
   currentCashTotalCents?: number;
   currentCumNetRentCents?: number;
   currentOpenPnlFloorCents?: number;
-  currentOpenPnlLiquidationCents?: number;
 }
 
 /**
@@ -163,16 +150,12 @@ export function buildPortfolioNavHistory(
     itemPriceHistory,
     rentalOrders,
     withdrawals,
-    feeConfig,
-    primaryValuationPlatform,
     nowSec,
     currentNavFloorCents,
-    currentNavLiquidationCents,
     currentActiveCostCents,
     currentCashTotalCents,
     currentCumNetRentCents,
     currentOpenPnlFloorCents,
-    currentOpenPnlLiquidationCents,
   } = params;
 
   const todayKey = toLocalDateKey(nowSec);
@@ -213,22 +196,10 @@ export function buildPortfolioNavHistory(
         .sort((a, b) => a.withdrawTime - b.withdrawTime)
     : [];
 
-  const withdrawFeeRate = getWithdrawFeeRateForPlatform(
-    feeConfig,
-    primaryValuationPlatform,
-  );
   let accountsCashFloorCents = 0;
-  let accountsCashLiqCents = 0;
   for (const acc of accounts) {
-    const raw = acc.availableBalanceCents + acc.pendingRentCents;
-    accountsCashFloorCents += raw;
-    const wdRate = getWithdrawFeeRateForPlatform(feeConfig, acc.platform);
-    accountsCashLiqCents += Math.round(raw * (1 - wdRate));
+    accountsCashFloorCents += acc.availableBalanceCents + acc.pendingRentCents;
   }
-  const cashLiqRatio =
-    accountsCashFloorCents > 0
-      ? accountsCashLiqCents / accountsCashFloorCents
-      : 1 - withdrawFeeRate;
 
   const hasAnyKlineData = Boolean(
     itemPriceHistory &&
@@ -258,16 +229,12 @@ export function buildPortfolioNavHistory(
         wCursor += 1;
       }
       const activeFloor = row.inInventoryValCents + row.rentingValCents + row.cooldownValCents;
-      const estCashLiq = Math.round(row.cashTotalCents * cashLiqRatio);
-      const activeLiq = Math.max(0, row.navLiquidationCents - estCashLiq);
       map.set(row.snapshotDate, {
         date: row.snapshotDate,
         navFloorCents: row.navFloorCents,
-        navLiquidationCents: row.navLiquidationCents,
         costBasisCents: row.totalCostCents,
         cumNetRentCents: row.cumNetRentCents,
         openPnlFloorCents: activeFloor - row.totalCostCents + row.cumNetRentCents + sPnl - wFee,
-        openPnlLiquidationCents: activeLiq - row.totalCostCents + row.cumNetRentCents + sPnl - wFee,
         isRecordedSnapshot: true,
       });
     }
@@ -275,11 +242,9 @@ export function buildPortfolioNavHistory(
       map.set(todayKey, {
         date: todayKey,
         navFloorCents: currentNavFloorCents,
-        navLiquidationCents: currentNavLiquidationCents ?? currentNavFloorCents,
         costBasisCents: currentActiveCostCents ?? 0,
         cumNetRentCents: currentCumNetRentCents,
         openPnlFloorCents: currentOpenPnlFloorCents,
-        openPnlLiquidationCents: currentOpenPnlLiquidationCents,
         isRecordedSnapshot: true,
       });
     }
@@ -340,12 +305,9 @@ export function buildPortfolioNavHistory(
           {
             date: todayKey,
             navFloorCents: currentNavFloorCents,
-            navLiquidationCents:
-              currentNavLiquidationCents ?? currentNavFloorCents,
             costBasisCents: currentActiveCostCents ?? 0,
             cumNetRentCents: currentCumNetRentCents,
             openPnlFloorCents: currentOpenPnlFloorCents,
-            openPnlLiquidationCents: currentOpenPnlLiquidationCents,
             isRecordedSnapshot: true,
           },
         ]
@@ -364,13 +326,6 @@ export function buildPortfolioNavHistory(
   // Baseline wallet cash for unrecorded historical days.
   const cashFloorBaselineCents =
     earliestRecordedCashCents ?? currentCashTotalCents ?? accountsCashFloorCents;
-  const cashLiqBaselineCents = Math.round(cashFloorBaselineCents * cashLiqRatio);
-
-  const sellFeeRate = getSellFeeRateForPlatform(
-    feeConfig,
-    primaryValuationPlatform,
-  );
-  const liqFactor = (1 - sellFeeRate) * (1 - withdrawFeeRate);
 
   const points: NavHistoryPoint[] = [];
   const cursorDate = parseLocalDateStart(startDateKey);
@@ -416,13 +371,11 @@ export function buildPortfolioNavHistory(
       points.push({
         date: cursorKey,
         navFloorCents: currentNavFloorCents,
-        navLiquidationCents: currentNavLiquidationCents ?? currentNavFloorCents,
         costBasisCents: currentActiveCostCents ?? 0,
         cumNetRentCents:
           currentCumNetRentCents ??
           (sortedRentals.length > 0 ? runningCumNetRentCents : undefined),
         openPnlFloorCents: currentOpenPnlFloorCents,
-        openPnlLiquidationCents: currentOpenPnlLiquidationCents,
         isRecordedSnapshot: true,
       });
     } else {
@@ -432,15 +385,9 @@ export function buildPortfolioNavHistory(
           recorded.inInventoryValCents +
           recorded.rentingValCents +
           recorded.cooldownValCents;
-        const estCashLiq = Math.round(recorded.cashTotalCents * cashLiqRatio);
-        const activeLiq = Math.max(
-          0,
-          recorded.navLiquidationCents - estCashLiq,
-        );
         points.push({
           date: cursorKey,
           navFloorCents: recorded.navFloorCents,
-          navLiquidationCents: recorded.navLiquidationCents,
           costBasisCents: recorded.totalCostCents,
           cumNetRentCents: recorded.cumNetRentCents,
           openPnlFloorCents:
@@ -449,19 +396,11 @@ export function buildPortfolioNavHistory(
             recorded.cumNetRentCents +
             runningSettledPnlCents -
             runningWithdrawFeeCents,
-          openPnlLiquidationCents:
-            activeLiq -
-            recorded.totalCostCents +
-            recorded.cumNetRentCents +
-            runningSettledPnlCents -
-            runningWithdrawFeeCents,
           isRecordedSnapshot: true,
         });
       } else {
         let activeItemsFloorCents = 0;
-        let activeItemsLiqCents = 0;
         let costedItemsFloorCents = 0;
-        let costedItemsLiqCents = 0;
         let costCents = 0;
         let ownedCount = 0;
         let pricedCount = 0;
@@ -482,23 +421,17 @@ export function buildPortfolioNavHistory(
             cursorEpochDay,
           );
           let itemFloor = 0;
-          let itemLiq = 0;
           if (klinePrice !== null) {
             pricedCount += 1;
             pricedCostCents += cost;
             itemFloor = klinePrice;
-            itemLiq = Math.round(klinePrice * liqFactor);
           } else {
             // Minor unpriced leftovers retain cost basis (or live quote if zero-cost)
-            const fallback = cost > 0 ? cost : asset.fallbackQuote;
-            itemFloor = fallback;
-            itemLiq = Math.round(fallback * liqFactor);
+            itemFloor = cost > 0 ? cost : asset.fallbackQuote;
           }
           activeItemsFloorCents += itemFloor;
-          activeItemsLiqCents += itemLiq;
           if (cost > 0) {
             costedItemsFloorCents += itemFloor;
-            costedItemsLiqCents += itemLiq;
           }
         }
 
@@ -511,23 +444,14 @@ export function buildPortfolioNavHistory(
         if (hasSufficientCoverage) {
           const floorCents =
             activeItemsFloorCents + Math.max(0, cashFloorBaselineCents);
-          const liqCents =
-            activeItemsLiqCents + Math.max(0, cashLiqBaselineCents);
           const hasRentInfo = sortedRentals.length > 0;
           points.push({
             date: cursorKey,
             navFloorCents: floorCents,
-            navLiquidationCents: liqCents,
             costBasisCents: costCents,
             cumNetRentCents: hasRentInfo ? runningCumNetRentCents : undefined,
             openPnlFloorCents:
               costedItemsFloorCents -
-              costCents +
-              runningCumNetRentCents +
-              runningSettledPnlCents -
-              runningWithdrawFeeCents,
-            openPnlLiquidationCents:
-              costedItemsLiqCents -
               costCents +
               runningCumNetRentCents +
               runningSettledPnlCents -
@@ -550,11 +474,9 @@ export function buildPortfolioNavHistory(
 export function selectNavHistoryRange(
   history: readonly NavHistoryPoint[],
   range: NavRangeKey,
-  valuationMode: ValuationMode,
   nowSec: number,
 ): NavPeriodStats {
-  const valueOf = (p: NavHistoryPoint) =>
-    valuationMode === 'LIQUIDATION' ? p.navLiquidationCents : p.navFloorCents;
+  const valueOf = (p: NavHistoryPoint) => p.navFloorCents;
 
   if (history.length === 0) {
     return {

@@ -6,17 +6,10 @@ import {
 } from '@/engine/navHistory';
 import type {
   AssetRecord,
-  FeeConfig,
   PlatformAccountRecord,
   PortfolioDailyNavRecord,
   PriceSnapshotRecord,
 } from '@/types/domain';
-
-const BASE_FEE: FeeConfig = {
-  sellFeeRate: 0.025,
-  withdrawFeeRate: 0.01,
-  deductWithdrawFeeInApr: false,
-};
 
 function makeAsset(overrides: Partial<AssetRecord>): AssetRecord {
   return {
@@ -97,16 +90,14 @@ describe('navHistory real-data-only engine', () => {
       accounts: [makeAccount(20000)],
       dailyNavs: [],
       itemPriceHistory: {},
-      feeConfig: BASE_FEE,
       nowSec,
       currentNavFloorCents: 150000,
-      currentNavLiquidationCents: 135000,
       currentActiveCostCents: 100000,
       currentCashTotalCents: 20000,
     });
 
     expect(history).toHaveLength(1);
-    const stats = selectNavHistoryRange(history, '1M', 'FLOOR', nowSec);
+    const stats = selectNavHistoryRange(history, '1M', nowSec);
     expect(stats.hasCurveData).toBe(false);
     expect(stats.deltaPct).toBeNull();
   });
@@ -137,10 +128,8 @@ describe('navHistory real-data-only engine', () => {
           { priceDate: dRebound, sellFloorCents: 180000 }, // ¥1,800 rebound
         ],
       },
-      feeConfig: BASE_FEE,
       nowSec,
       currentNavFloorCents: 200000, // ¥1,800 + ¥200 cash
-      currentNavLiquidationCents: 180000,
       currentActiveCostCents: 200000,
       currentCashTotalCents: 20000,
     });
@@ -155,7 +144,7 @@ describe('navHistory real-data-only engine', () => {
     expect(pRebound?.navFloorCents).toBe(200000); // ¥1,800 + ¥200 cash
     expect(pToday.isRecordedSnapshot).toBe(true);
 
-    const stats = selectNavHistoryRange(history, '1M', 'FLOOR', nowSec);
+    const stats = selectNavHistoryRange(history, '1M', nowSec);
     expect(stats.hasCurveData).toBe(true);
     expect(stats.hasHistoricalKlinePoints).toBe(true);
   });
@@ -187,7 +176,6 @@ describe('navHistory real-data-only engine', () => {
           { priceDate: targetDate, sellFloorCents: 150000 },
         ],
       },
-      feeConfig: BASE_FEE,
       nowSec,
     });
 
@@ -195,11 +183,9 @@ describe('navHistory real-data-only engine', () => {
     expect(hit).toEqual({
       date: targetDate,
       navFloorCents: 98800,
-      navLiquidationCents: 91000,
       costBasisCents: 100000,
       cumNetRentCents: 5000,
       openPnlFloorCents: -6200, // 88800 - 100000 + 5000 (cash 10000 excluded!)
-      openPnlLiquidationCents: -13900, // (91000 - 9900 discounted cash) - 100000 + 5000
       isRecordedSnapshot: true,
     });
   });
@@ -274,7 +260,6 @@ describe('navHistory real-data-only engine', () => {
           createdAt: nowSec - 7 * daySec,
         },
       ],
-      feeConfig: BASE_FEE,
       nowSec,
       currentNavFloorCents: 122000,
       currentActiveCostCents: 100000,
@@ -369,7 +354,6 @@ describe('navHistory real-data-only engine', () => {
           updatedAt: nowSec - 6 * daySec,
         },
       ],
-      feeConfig: BASE_FEE,
       nowSec,
     });
 
@@ -414,7 +398,6 @@ describe('navHistory real-data-only engine', () => {
           { priceDate: dAfterSell, sellFloorCents: 60000 },
         ],
       },
-      feeConfig: BASE_FEE,
       nowSec,
     });
 

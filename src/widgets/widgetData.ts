@@ -24,7 +24,6 @@ import {
   type PortfolioSummary,
   type PriceSnapshotRecord,
   type RentalOrderRecord,
-  type ValuationMode,
   type ValuationPlatform,
 } from '@/types/domain';
 import { translatorFor, type AppLanguage } from '@/i18n/language';
@@ -34,7 +33,6 @@ export interface PreloadedWidgetSource {
   appLanguage: AppLanguage;
   displayCurrency?: DisplayCurrency;
   usdCnyRate?: number;
-  valuationMode: ValuationMode;
   primaryValuationPlatform: ValuationPlatform;
   dictionary: readonly ItemDictionaryRecord[];
   assets: readonly AssetRecord[];
@@ -83,25 +81,19 @@ export function buildWidgetSnapshotFromState(
     appLanguage,
     displayCurrency = 'CNY',
     usdCnyRate = DEFAULT_USD_CNY_RATE,
-    valuationMode,
-    primaryValuationPlatform,
     dictionary,
     assets,
     prices,
     accounts,
     dailyNavs,
     itemPriceHistory,
-    feeConfig,
     summary,
     nowSec,
   } = source;
   const t = translatorFor(appLanguage);
   const dictMap = new Map(dictionary.map((d) => [d.canonicalId, d]));
 
-  const navCents =
-    valuationMode === 'LIQUIDATION'
-      ? summary.navLiquidationCents
-      : summary.navFloorCents;
+  const navCents = summary.navFloorCents;
 
   // 1M (30-day) change & curve strictly from REAL daily snapshots or fetched item K-lines
   const navHistory = buildPortfolioNavHistory({
@@ -110,11 +102,8 @@ export function buildWidgetSnapshotFromState(
     accounts,
     dailyNavs,
     itemPriceHistory,
-    feeConfig,
-    primaryValuationPlatform,
     nowSec,
     currentNavFloorCents: summary.navFloorCents,
-    currentNavLiquidationCents: summary.navLiquidationCents,
     currentActiveCostCents: summary.activeCostCents,
     currentCashTotalCents: summary.buckets.cashTotalCents,
     currentCumNetRentCents: summary.cumNetRentCents,
@@ -122,14 +111,10 @@ export function buildWidgetSnapshotFromState(
   const period1M = selectNavHistoryRange(
     navHistory,
     '1M',
-    valuationMode,
     nowSec,
   );
   const hasCurveData = period1M.hasCurveData;
-  const openPnlCents =
-    valuationMode === 'LIQUIDATION'
-      ? summary.totalComprehensiveLiquidationPnlCents
-      : summary.totalComprehensivePnlCents;
+  const openPnlCents = summary.totalComprehensivePnlCents;
   const openPnlPct =
     summary.activeCostCents > 0
       ? (openPnlCents / summary.activeCostCents) * 100
@@ -144,11 +129,7 @@ export function buildWidgetSnapshotFromState(
       : '';
 
   const sparklineValues = hasCurveData
-    ? period1M.points.map((n) =>
-        valuationMode === 'LIQUIDATION'
-          ? n.navLiquidationCents
-          : n.navFloorCents,
-      )
+    ? period1M.points.map((n) => n.navFloorCents)
     : [];
 
   // Top 60 holdings strictly using real 1M (30-day) K-line changes (no fake fallback to MAX P/L)
@@ -162,9 +143,6 @@ export function buildWidgetSnapshotFromState(
       metricsByAssetId: summary.metricsByAssetId,
       itemPriceHistory,
       range: '1M',
-      valuationMode,
-      feeConfig,
-      primaryValuationPlatform,
       nowSec,
     }),
     'VALUE_DESC',
@@ -262,7 +240,6 @@ export function buildWidgetSnapshotFromDb(): WidgetPortfolioSnapshot {
     appLanguage: snap.appLanguage,
     displayCurrency: snap.displayCurrency,
     usdCnyRate: snap.usdCnyRate,
-    valuationMode: snap.valuationMode,
     primaryValuationPlatform: snap.primaryValuationPlatform,
     dictionary: snap.dictionary,
     assets: snap.assets,

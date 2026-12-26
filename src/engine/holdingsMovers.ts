@@ -1,16 +1,9 @@
 import type { ItemPriceHistoryPoint } from '@/db/repositories/priceHistoryRepo';
 import type { NavRangeKey } from '@/engine/navHistory';
 import { toLocalDateKey } from '@/engine/navHistory';
-import {
-  getSellFeeRateForPlatform,
-  getWithdrawFeeRateForPlatform,
-} from '@/engine/platformFees';
 import type {
   AssetComputedMetrics,
   AssetRecord,
-  FeeConfig,
-  ValuationMode,
-  ValuationPlatform,
 } from '@/types/domain';
 
 export type HoldingMoverSortKey =
@@ -110,9 +103,6 @@ export interface BuildHoldingMoversParams {
   metricsByAssetId: Record<string, AssetComputedMetrics>;
   itemPriceHistory: Record<string, readonly ItemPriceHistoryPoint[]>;
   range: NavRangeKey;
-  valuationMode: ValuationMode;
-  feeConfig: FeeConfig;
-  primaryValuationPlatform: ValuationPlatform;
   nowSec: number;
 }
 
@@ -124,28 +114,18 @@ export function buildHoldingMovers(
     metricsByAssetId,
     itemPriceHistory,
     range,
-    valuationMode,
-    feeConfig,
-    primaryValuationPlatform,
     nowSec,
   } = params;
 
   const todayKey = toLocalDateKey(nowSec);
   const cutoffKey = getCutoffDateKey(range, nowSec);
   const cutoffEpochDay = cutoffKey ? dateKeyToEpochDay(cutoffKey) : null;
-  const sellFeeRate = getSellFeeRateForPlatform(feeConfig, primaryValuationPlatform);
-  const withdrawFeeRate = getWithdrawFeeRateForPlatform(feeConfig, primaryValuationPlatform);
-  const liqFactor =
-    valuationMode === 'LIQUIDATION'
-      ? (1 - sellFeeRate) * (1 - withdrawFeeRate)
-      : 1;
 
   interface Bucket {
     canonicalId: string;
     representativeAssetId: string;
     count: number;
     totalValueCents: number;
-    totalFloorCents: number;
   }
 
   const groups = new Map<string, Bucket>();
@@ -153,24 +133,18 @@ export function buildHoldingMovers(
     const asset = assets[i];
     if (asset.status === 'SETTLED') continue;
     const m = metricsByAssetId[asset.id];
-    const floorCents = Math.max(0, m?.marketFloorValueCents ?? asset.purchaseCostCents);
-    const valueCents =
-      valuationMode === 'LIQUIDATION'
-        ? (m?.liquidationNetValueCents ?? m?.marketFloorValueCents ?? asset.purchaseCostCents)
-        : floorCents;
+    const valueCents = Math.max(0, m?.marketFloorValueCents ?? asset.purchaseCostCents);
 
     const existing = groups.get(asset.canonicalId);
     if (existing) {
       existing.count += 1;
-      existing.totalValueCents += Math.max(0, valueCents);
-      existing.totalFloorCents += floorCents;
+      existing.totalValueCents += valueCents;
     } else {
       groups.set(asset.canonicalId, {
         canonicalId: asset.canonicalId,
         representativeAssetId: asset.id,
         count: 1,
-        totalValueCents: Math.max(0, valueCents),
-        totalFloorCents: floorCents,
+        totalValueCents: valueCents,
       });
     }
   }
@@ -178,16 +152,6 @@ export function buildHoldingMovers(
   const rows: HoldingMoverRow[] = [];
   for (const g of groups.values()) {
     const unitValueCents = Math.round(g.totalValueCents / g.count);
-    const unitFloorCents = Math.round(g.totalFloorCents / g.count);
-    // In LIQUIDATION mode, scale historical sellFloor series using the item's live
-    // liquidation-to-floor ratio so today's buy-bid net value is compared on the
-    // same basis as historical closes (eliminating artificial bid-ask drop cliffs).
-    const effectiveScale =
-      valuationMode === 'LIQUIDATION'
-        ? unitFloorCents > 0 && unitValueCents > 0
-          ? unitValueCents / unitFloorCents
-          : liqFactor
-        : 1;
     const series = itemPriceHistory[g.canonicalId];
 
     let startRawCents: number | null = null;
@@ -237,7 +201,7 @@ export function buildHoldingMovers(
     }
 
     if (unitValueCents > 0 && startRawCents !== null && startRawCents > 0 && rawWindow.length > 0) {
-      const startUnitCents = Math.round(startRawCents * effectiveScale);
+      const startUnitCents = startRawCents;
       const unitDeltaCents = unitValueCents - startUnitCents;
       const deltaCents = unitDeltaCents * g.count;
       const deltaPct =
@@ -245,7 +209,7 @@ export function buildHoldingMovers(
 
       // Append current live unit value when it differs from the last historical close
       // OR when the single historical point is from an earlier day (flat 0% change).
-      const scaledSeries = rawWindow.map((v) => Math.round(v * effectiveScale));
+      const scaledSeries = [...rawWindow];
       if (
         unitValueCents > 0 &&
         (scaledSeries[scaledSeries.length - 1] !== unitValueCents ||

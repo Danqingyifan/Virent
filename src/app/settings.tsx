@@ -7,8 +7,9 @@ import { SettingsAccountsPage } from '@/components/settings/SettingsAccountsPage
 import { SettingsBackupPage } from '@/components/settings/SettingsBackupPage';
 import { SettingsFeesPage } from '@/components/settings/SettingsFeesPage';
 import { SettingsMaintenancePage } from '@/components/settings/SettingsMaintenancePage';
+import { SettingsRemindersPage } from '@/components/settings/SettingsRemindersPage';
 import { SettingsSystemPage } from '@/components/settings/SettingsSystemPage';
-import { SettingsWithdrawalsRemindersPage } from '@/components/settings/SettingsWithdrawalsRemindersPage';
+import { SettingsWithdrawalsPage } from '@/components/settings/SettingsWithdrawalsPage';
 import {
   formatFeeRangeSummary,
   IconBadge,
@@ -33,6 +34,7 @@ import type { DisplayCurrency, TradingPlatformCode } from '@/types/domain';
 import {
   checkAndApplyOtaUpdate,
   getAppRuntimeVersionInfo,
+  isPreviewOrDevBuild,
 } from '@/utils/appVersionInfo';
 import {
   loadLocalReminderConfig,
@@ -43,7 +45,8 @@ type SettingsPage =
   | 'HOME'
   | 'ACCOUNTS'
   | 'FEES'
-  | 'WITHDRAWALS_REMINDERS'
+  | 'WITHDRAWALS'
+  | 'REMINDERS'
   | 'BACKUP'
   | 'MAINTENANCE'
   | 'SYSTEM';
@@ -124,6 +127,7 @@ export default function SettingsScreen() {
 
   const showValveCatalog =
     process.env.EXPO_OS === 'android' || process.env.EXPO_OS === 'ios';
+  const showSystemAndAbout = isPreviewOrDevBuild();
   const versionInfo = getAppRuntimeVersionInfo(language);
 
   useEffect(() => {
@@ -244,15 +248,17 @@ export default function SettingsScreen() {
       ? t(copy.accountsApisHub)
       : activePage === 'FEES'
         ? t(copy.feesShortTitle)
-        : activePage === 'WITHDRAWALS_REMINDERS'
-          ? t(copy.withdrawalsRemindersHub)
-          : activePage === 'BACKUP'
-            ? t(copy.backupExportHub)
-            : activePage === 'MAINTENANCE'
-              ? t(copy.maintenanceHub)
-              : activePage === 'SYSTEM'
-                ? t(copy.systemToolsHub)
-                : t(copy.title);
+        : activePage === 'WITHDRAWALS'
+          ? t(copy.withdrawalsHub)
+          : activePage === 'REMINDERS'
+            ? t(copy.remindersHub)
+            : activePage === 'BACKUP'
+              ? t(copy.backupExportHub)
+              : activePage === 'MAINTENANCE'
+                ? t(copy.maintenanceHub)
+                : activePage === 'SYSTEM'
+                  ? t(copy.systemToolsHub)
+                  : t(copy.title);
 
   const integrityBadgeText = !integrityReport.cashflowDrift.isConsistent
     ? t(copy.integrityDriftBadge)
@@ -471,6 +477,20 @@ export default function SettingsScreen() {
                   ))}
                 </View>
               </View>
+              <View style={styles.divider} />
+              <SettingsNavRow
+                icon="notifications-outline"
+                title={t(copy.remindersHub)}
+                summary={
+                  reminderConfig.enabled
+                    ? t(
+                        copy.remindersSummaryOn,
+                        String(reminderConfig.reminderHour).padStart(2, '0'),
+                      )
+                    : t(copy.remindersSummaryOff)
+                }
+                onPress={() => setActivePage('REMINDERS')}
+              />
             </View>
 
             {/* Group 2: Ledger & Trading */}
@@ -496,13 +516,9 @@ export default function SettingsScreen() {
               <View style={styles.divider} />
               <SettingsNavRow
                 icon="wallet-outline"
-                title={t(copy.withdrawalsRemindersHub)}
-                summary={t(
-                  copy.withdrawalsRemindersSummary,
-                  withdrawals.length,
-                  reminderConfig.enabled ? t(copy.onShort) : t(copy.offShort),
-                )}
-                onPress={() => setActivePage('WITHDRAWALS_REMINDERS')}
+                title={t(copy.withdrawalsHub)}
+                summary={t(copy.withdrawalsSummary, withdrawals.length)}
+                onPress={() => setActivePage('WITHDRAWALS')}
               />
             </View>
 
@@ -535,58 +551,62 @@ export default function SettingsScreen() {
               />
             </View>
 
-            {/* Group 4: System & About */}
-            <Text style={styles.groupLabel}>{t(copy.systemAboutGroup)}</Text>
-            <View style={styles.groupCard}>
-              <SettingsNavRow
-                icon="terminal-outline"
-                title={t(copy.systemToolsHub)}
-                summary={
-                  showValveCatalog && valveCatalogInfo
-                    ? t(copy.systemToolsSummary, valveCatalogInfo.itemCount)
-                    : t(copy.systemToolsLogsOnly)
-                }
-                onPress={() => setActivePage('SYSTEM')}
-              />
-              <View style={styles.divider} />
-              <View style={styles.versionRow}>
-                <IconBadge name="information-circle-outline" />
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={styles.versionTitle} numberOfLines={2}>
-                    {versionInfo.compactBadge}
-                  </Text>
-                  <Text style={styles.subMeta} numberOfLines={2}>
-                    {versionInfo.isOta
-                      ? t(copy.runningOta)
-                      : t(copy.runningEmbedded)}
-                  </Text>
-                </View>
-                <Pressable
-                  disabled={isCheckingOta}
-                  style={[styles.miniAction, isCheckingOta && { opacity: 0.5 }]}
-                  onPress={async () => {
-                    setIsCheckingOta(true);
-                    try {
-                      const res = await checkAndApplyOtaUpdate(language);
-                      if (res.status !== 'UPDATED') {
-                        Alert.alert(t(copy.otaCheckTitle), res.message);
-                      }
-                    } catch (err) {
-                      Alert.alert(
-                        t(copy.otaCheckFailed),
-                        localizeErrorMessage(language, err),
-                      );
-                    } finally {
-                      setIsCheckingOta(false);
+            {/* Group 4: System & About (Preview / Dev only) */}
+            {showSystemAndAbout ? (
+              <>
+                <Text style={styles.groupLabel}>{t(copy.systemAboutGroup)}</Text>
+                <View style={styles.groupCard}>
+                  <SettingsNavRow
+                    icon="terminal-outline"
+                    title={t(copy.systemToolsHub)}
+                    summary={
+                      showValveCatalog && valveCatalogInfo
+                        ? t(copy.systemToolsSummary, valveCatalogInfo.itemCount)
+                        : t(copy.systemToolsLogsOnly)
                     }
-                  }}
-                >
-                  <Text style={styles.miniActionText}>
-                    {isCheckingOta ? t(copy.checkingOta) : t(copy.checkOta)}
-                  </Text>
-                </Pressable>
-              </View>
-            </View>
+                    onPress={() => setActivePage('SYSTEM')}
+                  />
+                  <View style={styles.divider} />
+                  <View style={styles.versionRow}>
+                    <IconBadge name="information-circle-outline" />
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text style={styles.versionTitle} numberOfLines={2}>
+                        {versionInfo.compactBadge}
+                      </Text>
+                      <Text style={styles.subMeta} numberOfLines={2}>
+                        {versionInfo.isOta
+                          ? t(copy.runningOta)
+                          : t(copy.runningEmbedded)}
+                      </Text>
+                    </View>
+                    <Pressable
+                      disabled={isCheckingOta}
+                      style={[styles.miniAction, isCheckingOta && { opacity: 0.5 }]}
+                      onPress={async () => {
+                        setIsCheckingOta(true);
+                        try {
+                          const res = await checkAndApplyOtaUpdate(language);
+                          if (res.status !== 'UPDATED') {
+                            Alert.alert(t(copy.otaCheckTitle), res.message);
+                          }
+                        } catch (err) {
+                          Alert.alert(
+                            t(copy.otaCheckFailed),
+                            localizeErrorMessage(language, err),
+                          );
+                        } finally {
+                          setIsCheckingOta(false);
+                        }
+                      }}
+                    >
+                      <Text style={styles.miniActionText}>
+                        {isCheckingOta ? t(copy.checkingOta) : t(copy.checkOta)}
+                      </Text>
+                    </Pressable>
+                  </View>
+                </View>
+              </>
+            ) : null}
           </>
         ) : null}
 
@@ -596,8 +616,10 @@ export default function SettingsScreen() {
 
         {activePage === 'FEES' ? <SettingsFeesPage /> : null}
 
-        {activePage === 'WITHDRAWALS_REMINDERS' ? (
-          <SettingsWithdrawalsRemindersPage
+        {activePage === 'WITHDRAWALS' ? <SettingsWithdrawalsPage /> : null}
+
+        {activePage === 'REMINDERS' ? (
+          <SettingsRemindersPage
             reminderConfig={reminderConfig}
             onReminderConfigChange={setReminderConfig}
           />
@@ -613,7 +635,7 @@ export default function SettingsScreen() {
           />
         ) : null}
 
-        {activePage === 'SYSTEM' ? (
+        {showSystemAndAbout && activePage === 'SYSTEM' ? (
           <SettingsSystemPage showValveCatalog={showValveCatalog} />
         ) : null}
       </ScrollView>

@@ -22,7 +22,6 @@ import {
   sanitizeUsdCnyRate,
 } from '@/engine/finance/formatters';
 import { sanitizePaintSeed, sanitizePaintWear } from '@/engine/fingerprint';
-import { selectBestBuyBid } from '@/engine/valuationBid';
 import { compatibleItemNames } from '@/engine/itemIdentity';
 import { sha256Hex } from '@/infra/crypto/sha256';
 import {
@@ -48,7 +47,6 @@ import type {
   SteamAccountEntry,
   TradeOrderRecord,
   TradingPlatformCode,
-  ValuationMode,
   ValuationPlatform,
   WithdrawalRecord,
 } from '@/types/domain';
@@ -74,7 +72,6 @@ export interface FullPortfolioSnapshot {
   displayCurrency: DisplayCurrency;
   usdCnyRate: number;
   usdCnyRateUpdatedAt: number | null;
-  valuationMode: ValuationMode;
   primaryValuationPlatform: ValuationPlatform;
   steamAccounts: SteamAccountEntry[];
   withdrawals: WithdrawalRecord[];
@@ -111,8 +108,6 @@ export function loadFullPortfolioState(): FullPortfolioSnapshot {
     settingsMap.get('fee_config'),
     DEFAULT_FEE_CONFIG,
   );
-  const valuationMode =
-    (settingsMap.get('valuation_mode') as ValuationMode | undefined) ?? 'FLOOR';
   const primaryValuationPlatform = sanitizeValuationPlatform(
     settingsMap.get('primary_valuation_platform'),
   );
@@ -292,7 +287,6 @@ export function loadFullPortfolioState(): FullPortfolioSnapshot {
     displayCurrency,
     usdCnyRate,
     usdCnyRateUpdatedAt,
-    valuationMode,
     primaryValuationPlatform,
     steamAccounts,
     withdrawals,
@@ -390,10 +384,9 @@ export function selectBestPlatformQuote(
     seen.add(p);
     const q = quotes[p];
     if (!q) continue;
-    const floor = q.sellFloorCents ?? q.buyBidCents;
+    const floor = q.sellFloorCents;
     if (floor && floor > 0) {
-      const { buyBidCents } = selectBestBuyBid(quotes, primaryPlatform);
-      return { platform: p, sellFloorCents: floor, buyBidCents };
+      return { platform: p, sellFloorCents: floor, buyBidCents: 0 };
     }
   }
   return null;

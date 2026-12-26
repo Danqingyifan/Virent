@@ -31,9 +31,6 @@ describe('Full-Stack Real SQLite Runtime Boot & CRUD Integration', () => {
     expect(state.summary!.buckets.activeCount).toBe(9);
     expect(state.summary!.buckets.settledCount).toBe(1);
     expect(state.summary!.navFloorCents).toBeGreaterThan(2_000_000);
-    expect(state.summary!.navLiquidationCents).toBeLessThan(
-      state.summary!.navFloorCents,
-    );
     expect(state.portfolioXirr).not.toBeNull();
     expect(Number.isFinite(state.portfolioXirr!)).toBe(true);
     expect(state.dailyNavs.length).toBeGreaterThanOrEqual(30);
@@ -66,11 +63,7 @@ describe('Full-Stack Real SQLite Runtime Boot & CRUD Integration', () => {
   it('executes full user lifecycle mutations end-to-end against real SQLite', async () => {
     await usePortfolioStore.getState().initialize();
 
-    // 1. Toggle valuation mode
-    usePortfolioStore.getState().setValuationMode('LIQUIDATION');
-    expect(usePortfolioStore.getState().valuationMode).toBe('LIQUIDATION');
-
-    // 2. Fix orphan UNLINKED cost on demo-asset-orphan
+    // 1. Fix orphan UNLINKED cost on demo-asset-orphan
     expect(
       usePortfolioStore
         .getState()

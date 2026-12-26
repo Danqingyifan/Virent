@@ -183,7 +183,7 @@ describe('five-state lifecycle state machine & anti-double-counting', () => {
       },
     ];
 
-    const buckets = aggregatePortfolioBuckets(assets, priceMap, accounts, 0.025, 0.01);
+    const buckets = aggregatePortfolioBuckets(assets, priceMap, accounts);
 
     expect(buckets.activeCount).toBe(2);
     expect(buckets.settledCount).toBe(1);

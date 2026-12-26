@@ -171,6 +171,82 @@ function mapSteamDtPlatformParam(primaryPlatform: ValuationPlatform): string {
   return 'BUFF';
 }
 
+async function requestSteamDtKline(params: {
+  apiKey: string;
+  marketHashName: string;
+  platform: string;
+  type: 2 | 3;
+  fetchImpl: typeof fetch;
+  timeoutMs: number;
+}): Promise<{ points: HistoricalPricePoint[]; errorMsg?: string }> {
+  let attempts = 0;
+  while (attempts < 2) {
+    attempts += 1;
+    await waitForSlot(steamDtNextSlot, params.fetchImpl, STEAMDT_INTERVAL_MS);
+    const res = await fetchWithTimeout(
+      params.fetchImpl,
+      STEAMDT_KLINE_URL,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${params.apiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          marketHashName: params.marketHashName,
+          type: params.type,
+          platform: params.platform,
+          specialStyle: '',
+        }),
+      },
+      params.timeoutMs,
+    );
+    if (!res.ok) {
+      throw new Error(`SteamDT K线请求失败 (HTTP ${res.status})`);
+    }
+    const json = (await res.json()) as Record<string, unknown>;
+    if (json && json.success === false) {
+      // Cold-start transient permission init error observed on live SteamDT API
+      if (Number(json.errorCode) === 4012 && attempts < 2) {
+        await new Promise<void>((resolve) => setTimeout(resolve, 1000));
+        continue;
+      }
+      return {
+        points: [],
+        errorMsg: String(json.errorMsg ?? json.errorCode ?? 'API error'),
+      };
+    }
+    return { points: parseSteamDtKlinePayload(json) };
+  }
+  return { points: [] };
+}
+
+function mergeWeeklyAndDailyPoints(
+  weeklyPoints: readonly HistoricalPricePoint[],
+  dailyPoints: readonly HistoricalPricePoint[],
+): HistoricalPricePoint[] {
+  if (weeklyPoints.length === 0) return [...dailyPoints];
+  if (dailyPoints.length === 0) return [...weeklyPoints];
+
+  const earliestDailyDate = dailyPoints[0].priceDate;
+  const byDate = new Map<string, number>();
+
+  // Backfill multi-year history strictly older than the daily K-line window
+  for (let i = 0; i < weeklyPoints.length; i++) {
+    const pt = weeklyPoints[i];
+    if (pt.priceDate < earliestDailyDate) {
+      byDate.set(pt.priceDate, pt.sellFloorCents);
+    }
+  }
+  // Recent ~365d window stays 100% pure daily closes
+  for (let i = 0; i < dailyPoints.length; i++) {
+    const pt = dailyPoints[i];
+    byDate.set(pt.priceDate, pt.sellFloorCents);
+  }
+
+  return finalizePoints(byDate);
+}
+
 export async function fetchSteamDtItemHistory(params: {
   apiKey: string;
   marketHashName: string;
@@ -187,49 +263,37 @@ export async function fetchSteamDtItemHistory(params: {
     primary === 'BUFF' ? ['BUFF', ''] : [primary, 'BUFF'];
 
   for (const platform of candidates) {
-    let attempts = 0;
-    while (attempts < 2) {
-      attempts += 1;
-      await waitForSlot(steamDtNextSlot, fetchImpl, STEAMDT_INTERVAL_MS);
-      const res = await fetchWithTimeout(
-        fetchImpl,
-        STEAMDT_KLINE_URL,
-        {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${apiKey}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            marketHashName: params.marketHashName,
-            type: 2,
-            platform,
-            specialStyle: '',
-          }),
-        },
-        timeoutMs,
-      );
-      if (!res.ok) {
-        throw new Error(`SteamDT K线请求失败 (HTTP ${res.status})`);
+    const dailyRes = await requestSteamDtKline({
+      apiKey,
+      marketHashName: params.marketHashName,
+      platform,
+      type: 2,
+      fetchImpl,
+      timeoutMs,
+    });
+    if (dailyRes.errorMsg) {
+      if (platform === candidates[candidates.length - 1]) {
+        throw new Error(`SteamDT K线异常: ${dailyRes.errorMsg}`);
       }
-      const json = (await res.json()) as Record<string, unknown>;
-      if (json && json.success === false) {
-        // Cold-start transient permission init error observed on live SteamDT API
-        if (Number(json.errorCode) === 4012 && attempts < 2) {
-          await new Promise<void>((resolve) => setTimeout(resolve, 1000));
-          continue;
-        }
-        const msg = String(json.errorMsg ?? json.errorCode ?? 'API error');
-        if (platform === candidates[candidates.length - 1]) {
-          throw new Error(`SteamDT K线异常: ${msg}`);
-        }
-        break;
+      continue;
+    }
+    if (dailyRes.points.length > 0) {
+      // Best-effort weekly K-line (type=3) to backfill 1–3+ year history before the ~365d daily window
+      let weeklyPoints: HistoricalPricePoint[] = [];
+      try {
+        const weeklyRes = await requestSteamDtKline({
+          apiKey,
+          marketHashName: params.marketHashName,
+          platform,
+          type: 3,
+          fetchImpl,
+          timeoutMs,
+        });
+        weeklyPoints = weeklyRes.points;
+      } catch {
+        // Non-fatal: retain the daily ~365d series if weekly K-line fails
       }
-      const points = parseSteamDtKlinePayload(json);
-      if (points.length > 0) {
-        return points;
-      }
-      break;
+      return mergeWeeklyAndDailyPoints(weeklyPoints, dailyRes.points);
     }
   }
   return [];

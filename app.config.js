@@ -50,7 +50,11 @@ module.exports = ({ config }) => {
     );
   }
 
-  return {
+  const appVariant = process.env.APP_VARIANT ?? 'production';
+  const isPreview = appVariant === 'preview';
+  const isDev = appVariant === 'development';
+
+  const baseConfig = {
     ...config,
     name: config.name ?? 'Virent',
     slug: config.slug ?? 'cs-investment',
@@ -59,6 +63,27 @@ module.exports = ({ config }) => {
     extra: {
       ...(config.extra ?? {}),
       ...(easProjectId ? { eas: { projectId: easProjectId } } : {}),
+    },
+  };
+
+  if (!isPreview && !isDev) {
+    return baseConfig;
+  }
+
+  const suffix = isDev ? 'dev' : 'preview';
+  const nameSuffix = isDev ? ' Dev' : ' Preview';
+
+  return {
+    ...baseConfig,
+    name: `${baseConfig.name}${nameSuffix}`,
+    scheme: `${baseConfig.scheme ?? 'csinvestment'}-${suffix}`,
+    ios: {
+      ...(baseConfig.ios ?? {}),
+      bundleIdentifier: `${baseConfig.ios?.bundleIdentifier ?? 'com.csinvestment.app'}.${suffix}`,
+    },
+    android: {
+      ...(baseConfig.android ?? {}),
+      package: `${baseConfig.android?.package ?? 'com.csinvestment.app'}.${suffix}`,
     },
   };
 };

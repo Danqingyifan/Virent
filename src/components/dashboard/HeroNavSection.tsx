@@ -9,7 +9,7 @@ import {
   type NavRangeKey,
 } from '@/engine/navHistory';
 import type { HistorySyncProgress } from '@/adapters/market/historySyncService';
-import type { PortfolioSummary, ValuationMode } from '@/types/domain';
+import type { PortfolioSummary } from '@/types/domain';
 import { COLORS, RADIUS, SPACING } from '@/theme/tokens';
 import { dashboardMessages as copy } from '@/i18n/messages/dashboard';
 import { useTranslation } from '@/i18n/useTranslation';
@@ -17,8 +17,6 @@ import { useTranslation } from '@/i18n/useTranslation';
 interface HeroNavSectionProps {
   summary: PortfolioSummary;
   portfolioXirr: number | null;
-  valuationMode: ValuationMode;
-  onChangeValuationMode: (mode: ValuationMode) => void;
   navRange: NavRangeKey;
   onChangeNavRange: (range: NavRangeKey) => void;
   periodStats: NavPeriodStats;
@@ -35,8 +33,6 @@ interface HeroNavSectionProps {
 export const HeroNavSection = React.memo(function HeroNavSection({
   summary,
   portfolioXirr,
-  valuationMode,
-  onChangeValuationMode,
   navRange,
   onChangeNavRange,
   periodStats,
@@ -60,15 +56,9 @@ export const HeroNavSection = React.memo(function HeroNavSection({
       ? periodStats.points[scrubIndex]
       : null;
 
-  const baseNavCents =
-    valuationMode === 'FLOOR'
-      ? summary.navFloorCents
-      : summary.navLiquidationCents;
   const displayNavCents = scrubPoint
-    ? valuationMode === 'LIQUIDATION'
-      ? scrubPoint.navLiquidationCents
-      : scrubPoint.navFloorCents
-    : baseNavCents;
+    ? scrubPoint.navFloorCents
+    : summary.navFloorCents;
 
   const formattedNav = formatCents(displayNavCents);
   const navDotIdx = formattedNav.lastIndexOf('.');
@@ -95,21 +85,12 @@ export const HeroNavSection = React.memo(function HeroNavSection({
       : '';
   const periodRightLabel = scrubPoint ? scrubPoint.date : navRange;
 
-  const baseOpenPnlCents =
-    valuationMode === 'FLOOR'
-      ? summary.totalComprehensivePnlCents
-      : summary.totalComprehensiveLiquidationPnlCents;
-  const scrubOpenPnlCents = scrubPoint
-    ? valuationMode === 'LIQUIDATION'
-      ? scrubPoint.openPnlLiquidationCents
-      : scrubPoint.openPnlFloorCents
-    : undefined;
   const displayOpenPnlCents = scrubPoint
-    ? (scrubOpenPnlCents ??
+    ? (scrubPoint.openPnlFloorCents ??
         displayNavCents -
           scrubPoint.costBasisCents +
           (scrubPoint.cumNetRentCents ?? 0))
-    : baseOpenPnlCents;
+    : summary.totalComprehensivePnlCents;
   const openPnlCost = scrubPoint ? scrubPoint.costBasisCents : summary.activeCostCents;
   const openPnlPct =
     openPnlCost > 0 ? (displayOpenPnlCents / openPnlCost) * 100 : null;
@@ -123,12 +104,6 @@ export const HeroNavSection = React.memo(function HeroNavSection({
   const xirrColor = (portfolioXirr ?? 0) >= 0 ? COLORS.green : COLORS.red;
 
   const metricTiles = [
-    {
-      key: 'activeCost',
-      label: t(copy.activeCost),
-      value: formatCents(summary.activeCostCents),
-      color: COLORS.textPrimary,
-    },
     {
       key: 'cash',
       label: t(copy.platformCashShort),
@@ -151,7 +126,7 @@ export const HeroNavSection = React.memo(function HeroNavSection({
 
   return (
     <View style={styles.heroCard}>
-      {/* Subtle top bar: price source + valuation mode */}
+      {/* Subtle top bar: price source */}
       <View style={styles.heroHeader}>
         <View style={styles.sourceWrap}>
           <View
@@ -167,47 +142,6 @@ export const HeroNavSection = React.memo(function HeroNavSection({
           <Text style={styles.priceSourceText} numberOfLines={1}>
             {priceSourceBanner.text}
           </Text>
-        </View>
-
-        <View style={styles.modeToggle}>
-          <Pressable
-            onPress={() => {
-              setScrubIndex(null);
-              onChangeValuationMode('FLOOR');
-            }}
-            style={[
-              styles.modeBtn,
-              valuationMode === 'FLOOR' && styles.modeBtnActive,
-            ]}
-          >
-            <Text
-              style={[
-                styles.modeText,
-                valuationMode === 'FLOOR' && styles.modeTextActive,
-              ]}
-            >
-              {t(copy.floor)}
-            </Text>
-          </Pressable>
-          <Pressable
-            onPress={() => {
-              setScrubIndex(null);
-              onChangeValuationMode('LIQUIDATION');
-            }}
-            style={[
-              styles.modeBtn,
-              valuationMode === 'LIQUIDATION' && styles.modeBtnActive,
-            ]}
-          >
-            <Text
-              style={[
-                styles.modeText,
-                valuationMode === 'LIQUIDATION' && styles.modeTextActive,
-              ]}
-            >
-              {t(copy.liquidation)}
-            </Text>
-          </Pressable>
         </View>
       </View>
 
@@ -240,7 +174,6 @@ export const HeroNavSection = React.memo(function HeroNavSection({
         <>
           <HeroNavCurve
             points={periodStats.points}
-            valuationMode={valuationMode}
             startValueCents={periodStats.startValueCents}
             accentColor={periodColor}
             fullBleed={!isEditingLayout}
@@ -382,19 +315,6 @@ const styles = StyleSheet.create({
   sourceWrap: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 6 },
   sourceDot: { width: 6, height: 6, borderRadius: 3 },
   priceSourceText: { color: COLORS.textMuted, fontSize: 11, flexShrink: 1 },
-  modeToggle: {
-    flexDirection: 'row',
-    flexShrink: 0,
-    backgroundColor: COLORS.surface,
-    borderRadius: RADIUS.sm,
-    padding: 2,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  modeBtn: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6 },
-  modeBtnActive: { backgroundColor: COLORS.accent },
-  modeText: { color: COLORS.textMuted, fontSize: 11, fontWeight: '600' },
-  modeTextActive: { color: '#09090B' },
   heroCenter: {
     alignItems: 'center',
     gap: 5,

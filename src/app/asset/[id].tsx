@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
   Modal,
@@ -10,7 +11,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { DatePickerField } from '@/components/DatePickerField';
 import { ItemThumbnail } from '@/components/ItemThumbnail';
@@ -23,13 +24,20 @@ import {
 } from '@/components/asset/AssetAuxModals';
 import { AttachStickerModal } from '@/components/asset/AttachStickerModal';
 import { BatchPurposeModal } from '@/components/assets/BatchPurposeModal';
+import { AssetPriceChart } from '@/components/charts/AssetPriceChart';
+import { AssetRentalChart } from '@/components/charts/AssetRentalChart';
+import { PositionDonutRing } from '@/components/charts/PositionDonutRing';
+import {
+  buildAssetPriceSeries,
+  buildAssetRentalSeries,
+} from '@/engine/assetPriceSeries';
 import {
   formatCents,
   formatPercent,
   yuanToCents,
 } from '@/engine/finance';
 import { canMergeDuplicateHoldings } from '@/engine/itemIdentity';
-import { isSaneBuyBid } from '@/engine/valuationBid';
+import { NAV_RANGE_KEYS, type NavRangeKey } from '@/engine/navHistory';
 import { itemDisplayName } from '@/i18n/itemName';
 import { detailMessages as copy } from '@/i18n/messages/detail';
 import { holdingsMessages as holdingsCopy } from '@/i18n/messages/holdings';
@@ -59,11 +67,53 @@ import {
   PlatformCode,
   RentalOrderRecord,
   TradeOrderRecord,
-  ValuationPlatform,
 } from '@/types/domain';
 import { parseDateInputToSec } from '@/utils/dateInput';
 
 const COST_PLATFORMS: PlatformCode[] = ['BUFF', 'UUYP', 'C5', 'ECO', 'OFFLINE'];
+const DEFAULT_TIMELINE_VISIBLE = 6;
+
+function shortHeaderTitle(name: string): string {
+  return name.replace(/\s*[（(][^）)]+[）)]\s*$/, '').trim();
+}
+
+function RangeStatRow({
+  label,
+  lowCents,
+  highCents,
+  currentCents,
+}: {
+  label: string;
+  lowCents: number;
+  highCents: number;
+  currentCents: number;
+}) {
+  const span = Math.max(highCents - lowCents, 1);
+  const posPct = Math.max(
+    0,
+    Math.min(100, ((currentCents - lowCents) / span) * 100),
+  );
+  return (
+    <View style={styles.rangeStatBlock}>
+      <View style={styles.rangeStatTop}>
+        <Text style={styles.rangeStatLabel}>{label}</Text>
+        <View style={styles.rangeStatNums}>
+          <Text style={styles.rangeStatBound}>{formatCents(lowCents)}</Text>
+          <Text style={styles.rangeStatDash}>–</Text>
+          <Text style={styles.rangeStatBound}>{formatCents(highCents)}</Text>
+        </View>
+      </View>
+      <View style={styles.rangeStatTrack}>
+        <View
+          style={[
+            styles.rangeStatMarker,
+            { left: `${posPct}%` },
+          ]}
+        />
+      </View>
+    </View>
+  );
+}
 
 export default function AssetDetailScreen() {
   const { language, t } = useTranslation();
@@ -74,7 +124,7 @@ export default function AssetDetailScreen() {
     dictionaryMap,
     rentalsByAsset,
     tradeOrders,
-    prices,
+    itemPriceHistory,
     summary,
     lastRefreshedAt,
     updateAssetCost,
@@ -86,13 +136,14 @@ export default function AssetDetailScreen() {
     detachSticker,
     mergeAssets,
     undoSale,
+    syncItemPriceHistory,
   } = usePortfolioStore(
     useShallow((s) => ({
       assets: s.assets,
       dictionaryMap: s.dictionaryMap,
       rentalsByAsset: s.rentalsByAsset,
       tradeOrders: s.tradeOrders,
-      prices: s.prices,
+      itemPriceHistory: s.itemPriceHistory,
       summary: s.summary,
       lastRefreshedAt: s.lastRefreshedAt,
       updateAssetCost: s.updateAssetCost,
@@ -104,6 +155,7 @@ export default function AssetDetailScreen() {
       detachSticker: s.detachSticker,
       mergeAssets: s.mergeAssets,
       undoSale: s.undoSale,
+      syncItemPriceHistory: s.syncItemPriceHistory,
     })),
   );
 
@@ -117,10 +169,22 @@ export default function AssetDetailScreen() {
   );
   const dict = asset ? dictionaryMap[asset.canonicalId] : undefined;
   const metrics = asset && summary ? summary.metricsByAssetId[asset.id] : undefined;
-  const rentals = asset ? rentalsByAsset[asset.id] ?? [] : [];
-  const priceSnap = asset ? prices[asset.canonicalId] : undefined;
+  const rentals = useMemo(
+    () => (asset ? rentalsByAsset[asset.id] ?? [] : []),
+    [asset, rentalsByAsset],
+  );
 
-  // Overflow action sheet
+  // Interactive chart state
+  const [priceRange, setPriceRange] = useState<NavRangeKey>('3M');
+  const [scrubIndex, setScrubIndex] = useState<number | null>(null);
+  const [isScrubbingChart, setIsScrubbingChart] = useState(false);
+  const [isFetchingKline, setIsFetchingKline] = useState(false);
+
+  // Rental Yield section toggle: Stock Events amber Chart vs Timeline List
+  const [yieldView, setYieldView] = useState<'CHART' | 'LIST'>('CHART');
+  const [timelineExpanded, setTimelineExpanded] = useState(false);
+
+  // Overflow action sheet & modals
   const [showActionsSheet, setShowActionsSheet] = useState(false);
   const [showMergeModal, setShowMergeModal] = useState(false);
   const [showPurposeModal, setShowPurposeModal] = useState(false);
@@ -236,13 +300,39 @@ export default function AssetDetailScreen() {
     return { ids, count: ids.length, costCents };
   }, [stickerGroups, selectedStickerQty]);
 
-  if (!asset || !metrics) {
+  const priceSeries = useMemo(() => {
+    if (!asset || !metrics) return null;
+    return buildAssetPriceSeries({
+      history: itemPriceHistory[asset.canonicalId],
+      liveFloorCents: metrics.marketFloorValueCents,
+      purchaseCostCents: asset.purchaseCostCents,
+      purchaseTime: asset.purchaseTime,
+      status: asset.status,
+      settledPriceCents: asset.settledNetCents,
+      settledTime: asset.settledTime,
+      range: priceRange,
+      nowSec: lastRefreshedAt,
+    });
+  }, [asset, itemPriceHistory, lastRefreshedAt, metrics, priceRange]);
+
+  const rentalSeries = useMemo(
+    () => buildAssetRentalSeries(rentals, language),
+    [language, rentals],
+  );
+
+  if (!asset || !metrics || !priceSeries) {
     return (
       <View style={styles.notFoundWrap}>
         <Text style={styles.notFoundText}>{t(copy.notFound)}</Text>
       </View>
     );
   }
+
+  const displayName = itemDisplayName(language, dict, asset.canonicalId);
+  const showEnglishSub =
+    language === 'zh-CN' &&
+    Boolean(dict?.marketHashName) &&
+    dict?.marketHashName !== displayName;
 
   const statusInfo = STATUS_META[asset.status];
   const isUnlinked =
@@ -464,7 +554,7 @@ export default function AssetDetailScreen() {
   const handleRemoveFromLedger = () => {
     Alert.alert(
       t(copy.removeItem),
-      t(copy.removeDetails, itemDisplayName(language, dict, asset.canonicalId)),
+      t(copy.removeDetails, displayName),
       [
         { text: t(copy.cancel), style: 'cancel' },
         {
@@ -500,10 +590,7 @@ export default function AssetDetailScreen() {
     if (choice === 'PERSONAL') {
       Alert.alert(
         t(holdingsCopy.personalRemoveTitle),
-        t(
-          holdingsCopy.personalRemoveSingleBody,
-          itemDisplayName(language, dict, asset.canonicalId),
-        ),
+        t(holdingsCopy.personalRemoveSingleBody, displayName),
         [
           { text: t(copy.cancel), style: 'cancel' },
           {
@@ -521,501 +608,905 @@ export default function AssetDetailScreen() {
     updateAssetPurpose(asset.id, choice);
   };
 
+  const handleFetchSingleKline = async () => {
+    if (isFetchingKline) return;
+    setIsFetchingKline(true);
+    try {
+      const res = await syncItemPriceHistory(asset.canonicalId);
+      if (res.totalPointsSaved > 0) {
+        Alert.alert(
+          t(copy.fetchItemKline),
+          t(copy.klineSyncedToast, res.totalPointsSaved),
+        );
+      } else {
+        Alert.alert(
+          t(copy.fetchItemKline),
+          res.warningMessage
+            ? localizeErrorMessage(language, res.warningMessage)
+            : t(copy.klineEmptyToast),
+        );
+      }
+    } catch (err) {
+      Alert.alert(
+        t(copy.fetchItemKline),
+        localizeErrorMessage(language, err),
+      );
+    } finally {
+      setIsFetchingKline(false);
+    }
+  };
+
   const currentPurpose = getAssetHoldingPurpose(asset);
   const purposeMeta = HOLDING_PURPOSE_META[currentPurpose];
 
+  // Scrubbing overrides hero price + delta cleanly
+  const scrubPoint =
+    scrubIndex !== null &&
+    scrubIndex >= 0 &&
+    scrubIndex < priceSeries.points.length
+      ? priceSeries.points[scrubIndex]
+      : null;
+
+  const displayPriceCents = scrubPoint
+    ? scrubPoint.priceCents
+    : metrics.effectiveValueCents;
+
+  const periodDeltaCents = scrubPoint
+    ? scrubPoint.priceCents - priceSeries.startPriceCents
+    : priceSeries.deltaCents;
+  const periodDeltaPct = scrubPoint
+    ? priceSeries.startPriceCents > 0
+      ? (periodDeltaCents / priceSeries.startPriceCents) * 100
+      : null
+    : priceSeries.deltaPct;
+  const periodPositive = periodDeltaCents >= 0;
+  const periodColor = periodPositive ? COLORS.green : COLORS.red;
+  const periodSoftBg = periodPositive ? COLORS.greenSoft : COLORS.redSoft;
+  const periodArrow = periodPositive ? '↑' : '↓';
+  const periodPctStr =
+    periodDeltaPct !== null
+      ? ` (${periodDeltaPct >= 0 ? '+' : ''}${periodDeltaPct.toFixed(1)}%)`
+      : '';
+  const periodContextLabel = scrubPoint ? scrubPoint.date : priceRange;
+
+  // vs. Cost delta for hero second line
+  const vsCostDeltaCents = !isUnlinked
+    ? displayPriceCents - asset.purchaseCostCents
+    : null;
+  const vsCostPct =
+    !isUnlinked && asset.purchaseCostCents > 0 && vsCostDeltaCents !== null
+      ? (vsCostDeltaCents / asset.purchaseCostCents) * 100
+      : null;
+  const vsCostPositive = (vsCostDeltaCents ?? 0) >= 0;
+  const vsCostColor =
+    vsCostDeltaCents === null
+      ? COLORS.textMuted
+      : vsCostPositive
+        ? COLORS.green
+        : COLORS.red;
+
+  // Portfolio weight for Stock Events donut ring
+  const portfolioNavCents = summary?.navFloorCents ?? 0;
+  const portfolioWeightRatio =
+    asset.status !== 'SETTLED' && portfolioNavCents > 0
+      ? Math.max(0, Math.min(1, metrics.effectiveValueCents / portfolioNavCents))
+      : Math.max(0, Math.min(1, metrics.paybackRatio ?? 0));
+  const ringSecondaryText =
+    asset.status !== 'SETTLED' && portfolioNavCents > 0
+      ? t(copy.portfolioShareLabel, (portfolioWeightRatio * 100).toFixed(1))
+      : `${(portfolioWeightRatio * 100).toFixed(0)}%`;
+
+  // Price & Total P&L percentages
+  const pricePnlPct =
+    !isUnlinked && asset.purchaseCostCents > 0 && metrics.principalPnlCents !== null
+      ? (metrics.principalPnlCents / asset.purchaseCostCents) * 100
+      : null;
+  const totalPnlPct =
+    !isUnlinked && asset.purchaseCostCents > 0 && metrics.totalPnlCents !== null
+      ? (metrics.totalPnlCents / asset.purchaseCostCents) * 100
+      : null;
+
+  // Holding period 3-segment percentages
   const totalDays = Math.max(metrics.holdingDays, 0.1);
   const rentPct = (metrics.rentingDays / totalDays) * 100;
   const cdPct = (metrics.cooldownDays / totalDays) * 100;
   const idlePct = Math.max(0, 100 - rentPct - cdPct);
-  const paybackPct = Math.min(100, Math.max(0, (metrics.paybackRatio ?? 0) * 100));
-  const pnlPositive = (metrics.totalPnlCents ?? 0) >= 0;
 
-  const quotePlatforms: ValuationPlatform[] = ['BUFF', 'UUYP', 'C5'];
+  // Timeline visibility (compact by default)
+  const totalTimelineCount =
+    rentals.length + 1 + (asset.status === 'SETTLED' && asset.settledTime ? 1 : 0);
+  const activeYieldView =
+    rentalSeries.length === 0 ? 'LIST' : yieldView;
+  const visibleRentals = timelineExpanded
+    ? rentals
+    : rentals.slice(0, DEFAULT_TIMELINE_VISIBLE);
+  const hiddenRentalCount = Math.max(0, rentals.length - visibleRentals.length);
 
-  const metaParts: string[] = [];
-  if (asset.paintWearRaw) {
-    metaParts.push(asset.paintWearRaw);
-  } else if (asset.paintWear !== null) {
-    metaParts.push(asset.paintWear.toFixed(8));
-  } else {
-    metaParts.push(t(copy.noFloat));
-  }
-  if (asset.paintSeed !== null) metaParts.push(`#${asset.paintSeed}`);
-  if (asset.phaseTag) metaParts.push(asset.phaseTag);
-  metaParts.push(formatShortDate(asset.purchaseTime));
+  const exactWearStr = asset.paintWearRaw
+    ? asset.paintWearRaw
+    : asset.paintWear !== null
+      ? asset.paintWear.toFixed(8)
+      : null;
+
+  const statusBadgeText = `${t(statusInfo.label)}${
+    asset.status === 'RENTING' && metrics.activeRental
+      ? ` · ${formatCountdown(metrics.activeRental.expectedEndTime, lastRefreshedAt, t)}`
+      : asset.status === 'COOLDOWN' && asset.cooldownUntil
+        ? ` · ${formatCountdown(asset.cooldownUntil, lastRefreshedAt, t)}`
+        : asset.status === 'SETTLED' && asset.settledType
+          ? ` · ${t(SETTLED_META[asset.settledType])}`
+          : ''
+  }`;
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      {/* Hero Card: Showcase + Wear Bar + Valuation + Minimal 2+1 Actions */}
-      <View style={styles.heroCard}>
-        <View style={styles.heroTopRow}>
-          <View style={styles.heroThumbStage}>
-            <ItemThumbnail dict={dict} width={92} height={64} borderless />
-          </View>
-          <View style={styles.heroTitleCol}>
-            <View style={styles.badgeRow}>
-              <View style={[styles.badge, { backgroundColor: statusInfo.bg }]}>
-                <Text style={[styles.badgeText, { color: statusInfo.color }]}>
-                  {t(statusInfo.label)}
-                  {asset.status === 'RENTING' && metrics.activeRental
-                    ? ` · ${formatCountdown(metrics.activeRental.expectedEndTime, lastRefreshedAt, t)}`
-                    : asset.status === 'COOLDOWN' && asset.cooldownUntil
-                      ? ` · ${formatCountdown(asset.cooldownUntil, lastRefreshedAt, t)}`
-                      : asset.status === 'SETTLED' && asset.settledType
-                        ? ` · ${t(SETTLED_META[asset.settledType])}`
-                        : ''}
-                </Text>
-              </View>
+    <View style={styles.screen}>
+      <Stack.Screen
+        options={{
+          title: shortHeaderTitle(displayName),
+          headerRight: () => (
+            <View style={styles.headerActions}>
               <Pressable
-                style={[styles.purposeBadge, { backgroundColor: purposeMeta.bg }]}
-                onPress={() => setShowPurposeModal(true)}
-                hitSlop={6}
+                hitSlop={10}
+                onPress={openCostModal}
+                style={styles.headerIconBtn}
+                accessibilityRole="button"
+                accessibilityLabel={t(copy.editCostAndTraits)}
               >
-                <Text
-                  style={[styles.purposeBadgeText, { color: purposeMeta.color }]}
-                >
-                  {t(purposeMeta.label)}
-                </Text>
                 <Ionicons
-                  name="chevron-down"
-                  size={10}
-                  color={purposeMeta.color}
+                  name="create-outline"
+                  size={20}
+                  color={COLORS.textSecondary}
+                />
+              </Pressable>
+              <Pressable
+                hitSlop={10}
+                onPress={() => setShowActionsSheet(true)}
+                style={styles.headerIconBtn}
+                accessibilityRole="button"
+                accessibilityLabel={language === 'en' ? 'More actions' : '更多操作'}
+              >
+                <Ionicons
+                  name="ellipsis-horizontal"
+                  size={20}
+                  color={COLORS.textPrimary}
                 />
               </Pressable>
             </View>
-            <Text style={styles.title} numberOfLines={2}>
-              {itemDisplayName(language, dict, asset.canonicalId)}
-            </Text>
-            {dict?.marketHashName ? (
-              <Text style={styles.engName} numberOfLines={1}>
-                {dict.marketHashName}
-              </Text>
-            ) : null}
-          </View>
-        </View>
-
-        {asset.paintWear !== null ? (
-          <View style={styles.heroWearBlock}>
-            <WearBar wear={asset.paintWear} height={3} />
-          </View>
-        ) : null}
-        <Text style={styles.heroMetaLine} numberOfLines={1}>
-          {metaParts.join(' · ')}
-        </Text>
-        {asset.notes ? (
-          <Text style={styles.notesText} numberOfLines={2}>
-            {t(copy.notes, localizeStoredNote(language, asset.notes))}
-          </Text>
-        ) : null}
-
-        {isUnlinked ? (
-          <Pressable style={styles.orphanBanner} onPress={openCostModal}>
-            <Ionicons name="alert-circle" size={16} color={COLORS.red} />
-            <Text style={styles.orphanBannerText}>{t(copy.unlinkedRental)}</Text>
-            <Ionicons name="chevron-forward" size={14} color={COLORS.red} />
-          </Pressable>
-        ) : null}
-
-        <View style={styles.hairline} />
-
-        {/* Valuation Hero Strip */}
-        <View style={styles.valuationRow}>
-          <View style={styles.valuationLeft}>
-            <Text style={styles.valuationCaption}>
-              {asset.status === 'SETTLED' ? t(copy.netProceeds) : t(copy.marketAndSale)}
-            </Text>
-            <Text style={styles.valuationBig}>
-              {formatCents(metrics.effectiveValueCents)}
-            </Text>
-            {asset.status !== 'SETTLED' ? (
-              <Text style={styles.valuationSub}>
-                {metrics.liquidationNetValueCents > 0
-                  ? t(copy.quickSaleEstimate, formatCents(metrics.liquidationNetValueCents))
-                  : t(copy.quickSaleUnavailable)}
-              </Text>
-            ) : null}
-          </View>
-
-          <View style={styles.valuationRight}>
-            <Text style={styles.valuationCaption}>{t(copy.totalPnl)}</Text>
-            <Text
-              style={[
-                styles.pnlBig,
-                {
-                  color:
-                    metrics.totalPnlCents === null
-                      ? COLORS.textMuted
-                      : pnlPositive
-                        ? COLORS.green
-                        : COLORS.red,
-                },
-              ]}
-            >
-              {metrics.totalPnlCents !== null
-                ? formatCents(metrics.totalPnlCents, { showSign: true })
-                : '--'}
-            </Text>
-            <Text style={styles.valuationSub}>
-              {t(copy.comprehensiveApr)}{' '}
-              {formatPercent(metrics.comprehensiveApr, { showSign: true })}
-            </Text>
-          </View>
-        </View>
-
-        {/* Minimal 2+1 Action Bar */}
-        <View style={styles.actionBar}>
-          <Pressable style={styles.primaryActionBtn} onPress={openCreateRental}>
-            <Ionicons name="add" size={17} color={COLORS.bg} />
-            <Text style={styles.primaryActionText} numberOfLines={2}>
-              {t(copy.addRental)}
-            </Text>
-          </Pressable>
-
-          <Pressable
-            style={styles.secondaryActionBtn}
-            onPress={asset.status === 'SETTLED' ? openEditSettlement : openCreateSell}
-          >
-            <Ionicons
-              name={asset.status === 'SETTLED' ? 'create-outline' : 'checkmark-done-outline'}
-              size={15}
-              color={COLORS.textPrimary}
-            />
-            <Text style={styles.secondaryActionText} numberOfLines={2}>
-              {asset.status === 'SETTLED'
-                ? language === 'en'
-                  ? 'Edit sale'
-                  : '编辑平仓'
-                : t(copy.settle)}
-            </Text>
-          </Pressable>
-
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={language === 'en' ? 'More actions' : '更多操作'}
-            style={styles.moreIconBtn}
-            onPress={() => setShowActionsSheet(true)}
-          >
-            <Ionicons
-              name="ellipsis-horizontal"
-              size={18}
-              color={COLORS.textPrimary}
-            />
-          </Pressable>
-        </View>
-      </View>
-
-      {/* Compact Single-Row Quote Strip */}
-      <Pressable
-        style={styles.quoteStripCard}
-        onPress={() => {
-          if (asset.status === 'SETTLED') return;
-          setEditFloorYuan((metrics.marketFloorValueCents / 100).toFixed(2));
-          setShowFloorModal(true);
+          ),
         }}
-      >
-        {quotePlatforms.map((p, idx) => {
-          const q = priceSnap?.platformPrices[p];
-          const validBidCents = isSaneBuyBid(q?.buyBidCents, q?.sellFloorCents)
-            ? q.buyBidCents
-            : null;
-          return (
-            <View
-              key={p}
-              style={[styles.quoteCol, idx > 0 && styles.quoteColDivider]}
-            >
-              <View style={styles.quoteLabelRow}>
-                <View
-                  style={[
-                    styles.quoteDot,
-                    { backgroundColor: PLATFORM_META[p].color },
-                  ]}
-                />
-                <Text style={styles.quotePlatform}>
-                  {t(PLATFORM_META[p].short)}
-                </Text>
-              </View>
-              <Text style={styles.quoteFloor} numberOfLines={1}>
-                {q?.sellFloorCents ? formatCents(q.sellFloorCents) : '--'}
-              </Text>
-              <View style={styles.quoteBidGroup}>
-                <Text style={styles.quoteBidLabel}>{t(copy.bidLabel)}</Text>
-                <Text style={styles.quoteBidValue} numberOfLines={1}>
-                  {validBidCents ? formatCents(validBidCents) : '--'}
-                </Text>
-              </View>
-            </View>
-          );
-        })}
-      </Pressable>
+      />
 
-      {/* Attached Stickers / Charms Card */}
-      {attachedStickers.length > 0 ? (
-        <View style={styles.card}>
-          <Text style={styles.sectionTitle}>
-            {t(
-              copy.boundStickersTitle,
-              attachedStickers.length,
-              formatCents(attachedStickersTotalCents),
-            )}
-          </Text>
-          {attachedStickers.map((stk) => (
-            <View key={stk.id} style={styles.stickerRow}>
-              <ItemThumbnail dict={dictionaryMap[stk.canonicalId]} size={38} />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.timelineTitle} numberOfLines={1}>
-                  {stk.name}
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={styles.content}
+        scrollEnabled={!isScrubbingChart}
+      >
+        {/* 1. Stock Events Hero: Title + Huge Price + Full-Bleed K-Line Chart */}
+        <View style={styles.heroSection}>
+          <Text style={styles.heroTitle}>{displayName}</Text>
+          {showEnglishSub ? (
+            <Text style={styles.heroSubTitle} numberOfLines={1}>
+              {dict?.marketHashName}
+            </Text>
+          ) : null}
+
+          <View style={styles.heroPriceBlock}>
+            <Text style={styles.heroPrice}>
+              {formatCents(displayPriceCents)}
+            </Text>
+
+            {priceSeries.hasCurveData ? (
+              <View style={styles.heroDeltaRow}>
+                <Text style={[styles.heroDeltaPrimary, { color: periodColor }]}>
+                  {`${periodArrow} ${formatCents(Math.abs(periodDeltaCents))}${periodPctStr}`}
                 </Text>
-                <Text style={styles.timelineSub}>
-                  +{formatCents(stk.costCents)} · {formatShortDate(stk.attachedAt)}
+                <Text style={styles.heroDeltaContext}>{periodContextLabel}</Text>
+              </View>
+            ) : null}
+
+            {vsCostDeltaCents !== null ? (
+              <View style={styles.heroDeltaRow}>
+                <Text style={[styles.heroDeltaSecondary, { color: vsCostColor }]}>
+                  {`${vsCostPositive ? '↑' : '↓'} ${formatCents(Math.abs(vsCostDeltaCents))}${
+                    vsCostPct !== null
+                      ? ` (${vsCostPct >= 0 ? '+' : ''}${vsCostPct.toFixed(1)}%)`
+                      : ''
+                  }`}
                 </Text>
+                <Text style={styles.heroDeltaContext}>{t(copy.vsCostLabel)}</Text>
+              </View>
+            ) : null}
+          </View>
+
+          {isUnlinked ? (
+            <Pressable style={styles.orphanBanner} onPress={openCostModal}>
+              <Ionicons name="alert-circle" size={16} color={COLORS.red} />
+              <Text style={styles.orphanBannerText}>{t(copy.unlinkedRental)}</Text>
+              <Ionicons name="chevron-forward" size={14} color={COLORS.red} />
+            </Pressable>
+          ) : null}
+
+          {/* Full-Bleed K-Line Chart with Dashed Buy Cost Line */}
+          {priceSeries.hasCurveData ? (
+            <>
+              <AssetPriceChart
+                points={priceSeries.points}
+                accentColor={periodColor}
+                purchaseCostCents={priceSeries.purchaseCostCents}
+                purchasePointIndex={priceSeries.purchasePointIndex}
+                costLineLabel={t(copy.costLineLabel)}
+                scrubIndex={scrubIndex}
+                onScrubIndexChange={setScrubIndex}
+                onScrubActiveChange={setIsScrubbingChart}
+              />
+
+              <View style={styles.rangeRow}>
+                {NAV_RANGE_KEYS.map((key) => {
+                  const active = priceRange === key;
+                  return (
+                    <Pressable
+                      key={key}
+                      onPress={() => {
+                        setScrubIndex(null);
+                        setPriceRange(key);
+                      }}
+                      style={[
+                        styles.rangePill,
+                        active && { backgroundColor: periodSoftBg },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.rangePillText,
+                          active && { color: periodColor, fontWeight: '700' },
+                        ]}
+                      >
+                        {key}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </>
+          ) : (
+            <View style={styles.emptyChartBox}>
+              <View style={styles.emptyChartTextWrap}>
+                <Ionicons
+                  name="trending-up-outline"
+                  size={16}
+                  color={COLORS.textMuted}
+                />
+                <Text style={styles.emptyChartHint}>{t(copy.noKlineHint)}</Text>
               </View>
               <Pressable
-                style={styles.detachBtn}
-                onPress={() => handleDetachSticker(stk)}
+                style={[
+                  styles.emptyChartBtn,
+                  isFetchingKline && { opacity: 0.6 },
+                ]}
+                disabled={isFetchingKline}
+                onPress={() => void handleFetchSingleKline()}
               >
-                <Text style={styles.detachBtnText}>{t(copy.detachSticker)}</Text>
+                {isFetchingKline ? (
+                  <ActivityIndicator size="small" color={COLORS.textPrimary} />
+                ) : null}
+                <Text style={styles.emptyChartBtnText}>
+                  {isFetchingKline
+                    ? t(copy.fetchingKline)
+                    : t(copy.fetchItemKline)}
+                </Text>
               </Pressable>
             </View>
-          ))}
-        </View>
-      ) : null}
+          )}
 
-      {/* Focused 2x3 Financial Breakdown */}
-      <View style={styles.card}>
-        <Text style={styles.sectionTitle}>{t(copy.financials)}</Text>
-        <View style={styles.finGrid}>
-          <View style={styles.finCell}>
-            <Text style={styles.finLabel}>{t(copy.purchaseCost)}</Text>
-            <Text style={styles.finVal}>
-              {isUnlinked ? t(copy.missingCost) : formatCents(asset.purchaseCostCents)}
-            </Text>
-          </View>
-          <View style={styles.finCell}>
-            <Text style={styles.finLabel}>{t(copy.principalPnl)}</Text>
-            <Text
-              style={[
-                styles.finVal,
-                {
-                  color:
-                    metrics.principalPnlCents === null
-                      ? COLORS.textMuted
-                      : metrics.principalPnlCents >= 0
-                        ? COLORS.green
-                        : COLORS.red,
-                },
-              ]}
-            >
-              {metrics.principalPnlCents !== null
-                ? formatCents(metrics.principalPnlCents, { showSign: true })
-                : '--'}
-            </Text>
-          </View>
-          <View style={styles.finCell}>
-            <Text style={styles.finLabel}>{t(copy.comprehensiveApr)}</Text>
-            <Text
-              style={[
-                styles.finVal,
-                {
-                  color:
-                    metrics.comprehensiveApr === null
-                      ? COLORS.textMuted
-                      : metrics.comprehensiveApr >= 0
-                        ? COLORS.green
-                        : COLORS.red,
-                },
-              ]}
-            >
-              {formatPercent(metrics.comprehensiveApr, { showSign: true })}
-            </Text>
-            {metrics.isShortSample ? (
-              <Text style={styles.finSub}>{t(copy.shortHolding)}</Text>
-            ) : null}
-          </View>
-          <View style={styles.finCell}>
-            <Text style={styles.finLabel}>{t(copy.rentalApr)}</Text>
-            <Text style={styles.finVal}>
-              {formatPercent(metrics.realizedRentalApr)}
-            </Text>
-          </View>
-          <View style={styles.finCell}>
-            <Text style={styles.finLabel}>{t(copy.netRent)}</Text>
-            <Text style={[styles.finVal, { color: COLORS.green }]}>
-              {formatCents(metrics.netRentEarnedCents)}
-            </Text>
-            <Text style={styles.finSub}>
-              {t(copy.rentalCount, metrics.rentalCount)}
-            </Text>
-          </View>
-          <View style={styles.finCell}>
-            <Text style={styles.finLabel}>{t(copy.payback)}</Text>
-            <Text style={styles.finVal}>{formatPercent(metrics.paybackRatio)}</Text>
-            <View style={styles.paybackTrack}>
-              <View
-                style={[styles.paybackFill, { width: `${paybackPct}%` }]}
-              />
-            </View>
-            <Text style={styles.finSub}>
-              {metrics.daysToPayback !== null
-                ? t(copy.paybackEstimate, metrics.daysToPayback)
-                : metrics.paybackRatio !== null && metrics.paybackRatio >= 1
-                  ? t(copy.paidBack)
-                  : '--'}
-            </Text>
-          </View>
-        </View>
-      </View>
+          {/* Stock Events Pill Primary Actions */}
+          <View style={styles.actionBar}>
+            <Pressable style={styles.primaryPillBtn} onPress={openCreateRental}>
+              <Ionicons name="add" size={18} color="#06121E" />
+              <Text style={styles.primaryPillText}>{t(copy.addRental)}</Text>
+            </Pressable>
 
-      {/* 3-Segment Holding Period Breakdown */}
-      <View style={styles.card}>
-        <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>{t(copy.holdingBreakdown)}</Text>
-          <Text style={styles.occBadge}>
-            {t(copy.occupancy, (metrics.occupancyRate * 100).toFixed(1))}
-          </Text>
-        </View>
-        <Text style={styles.holdTotalSub}>
-          {t(copy.daysHeld, metrics.holdingDays.toFixed(1))}
-        </Text>
-
-        <View style={styles.triTrack}>
-          <View
-            style={[
-              styles.triSeg,
-              { flex: Math.max(rentPct, 1), backgroundColor: COLORS.green },
-            ]}
-          />
-          <View
-            style={[
-              styles.triSeg,
-              { flex: Math.max(cdPct, 1), backgroundColor: COLORS.amber },
-            ]}
-          />
-          <View
-            style={[
-              styles.triSeg,
-              { flex: Math.max(idlePct, 1), backgroundColor: COLORS.borderActive },
-            ]}
-          />
-        </View>
-
-        <View style={styles.triLegend}>
-          <Text style={[styles.triLegendText, { color: COLORS.green }]}>
-            {t(copy.rentedDays, metrics.rentingDays.toFixed(1), rentPct.toFixed(0))}
-          </Text>
-          <Text style={[styles.triLegendText, { color: COLORS.amber }]}>
-            {t(copy.cooldownDays, metrics.cooldownDays.toFixed(1), cdPct.toFixed(0))}
-          </Text>
-          <Text style={[styles.triLegendText, { color: COLORS.textSecondary }]}>
-            {t(copy.idleDays, metrics.idleDays.toFixed(1), idlePct.toFixed(0))}
-          </Text>
-        </View>
-      </View>
-
-      {/* Lifecycle Timeline */}
-      <View style={styles.card}>
-        <Text style={styles.sectionTitle}>{t(copy.timeline)}</Text>
-
-        {asset.status === 'SETTLED' && asset.settledTime ? (
-          <Pressable style={styles.timelineItem} onPress={openEditSettlement}>
-            <View style={[styles.timelineDot, { backgroundColor: COLORS.amber }]} />
-            <View style={styles.timelineContent}>
-              <Text style={styles.timelineTitle}>
-                {t(copy.settlementPrefix)}
-                {asset.settledType ? t(SETTLED_META[asset.settledType]) : t(copy.closed)}
-              </Text>
-              <Text style={styles.timelineSub}>
-                {t(
-                  copy.settlementSummary,
-                  formatShortDate(asset.settledTime),
-                  formatCents(asset.settledNetCents ?? 0),
-                )}{' '}
-                {t(copy.editSettlementHint)}
-              </Text>
-            </View>
-            <Ionicons name="chevron-forward" size={14} color={COLORS.textMuted} />
-          </Pressable>
-        ) : null}
-
-        {rentals.map((r) => {
-          const isC5Subleased = Boolean(r.isSubleased);
-          const subleaseRewardCents = r.subleaseRewardCents ?? 0;
-          return (
             <Pressable
-              key={r.id}
-              style={styles.timelineItem}
-              onPress={() => openEditRental(r)}
+              style={styles.secondaryPillBtn}
+              onPress={
+                asset.status === 'SETTLED' ? openEditSettlement : openCreateSell
+              }
             >
-              <View
-                style={[
-                  styles.timelineDot,
-                  {
-                    backgroundColor:
-                      r.status === 'ACTIVE' ? COLORS.green : COLORS.textSecondary,
-                  },
-                ]}
+              <Ionicons
+                name={
+                  asset.status === 'SETTLED'
+                    ? 'create-outline'
+                    : 'checkmark-done-outline'
+                }
+                size={16}
+                color={COLORS.textPrimary}
               />
-              <View style={styles.timelineContent}>
-                <View style={styles.timelineRow}>
-                  <View style={styles.timelineTitleWrap}>
-                    <Text style={styles.timelineTitle} numberOfLines={2}>
+              <Text style={styles.secondaryPillText}>
+                {asset.status === 'SETTLED' ? t(copy.editSale) : t(copy.settle)}
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+
+        <View style={styles.sectionDivider} />
+
+        {/* 2. Your Position (Stock Events Holdings + Donut Ring + Price Ranges) */}
+        <View style={styles.section}>
+          <Text style={styles.sectionHeading}>{t(copy.yourPositionTitle)}</Text>
+
+          <View style={styles.positionBody}>
+            <View style={styles.positionRows}>
+              <Pressable style={styles.kvRow} onPress={openCostModal}>
+                <Text style={styles.kvLabel}>{t(copy.purchaseCost)}</Text>
+                <View style={styles.kvValueRow}>
+                  <Text style={styles.kvValue}>
+                    {isUnlinked
+                      ? t(copy.missingCost)
+                      : formatCents(asset.purchaseCostCents)}
+                  </Text>
+                  <Ionicons
+                    name="chevron-forward"
+                    size={13}
+                    color={COLORS.textMuted}
+                  />
+                </View>
+              </Pressable>
+
+              <View style={styles.kvRow}>
+                <Text style={styles.kvLabel}>{t(copy.principalPnl)}</Text>
+                <Text
+                  style={[
+                    styles.kvValue,
+                    {
+                      color:
+                        metrics.principalPnlCents === null
+                          ? COLORS.textMuted
+                          : metrics.principalPnlCents >= 0
+                            ? COLORS.green
+                            : COLORS.red,
+                    },
+                  ]}
+                >
+                  {metrics.principalPnlCents !== null
+                    ? `${formatCents(metrics.principalPnlCents, { showSign: true })}${
+                        pricePnlPct !== null
+                          ? ` (${pricePnlPct >= 0 ? '+' : ''}${pricePnlPct.toFixed(1)}%)`
+                          : ''
+                      }`
+                    : '--'}
+                </Text>
+              </View>
+
+              <View style={styles.kvRow}>
+                <Text style={styles.kvLabel}>{t(copy.totalPnl)}</Text>
+                <Text
+                  style={[
+                    styles.kvValue,
+                    {
+                      color:
+                        metrics.totalPnlCents === null
+                          ? COLORS.textMuted
+                          : metrics.totalPnlCents >= 0
+                            ? COLORS.green
+                            : COLORS.red,
+                    },
+                  ]}
+                >
+                  {metrics.totalPnlCents !== null
+                    ? `${formatCents(metrics.totalPnlCents, { showSign: true })}${
+                        totalPnlPct !== null
+                          ? ` (${totalPnlPct >= 0 ? '+' : ''}${totalPnlPct.toFixed(1)}%)`
+                          : ''
+                      }`
+                    : '--'}
+                </Text>
+              </View>
+
+              <View style={[styles.kvRow, styles.kvRowLast]}>
+                <View style={{ flexShrink: 1 }}>
+                  <Text style={styles.kvLabel}>{t(copy.comprehensiveApr)}</Text>
+                  {metrics.isShortSample ? (
+                    <Text style={styles.kvSubNote}>{t(copy.shortHolding)}</Text>
+                  ) : null}
+                </View>
+                <Text
+                  style={[
+                    styles.kvValue,
+                    {
+                      color:
+                        metrics.comprehensiveApr === null
+                          ? COLORS.textMuted
+                          : metrics.comprehensiveApr >= 0
+                            ? COLORS.green
+                            : COLORS.red,
+                    },
+                  ]}
+                >
+                  {formatPercent(metrics.comprehensiveApr, { showSign: true })}
+                </Text>
+              </View>
+            </View>
+
+            <PositionDonutRing
+              ratio={portfolioWeightRatio}
+              primaryText={formatCents(metrics.effectiveValueCents)}
+              secondaryText={ringSecondaryText}
+              accentColor={
+                asset.status === 'SETTLED'
+                  ? COLORS.amber
+                  : (metrics.totalPnlCents ?? 0) >= 0
+                    ? COLORS.green
+                    : COLORS.red
+              }
+            />
+          </View>
+
+          {priceSeries.hasCurveData &&
+          priceSeries.weekLowCents !== null &&
+          priceSeries.weekHighCents !== null ? (
+            <View style={styles.rangesWrap}>
+              <RangeStatRow
+                label={t(copy.weekRangeLabel)}
+                lowCents={priceSeries.weekLowCents}
+                highCents={priceSeries.weekHighCents}
+                currentCents={metrics.effectiveValueCents}
+              />
+              {priceSeries.yearLowCents !== null &&
+              priceSeries.yearHighCents !== null ? (
+                <RangeStatRow
+                  label={t(copy.yearRangeLabel)}
+                  lowCents={priceSeries.yearLowCents}
+                  highCents={priceSeries.yearHighCents}
+                  currentCents={metrics.effectiveValueCents}
+                />
+              ) : null}
+            </View>
+          ) : null}
+        </View>
+
+        <View style={styles.sectionDivider} />
+
+        {/* 3. Rental Yield (Stock Events Dividends: Big APR + Amber Chart / List Toggle + 2x2 Grid) */}
+        <View style={styles.section}>
+          <Text style={styles.sectionHeading}>{t(copy.rentalYieldTitle)}</Text>
+
+          <View style={styles.yieldHeroRow}>
+            <View style={styles.yieldHeroLeft}>
+              <Text style={styles.yieldHeroValue}>
+                {formatPercent(metrics.realizedRentalApr)}
+              </Text>
+              <Text style={styles.yieldHeroCaption}>
+                {t(copy.yieldSubtitle)}
+              </Text>
+            </View>
+            <View
+              style={[
+                styles.yieldStatusPill,
+                { backgroundColor: statusInfo.bg },
+              ]}
+            >
+              <Text
+                style={[styles.yieldStatusText, { color: statusInfo.color }]}
+              >
+                {statusBadgeText}
+              </Text>
+            </View>
+          </View>
+
+          <View style={styles.viewToggleRow}>
+            {rentalSeries.length > 0 ? (
+              <Pressable
+                style={[
+                  styles.viewTogglePill,
+                  activeYieldView === 'CHART' && styles.viewTogglePillActive,
+                ]}
+                onPress={() => setYieldView('CHART')}
+              >
+                <Ionicons
+                  name="trending-up-outline"
+                  size={14}
+                  color={
+                    activeYieldView === 'CHART'
+                      ? COLORS.amber
+                      : COLORS.textSecondary
+                  }
+                />
+                <Text
+                  style={[
+                    styles.viewToggleText,
+                    activeYieldView === 'CHART' && styles.viewToggleTextActive,
+                  ]}
+                >
+                  {t(copy.viewChart)}
+                </Text>
+              </Pressable>
+            ) : null}
+            <Pressable
+              style={[
+                styles.viewTogglePill,
+                activeYieldView === 'LIST' && styles.viewTogglePillActive,
+              ]}
+              onPress={() => setYieldView('LIST')}
+            >
+              <Ionicons
+                name="list-outline"
+                size={14}
+                color={
+                  activeYieldView === 'LIST'
+                    ? COLORS.amber
+                    : COLORS.textSecondary
+                }
+              />
+              <Text
+                style={[
+                  styles.viewToggleText,
+                  activeYieldView === 'LIST' && styles.viewToggleTextActive,
+                ]}
+              >
+                {t(copy.viewTimeline, totalTimelineCount)}
+              </Text>
+            </Pressable>
+          </View>
+
+          {activeYieldView === 'CHART' ? (
+            rentalSeries.length > 0 ? (
+              <AssetRentalChart points={rentalSeries} />
+            ) : (
+              <Text style={styles.emptyYieldText}>{t(copy.noRentalsYet)}</Text>
+            )
+          ) : (
+            <View style={styles.timelineBlock}>
+              <Text style={styles.timelineHint}>{t(copy.tapRowToEdit)}</Text>
+
+              {asset.status === 'SETTLED' && asset.settledTime ? (
+                <Pressable
+                  style={styles.timelineItem}
+                  onPress={openEditSettlement}
+                >
+                  <View
+                    style={[
+                      styles.timelineDot,
+                      { backgroundColor: COLORS.amber },
+                    ]}
+                  />
+                  <View style={styles.timelineContent}>
+                    <View style={styles.timelineRow}>
+                      <Text style={styles.timelineTitle}>
+                        {t(copy.settlementPrefix)}
+                        {asset.settledType
+                          ? t(SETTLED_META[asset.settledType])
+                          : t(copy.closed)}
+                      </Text>
+                      <Text style={styles.timelineMoney}>
+                        +{formatCents(asset.settledNetCents ?? 0)}
+                      </Text>
+                    </View>
+                    <Text style={styles.timelineSub}>
                       {t(
-                        copy.rentalSummary,
-                        t(PLATFORM_META[r.platform].short),
-                        r.leaseDays,
-                        formatCents(r.dailyRentCents),
+                        copy.settlementSummary,
+                        formatShortDate(asset.settledTime),
+                        formatCents(asset.settledNetCents ?? 0),
                       )}
                     </Text>
-                    {isC5Subleased ? (
-                      <View style={styles.subleaseTag}>
-                        <Text style={styles.subleaseTagText}>
-                          {t(copy.c5SubleasedTag)}
+                  </View>
+                </Pressable>
+              ) : null}
+
+              {visibleRentals.map((r) => {
+                const isC5Subleased = Boolean(r.isSubleased);
+                const subleaseRewardCents = r.subleaseRewardCents ?? 0;
+                return (
+                  <Pressable
+                    key={r.id}
+                    style={styles.timelineItem}
+                    onPress={() => openEditRental(r)}
+                  >
+                    <View
+                      style={[
+                        styles.timelineDot,
+                        {
+                          backgroundColor:
+                            r.status === 'ACTIVE'
+                              ? COLORS.green
+                              : COLORS.textSecondary,
+                        },
+                      ]}
+                    />
+                    <View style={styles.timelineContent}>
+                      <View style={styles.timelineRow}>
+                        <View style={styles.timelineTitleWrap}>
+                          <Text style={styles.timelineTitle} numberOfLines={2}>
+                            {t(
+                              copy.rentalSummary,
+                              t(PLATFORM_META[r.platform].short),
+                              r.leaseDays,
+                              formatCents(r.dailyRentCents),
+                            )}
+                          </Text>
+                          {isC5Subleased ? (
+                            <View style={styles.subleaseTag}>
+                              <Text style={styles.subleaseTagText}>
+                                {t(copy.c5SubleasedTag)}
+                              </Text>
+                            </View>
+                          ) : null}
+                        </View>
+                        <Text style={styles.timelineMoney}>
+                          +{formatCents(r.netRentCents + r.compensationCents)}
                         </Text>
                       </View>
-                    ) : null}
-                  </View>
-                  <Text style={styles.timelineMoney}>
-                    +{formatCents(r.netRentCents + r.compensationCents)}
-                  </Text>
-                </View>
-                <Text style={styles.timelineSub}>
-                  {formatShortDate(r.startTime)} →{' '}
-                  {formatShortDate(r.actualReturnTime ?? r.expectedEndTime)}
-                  {t(copy.feePrefix)} {formatCents(r.platformFeeCents)}
-                  {subleaseRewardCents > 0
-                    ? `${t(copy.subleaseRewardPrefix)} ${formatCents(subleaseRewardCents)}`
-                    : ''}
-                  {r.compensationCents > 0
-                    ? t(copy.compensation, formatCents(r.compensationCents))
-                    : ''}{' '}
-                  {t(copy.editFeeHint)}
-                </Text>
-              </View>
-            </Pressable>
-          );
-        })}
+                      <Text style={styles.timelineSub}>
+                        {formatShortDate(r.startTime)} →{' '}
+                        {formatShortDate(r.actualReturnTime ?? r.expectedEndTime)}
+                        {t(copy.feePrefix)} {formatCents(r.platformFeeCents)}
+                        {subleaseRewardCents > 0
+                          ? `${t(copy.subleaseRewardPrefix)} ${formatCents(subleaseRewardCents)}`
+                          : ''}
+                        {r.compensationCents > 0
+                          ? t(copy.compensation, formatCents(r.compensationCents))
+                          : ''}
+                      </Text>
+                    </View>
+                  </Pressable>
+                );
+              })}
 
-        <Pressable style={styles.timelineItem} onPress={openCostModal}>
-          <View style={[styles.timelineDot, { backgroundColor: COLORS.textMuted }]} />
-          <View style={styles.timelineContent}>
-            <View style={styles.timelineRow}>
-              <Text style={styles.timelineTitle}>
-                {t(copy.purchasePrefix)}
-                {asset.purchasePlatform
-                  ? t(PLATFORM_META[asset.purchasePlatform].short)
-                  : t(copy.missingCost)}
-                )
+              {rentals.length > DEFAULT_TIMELINE_VISIBLE ? (
+                <Pressable
+                  style={styles.expandTimelineBtn}
+                  onPress={() => setTimelineExpanded((prev) => !prev)}
+                >
+                  <Text style={styles.expandTimelineText}>
+                    {timelineExpanded
+                      ? t(copy.collapseEntries)
+                      : t(copy.showAllEntries, rentals.length)}
+                  </Text>
+                  <Ionicons
+                    name={timelineExpanded ? 'chevron-up' : 'chevron-down'}
+                    size={14}
+                    color={COLORS.textSecondary}
+                  />
+                </Pressable>
+              ) : null}
+
+              {hiddenRentalCount === 0 || timelineExpanded ? (
+                <Pressable style={styles.timelineItem} onPress={openCostModal}>
+                  <View
+                    style={[
+                      styles.timelineDot,
+                      { backgroundColor: COLORS.textMuted },
+                    ]}
+                  />
+                  <View style={styles.timelineContent}>
+                    <View style={styles.timelineRow}>
+                      <Text style={styles.timelineTitle}>
+                        {t(copy.purchasePrefix)}
+                        {asset.purchasePlatform
+                          ? t(PLATFORM_META[asset.purchasePlatform].short)
+                          : t(copy.missingCost)}
+                      </Text>
+                      <Text style={styles.timelineCost}>
+                        {isUnlinked
+                          ? t(copy.missingCost)
+                          : formatCents(-asset.purchaseCostCents)}
+                      </Text>
+                    </View>
+                    <Text style={styles.timelineSub}>
+                      {t(
+                        copy.purchaseSource,
+                        formatShortDate(asset.purchaseTime),
+                        asset.costSource,
+                      )}
+                    </Text>
+                  </View>
+                </Pressable>
+              ) : null}
+            </View>
+          )}
+
+          {/* Stock Events 2x2 Yield Summary Grid */}
+          <View style={styles.yieldMetricsGrid}>
+            <View style={styles.yieldMetricCell}>
+              <Text style={[styles.yieldMetricVal, { color: COLORS.green }]}>
+                {formatCents(metrics.netRentEarnedCents)}
               </Text>
-              <Text style={styles.timelineCost}>
-                {isUnlinked ? t(copy.missingCost) : formatCents(-asset.purchaseCostCents)}
+              <Text style={styles.yieldMetricLabel}>{t(copy.netRent)}</Text>
+            </View>
+            <View style={styles.yieldMetricCell}>
+              <Text style={styles.yieldMetricVal}>{metrics.rentalCount}</Text>
+              <Text style={styles.yieldMetricLabel}>
+                {t(copy.rentalCountLabel)}
               </Text>
             </View>
-            <Text style={styles.timelineSub}>
-              {t(copy.purchaseSource, formatShortDate(asset.purchaseTime), asset.costSource)}
+            <View style={styles.yieldMetricCell}>
+              <Text style={styles.yieldMetricVal}>
+                {formatPercent(metrics.paybackRatio)}
+              </Text>
+              <Text style={styles.yieldMetricLabel}>{t(copy.payback)}</Text>
+            </View>
+            <View style={styles.yieldMetricCell}>
+              <Text style={styles.yieldMetricVal}>
+                {metrics.daysToPayback !== null
+                  ? t(copy.paybackEstimate, metrics.daysToPayback)
+                  : metrics.paybackRatio !== null && metrics.paybackRatio >= 1
+                    ? t(copy.paidBack)
+                    : '--'}
+              </Text>
+              <Text style={styles.yieldMetricLabel}>
+                {t(copy.paybackRemainingLabel)}
+              </Text>
+            </View>
+          </View>
+        </View>
+
+        <View style={styles.sectionDivider} />
+
+        {/* 4. Holding Efficiency (Stock Events Expense Ratio Bar Style) */}
+        <View style={styles.section}>
+          <Text style={styles.sectionHeading}>
+            {t(copy.holdingEfficiencyTitle)}
+          </Text>
+
+          <View style={styles.yieldHeroLeft}>
+            <Text style={styles.yieldHeroValue}>
+              {(metrics.occupancyRate * 100).toFixed(1)}%
+            </Text>
+            <Text style={styles.yieldHeroCaption}>
+              {t(copy.occupancyLabel)}
             </Text>
           </View>
-        </Pressable>
-      </View>
+
+          <View style={styles.triTrack}>
+            <View
+              style={[
+                styles.triSeg,
+                { flex: Math.max(rentPct, 1), backgroundColor: COLORS.green },
+              ]}
+            />
+            <View
+              style={[
+                styles.triSeg,
+                { flex: Math.max(cdPct, 1), backgroundColor: COLORS.amber },
+              ]}
+            />
+            <View
+              style={[
+                styles.triSeg,
+                {
+                  flex: Math.max(idlePct, 1),
+                  backgroundColor: COLORS.borderActive,
+                },
+              ]}
+            />
+          </View>
+
+          <View style={styles.triLegend}>
+            <Text style={[styles.triLegendText, { color: COLORS.green }]}>
+              {t(
+                copy.rentedDays,
+                metrics.rentingDays.toFixed(1),
+                rentPct.toFixed(0),
+              )}
+            </Text>
+            <Text style={[styles.triLegendText, { color: COLORS.amber }]}>
+              {t(
+                copy.cooldownDays,
+                metrics.cooldownDays.toFixed(1),
+                cdPct.toFixed(0),
+              )}
+            </Text>
+            <Text
+              style={[styles.triLegendText, { color: COLORS.textSecondary }]}
+            >
+              {t(
+                copy.idleDays,
+                metrics.idleDays.toFixed(1),
+                idlePct.toFixed(0),
+              )}
+            </Text>
+          </View>
+
+          <Text style={styles.holdTotalSub}>
+            {t(copy.daysHeld, metrics.holdingDays.toFixed(1))}
+          </Text>
+        </View>
+
+        <View style={styles.sectionDivider} />
+
+        {/* 5. Details & Attached Stickers (Stock Events About Section) */}
+        <View style={styles.section}>
+          <Text style={styles.sectionHeading}>{t(copy.detailsSectionTitle)}</Text>
+
+          {asset.paintWear !== null ? (
+            <View style={styles.wearSection}>
+              <WearBar wear={asset.paintWear} height={4} />
+            </View>
+          ) : null}
+
+          <View style={styles.detailsList}>
+            {exactWearStr ? (
+              <View style={styles.detailRow}>
+                <Text style={styles.detailLabel}>{t(copy.floatRowLabel)}</Text>
+                <Text style={styles.detailValue}>{exactWearStr}</Text>
+              </View>
+            ) : null}
+            {asset.paintSeed !== null ? (
+              <View style={styles.detailRow}>
+                <Text style={styles.detailLabel}>{t(copy.seedRowLabel)}</Text>
+                <Text style={styles.detailValue}>#{asset.paintSeed}</Text>
+              </View>
+            ) : null}
+            {asset.phaseTag ? (
+              <View style={styles.detailRow}>
+                <Text style={styles.detailLabel}>{t(copy.variantRowLabel)}</Text>
+                <Text style={styles.detailValue}>{asset.phaseTag}</Text>
+              </View>
+            ) : null}
+            <View style={styles.detailRow}>
+              <Text style={styles.detailLabel}>
+                {t(copy.purchaseDateRowLabel)}
+              </Text>
+              <Text style={styles.detailValue}>
+                {formatShortDate(asset.purchaseTime)}
+              </Text>
+            </View>
+            {asset.purchasePlatform ? (
+              <View style={styles.detailRow}>
+                <Text style={styles.detailLabel}>
+                  {t(copy.purchasePlatformRowLabel)}
+                </Text>
+                <Text style={styles.detailValue}>
+                  {t(PLATFORM_META[asset.purchasePlatform].short)}
+                </Text>
+              </View>
+            ) : null}
+            {asset.notes ? (
+              <View style={styles.detailRow}>
+                <Text style={styles.detailLabel}>{t(copy.notesRowLabel)}</Text>
+                <Text style={[styles.detailValue, styles.detailNoteValue]}>
+                  {localizeStoredNote(language, asset.notes)}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+
+          {attachedStickers.length > 0 ? (
+            <View style={styles.stickersBlock}>
+              <Text style={styles.subSectionTitle}>
+                {t(
+                  copy.boundStickersTitle,
+                  attachedStickers.length,
+                  formatCents(attachedStickersTotalCents),
+                )}
+              </Text>
+              {attachedStickers.map((stk) => (
+                <View key={stk.id} style={styles.stickerRow}>
+                  <ItemThumbnail
+                    dict={dictionaryMap[stk.canonicalId]}
+                    size={36}
+                  />
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={styles.timelineTitle} numberOfLines={1}>
+                      {stk.name}
+                    </Text>
+                    <Text style={styles.timelineSub}>
+                      +{formatCents(stk.costCents)} ·{' '}
+                      {formatShortDate(stk.attachedAt)}
+                    </Text>
+                  </View>
+                  <Pressable
+                    style={styles.detachBtn}
+                    onPress={() => handleDetachSticker(stk)}
+                  >
+                    <Text style={styles.detachBtnText}>
+                      {t(copy.detachSticker)}
+                    </Text>
+                  </Pressable>
+                </View>
+              ))}
+            </View>
+          ) : null}
+        </View>
+      </ScrollView>
 
       {/* Overflow Minimal Action Sheet */}
       <Modal
@@ -1031,9 +1522,7 @@ export default function AssetDetailScreen() {
           />
           <View style={styles.sheetCard}>
             <View style={styles.grabber} />
-            <Text style={styles.sheetTitle}>
-              {itemDisplayName(language, dict, asset.canonicalId)}
-            </Text>
+            <Text style={styles.sheetTitle}>{displayName}</Text>
 
             <Pressable
               style={styles.sheetItem}
@@ -1042,8 +1531,14 @@ export default function AssetDetailScreen() {
                 openCostModal();
               }}
             >
-              <Ionicons name="create-outline" size={18} color={COLORS.textPrimary} />
-              <Text style={styles.sheetItemText}>{t(copy.editCostAndTraits)}</Text>
+              <Ionicons
+                name="create-outline"
+                size={18}
+                color={COLORS.textPrimary}
+              />
+              <Text style={styles.sheetItemText}>
+                {t(copy.editCostAndTraits)}
+              </Text>
             </Pressable>
 
             <Pressable
@@ -1053,7 +1548,11 @@ export default function AssetDetailScreen() {
                 setShowPurposeModal(true);
               }}
             >
-              <Ionicons name="pricetag-outline" size={18} color={purposeMeta.color} />
+              <Ionicons
+                name="pricetag-outline"
+                size={18}
+                color={purposeMeta.color}
+              />
               <Text style={styles.sheetItemText}>
                 {t(copy.assetPurposeAction)} · {t(purposeMeta.label)}
               </Text>
@@ -1068,19 +1567,47 @@ export default function AssetDetailScreen() {
                     openStatusModal();
                   }}
                 >
-                  <Ionicons name="swap-horizontal-outline" size={18} color={COLORS.textPrimary} />
-                  <Text style={styles.sheetItemText}>{t(copy.adjustStatus)}</Text>
+                  <Ionicons
+                    name="swap-horizontal-outline"
+                    size={18}
+                    color={COLORS.textPrimary}
+                  />
+                  <Text style={styles.sheetItemText}>
+                    {t(copy.adjustStatus)}
+                  </Text>
                 </Pressable>
                 <Pressable
                   style={[styles.sheetItem, styles.sheetDivider]}
                   onPress={() => {
                     setShowActionsSheet(false);
-                    setEditFloorYuan((metrics.marketFloorValueCents / 100).toFixed(2));
+                    setEditFloorYuan(
+                      (metrics.marketFloorValueCents / 100).toFixed(2),
+                    );
                     setShowFloorModal(true);
                   }}
                 >
-                  <Ionicons name="pricetag-outline" size={18} color={COLORS.textPrimary} />
+                  <Ionicons
+                    name="pricetag-outline"
+                    size={18}
+                    color={COLORS.textPrimary}
+                  />
                   <Text style={styles.sheetItemText}>{t(copy.editPrice)}</Text>
+                </Pressable>
+                <Pressable
+                  style={[styles.sheetItem, styles.sheetDivider]}
+                  onPress={() => {
+                    setShowActionsSheet(false);
+                    void handleFetchSingleKline();
+                  }}
+                >
+                  <Ionicons
+                    name="trending-up-outline"
+                    size={18}
+                    color={COLORS.textPrimary}
+                  />
+                  <Text style={styles.sheetItemText}>
+                    {t(copy.fetchItemKline)}
+                  </Text>
                 </Pressable>
               </>
             ) : (
@@ -1091,7 +1618,11 @@ export default function AssetDetailScreen() {
                   handleUndoSale();
                 }}
               >
-                <Ionicons name="arrow-undo-outline" size={18} color={COLORS.amber} />
+                <Ionicons
+                  name="arrow-undo-outline"
+                  size={18}
+                  color={COLORS.amber}
+                />
                 <Text style={[styles.sheetItemText, { color: COLORS.amber }]}>
                   {t(copy.undoSale)}
                 </Text>
@@ -1106,7 +1637,11 @@ export default function AssetDetailScreen() {
                   openStickerModal();
                 }}
               >
-                <Ionicons name="sparkles-outline" size={18} color={COLORS.textPrimary} />
+                <Ionicons
+                  name="sparkles-outline"
+                  size={18}
+                  color={COLORS.textPrimary}
+                />
                 <Text style={styles.sheetItemText}>{t(copy.bindStickers)}</Text>
               </Pressable>
             ) : null}
@@ -1119,7 +1654,11 @@ export default function AssetDetailScreen() {
                   setShowMergeModal(true);
                 }}
               >
-                <Ionicons name="git-merge-outline" size={18} color={COLORS.textPrimary} />
+                <Ionicons
+                  name="git-merge-outline"
+                  size={18}
+                  color={COLORS.textPrimary}
+                />
                 <Text style={styles.sheetItemText}>{t(copy.merge)}</Text>
               </Pressable>
             ) : null}
@@ -1190,7 +1729,9 @@ export default function AssetDetailScreen() {
                   />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.inputLabel}>{t(copy.purchaseDateLabel)}</Text>
+                  <Text style={styles.inputLabel}>
+                    {t(copy.purchaseDateLabel)}
+                  </Text>
                   <DatePickerField
                     value={editPurchaseDateStr}
                     onChange={setEditPurchaseDateStr}
@@ -1254,7 +1795,7 @@ export default function AssetDetailScreen() {
         </KeyboardAvoidingView>
       </Modal>
 
-      {/* Manual Status Override */}
+      {/* Asset Purpose Override */}
       <BatchPurposeModal
         visible={showPurposeModal}
         onClose={() => setShowPurposeModal(false)}
@@ -1263,6 +1804,7 @@ export default function AssetDetailScreen() {
         onSelect={handleSelectPurpose}
       />
 
+      {/* Manual Status Override */}
       <AssetStatusModal
         visible={showStatusModal}
         onClose={() => setShowStatusModal(false)}
@@ -1279,7 +1821,14 @@ export default function AssetDetailScreen() {
         onClose={closeOrderModal}
         fixedAssetId={asset.id}
         defaultOrderKind={orderModalKind}
-        defaultPlatform={asset.purchasePlatform === 'C5' || asset.purchasePlatform === 'ECO' || asset.purchasePlatform === 'BUFF' || asset.purchasePlatform === 'UUYP' ? asset.purchasePlatform : 'UUYP'}
+        defaultPlatform={
+          asset.purchasePlatform === 'C5' ||
+          asset.purchasePlatform === 'ECO' ||
+          asset.purchasePlatform === 'BUFF' ||
+          asset.purchasePlatform === 'UUYP'
+            ? asset.purchasePlatform
+            : 'UUYP'
+        }
         defaultStatus="COMPLETED"
         editingRental={editingRental}
         editingTrade={editingTrade}
@@ -1304,7 +1853,9 @@ export default function AssetDetailScreen() {
         dictionaryMap={dictionaryMap}
         rentalsByAsset={rentalsByAsset}
         onMerge={mergeAssets}
-        onMergedNavigate={(destinationId) => router.replace(`/asset/${destinationId}`)}
+        onMergedNavigate={(destinationId) =>
+          router.replace(`/asset/${destinationId}`)
+        }
       />
 
       {/* Bind Inventory Stickers / Charms */}
@@ -1322,19 +1873,31 @@ export default function AssetDetailScreen() {
         stickerSelection={stickerSelection}
         onConfirmBind={handleConfirmBindStickers}
       />
-    </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+    backgroundColor: COLORS.bg,
+  },
   container: {
     flex: 1,
     backgroundColor: COLORS.bg,
   },
   content: {
-    padding: SPACING.lg,
-    gap: SPACING.md,
-    paddingBottom: 40,
+    paddingHorizontal: SPACING.lg,
+    paddingTop: SPACING.sm,
+    paddingBottom: 48,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+  },
+  headerIconBtn: {
+    padding: 4,
   },
   notFoundWrap: {
     flex: 1,
@@ -1346,83 +1909,56 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     fontSize: 14,
   },
-  heroCard: {
-    backgroundColor: COLORS.surface,
-    borderRadius: RADIUS.lg,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    padding: SPACING.lg,
-    gap: SPACING.md,
+
+  /* Hero section — borderless Stock Events layout */
+  heroSection: {
+    gap: 10,
+    paddingTop: 4,
+    paddingBottom: 20,
   },
-  heroTopRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SPACING.md,
+  heroTitle: {
+    color: COLORS.textPrimary,
+    fontSize: 23,
+    fontWeight: '800',
+    lineHeight: 29,
+    letterSpacing: -0.4,
   },
-  heroThumbStage: {
-    width: 96,
-    height: 70,
-    borderRadius: RADIUS.md,
-    backgroundColor: COLORS.bg,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    alignItems: 'center',
-    justifyContent: 'center',
+  heroSubTitle: {
+    color: COLORS.textMuted,
+    fontSize: 12,
+    marginTop: -6,
   },
-  heroTitleCol: {
-    flex: 1,
+  heroPriceBlock: {
     gap: 4,
+    marginTop: 2,
   },
-  badgeRow: {
+  heroPrice: {
+    color: COLORS.textPrimary,
+    fontSize: 34,
+    fontWeight: '800',
+    letterSpacing: -0.9,
+    fontVariant: ['tabular-nums'],
+  },
+  heroDeltaRow: {
     flexDirection: 'row',
-    alignItems: 'center',
     flexWrap: 'wrap',
+    alignItems: 'center',
     gap: 6,
   },
-  badge: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-  },
-  badgeText: {
-    fontSize: 10.5,
+  heroDeltaPrimary: {
+    fontSize: 13.5,
     fontWeight: '700',
-  },
-  purposeBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2,
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-    borderRadius: 6,
-  },
-  purposeBadgeText: {
-    fontSize: 10.5,
-    fontWeight: '700',
-  },
-  title: {
-    color: COLORS.textPrimary,
-    fontSize: 16,
-    fontWeight: '700',
-    lineHeight: 21,
-  },
-  engName: {
-    color: COLORS.textMuted,
-    fontSize: 11,
-  },
-  heroWearBlock: {
-    marginTop: -2,
-  },
-  heroMetaLine: {
-    color: COLORS.textSecondary,
-    fontSize: 11.5,
     fontVariant: ['tabular-nums'],
-    marginTop: -6,
   },
-  notesText: {
+  heroDeltaSecondary: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
+  },
+  heroDeltaContext: {
     color: COLORS.textMuted,
-    fontSize: 11.5,
-    marginTop: -6,
+    fontSize: 12,
+    fontVariant: ['tabular-nums'],
   },
   orphanBanner: {
     flexDirection: 'row',
@@ -1439,248 +1975,334 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     flex: 1,
   },
-  hairline: {
-    height: 1,
-    backgroundColor: COLORS.border,
-  },
-  valuationRow: {
+  rangeRow: {
     flexDirection: 'row',
-    alignItems: 'flex-end',
     justifyContent: 'space-between',
-    gap: SPACING.md,
+    alignItems: 'center',
+    gap: 4,
+    marginTop: 8,
   },
-  valuationLeft: {
-    gap: 2,
+  rangePill: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 7,
+    borderRadius: RADIUS.pill,
   },
-  valuationRight: {
-    alignItems: 'flex-end',
-    gap: 2,
-  },
-  valuationCaption: {
-    color: COLORS.textMuted,
-    fontSize: 11,
-  },
-  valuationBig: {
-    color: COLORS.textPrimary,
-    fontSize: 28,
-    fontWeight: '800',
-    letterSpacing: -0.6,
-    fontVariant: ['tabular-nums'],
-  },
-  pnlBig: {
-    fontSize: 18,
-    fontWeight: '800',
-    fontVariant: ['tabular-nums'],
-  },
-  valuationSub: {
+  rangePillText: {
     color: COLORS.textSecondary,
-    fontSize: 11,
-    fontVariant: ['tabular-nums'],
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  emptyChartBox: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    paddingVertical: 14,
+    paddingHorizontal: 14,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    marginTop: 4,
+  },
+  emptyChartTextWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flex: 1,
+    minWidth: 140,
+  },
+  emptyChartHint: {
+    color: COLORS.textMuted,
+    fontSize: 12.5,
+    flexShrink: 1,
+  },
+  emptyChartBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.surfaceElevated,
+    borderWidth: 1,
+    borderColor: COLORS.borderActive,
+  },
+  emptyChartBtnText: {
+    color: COLORS.textPrimary,
+    fontSize: 12,
+    fontWeight: '600',
   },
   actionBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 10,
+    marginTop: 8,
   },
-  primaryActionBtn: {
+  primaryPillBtn: {
     flex: 1,
-    minWidth: 0,
-    minHeight: 42,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    borderRadius: RADIUS.md,
-    backgroundColor: COLORS.accent,
+    minHeight: 46,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.green,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 5,
+    gap: 6,
   },
-  primaryActionText: {
-    color: COLORS.bg,
-    fontSize: 13,
+  primaryPillText: {
+    color: '#06121E',
+    fontSize: 14,
     fontWeight: '700',
     textAlign: 'center',
-    flexShrink: 1,
   },
-  secondaryActionBtn: {
+  secondaryPillBtn: {
     flex: 1,
-    minWidth: 0,
-    minHeight: 42,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    borderRadius: RADIUS.md,
+    minHeight: 46,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: RADIUS.pill,
     backgroundColor: COLORS.surfaceElevated,
     borderWidth: 1,
     borderColor: COLORS.border,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 5,
+    gap: 6,
   },
-  secondaryActionText: {
+  secondaryPillText: {
     color: COLORS.textPrimary,
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '600',
     textAlign: 'center',
+  },
+
+  /* Borderless Stock Events Sections */
+  sectionDivider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: COLORS.border,
+    marginVertical: 6,
+  },
+  section: {
+    paddingVertical: 18,
+    gap: 14,
+  },
+  sectionHeading: {
+    color: COLORS.textPrimary,
+    fontSize: 20,
+    fontWeight: '800',
+    letterSpacing: -0.3,
+  },
+  subSectionTitle: {
+    color: COLORS.textSecondary,
+    fontSize: 13,
+    fontWeight: '700',
+    marginBottom: 4,
+  },
+
+  /* Your Position */
+  positionBody: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+  },
+  positionRows: {
+    flex: 1,
+    minWidth: 0,
+  },
+  kvRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    paddingVertical: 9,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: COLORS.border,
+  },
+  kvRowLast: {
+    borderBottomWidth: 0,
+  },
+  kvLabel: {
+    color: COLORS.textSecondary,
+    fontSize: 13,
     flexShrink: 1,
   },
-  moreIconBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: RADIUS.md,
-    backgroundColor: COLORS.surfaceElevated,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    alignItems: 'center',
-    justifyContent: 'center',
+  kvSubNote: {
+    color: COLORS.textMuted,
+    fontSize: 10.5,
+    marginTop: 2,
   },
-  quoteStripCard: {
-    backgroundColor: COLORS.surface,
-    borderRadius: RADIUS.lg,
-    borderWidth: 1,
-    borderColor: COLORS.border,
+  kvValueRow: {
     flexDirection: 'row',
-    paddingVertical: 13,
-  },
-  quoteCol: {
-    flex: 1,
     alignItems: 'center',
     gap: 3,
-    paddingHorizontal: 6,
+    flexShrink: 0,
   },
-  quoteColDivider: {
-    borderLeftWidth: 1,
-    borderLeftColor: COLORS.border,
-  },
-  quoteLabelRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-  },
-  quoteDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-  },
-  quotePlatform: {
-    color: COLORS.textSecondary,
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  quoteFloor: {
+  kvValue: {
     color: COLORS.textPrimary,
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '700',
     fontVariant: ['tabular-nums'],
+    flexShrink: 0,
   },
-  quoteBidGroup: {
-    alignItems: 'center',
-    marginTop: 2,
-    gap: 1,
+  rangesWrap: {
+    gap: 12,
+    marginTop: 4,
   },
-  quoteBidLabel: {
-    color: COLORS.textMuted,
-    fontSize: 10,
+  rangeStatBlock: {
+    gap: 6,
   },
-  quoteBidValue: {
-    color: COLORS.textSecondary,
-    fontSize: 11,
-    fontWeight: '600',
-    fontVariant: ['tabular-nums'],
-  },
-  card: {
-    backgroundColor: COLORS.surface,
-    borderRadius: RADIUS.lg,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    padding: SPACING.lg,
-  },
-  sectionHeader: {
+  rangeStatTop: {
     flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 8,
+  },
+  rangeStatLabel: {
+    color: COLORS.textSecondary,
+    fontSize: 12.5,
+  },
+  rangeStatNums: {
+    flexDirection: 'row',
     alignItems: 'center',
+    gap: 6,
   },
-  sectionTitle: {
+  rangeStatBound: {
     color: COLORS.textPrimary,
-    fontSize: 14,
-    fontWeight: '700',
-    marginBottom: SPACING.sm,
+    fontSize: 12.5,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
   },
-  finGrid: {
+  rangeStatDash: {
+    color: COLORS.textMuted,
+    fontSize: 12,
+  },
+  rangeStatTrack: {
+    height: 3,
+    borderRadius: 2,
+    backgroundColor: 'rgba(255,255,255,0.1)',
+    position: 'relative',
+  },
+  rangeStatMarker: {
+    position: 'absolute',
+    top: -3,
+    width: 9,
+    height: 9,
+    marginLeft: -4.5,
+    borderRadius: 5,
+    backgroundColor: COLORS.green,
+    borderWidth: 1.5,
+    borderColor: COLORS.bg,
+  },
+
+  /* Rental Yield */
+  yieldHeroRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  yieldHeroLeft: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 8,
+  },
+  yieldHeroValue: {
+    color: COLORS.textPrimary,
+    fontSize: 30,
+    fontWeight: '800',
+    letterSpacing: -0.6,
+    fontVariant: ['tabular-nums'],
+  },
+  yieldHeroCaption: {
+    color: COLORS.textMuted,
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  yieldStatusPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 6,
+  },
+  yieldStatusText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+  },
+  viewToggleRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    rowGap: SPACING.md,
+    alignItems: 'center',
+    gap: 8,
   },
-  finCell: {
+  viewTogglePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  viewTogglePillActive: {
+    backgroundColor: 'rgba(245, 158, 11, 0.12)',
+    borderColor: COLORS.amber,
+  },
+  viewToggleText: {
+    color: COLORS.textSecondary,
+    fontSize: 12.5,
+    fontWeight: '600',
+  },
+  viewToggleTextActive: {
+    color: COLORS.amber,
+    fontWeight: '700',
+  },
+  emptyYieldText: {
+    color: COLORS.textMuted,
+    fontSize: 12.5,
+    paddingVertical: 4,
+  },
+  yieldMetricsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    rowGap: 14,
+    marginTop: 4,
+  },
+  yieldMetricCell: {
     width: '50%',
     paddingRight: 10,
-  },
-  finLabel: {
-    color: COLORS.textMuted,
-    fontSize: 11,
-    marginBottom: 3,
-  },
-  finVal: {
-    color: COLORS.textPrimary,
-    fontSize: 16,
-    fontWeight: '700',
-    fontVariant: ['tabular-nums'],
-  },
-  finSub: {
-    color: COLORS.textSecondary,
-    fontSize: 11,
-    marginTop: 2,
-    fontVariant: ['tabular-nums'],
-  },
-  paybackTrack: {
-    height: 3,
-    backgroundColor: COLORS.border,
-    borderRadius: 2,
-    marginTop: 6,
-    overflow: 'hidden',
-  },
-  paybackFill: {
-    height: '100%',
-    backgroundColor: COLORS.green,
-    borderRadius: 2,
-  },
-  occBadge: {
-    color: COLORS.green,
-    fontSize: 12,
-    fontWeight: '700',
-    fontVariant: ['tabular-nums'],
-  },
-  holdTotalSub: {
-    color: COLORS.textSecondary,
-    fontSize: 12,
-    marginBottom: SPACING.sm,
-  },
-  triTrack: {
-    height: 6,
-    borderRadius: RADIUS.pill,
-    overflow: 'hidden',
-    flexDirection: 'row',
     gap: 2,
-    marginBottom: SPACING.sm,
   },
-  triSeg: {
-    height: '100%',
-  },
-  triLegend: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  triLegendText: {
-    fontSize: 11,
-    fontWeight: '600',
+  yieldMetricVal: {
+    color: COLORS.textPrimary,
+    fontSize: 17,
+    fontWeight: '700',
     fontVariant: ['tabular-nums'],
+  },
+  yieldMetricLabel: {
+    color: COLORS.textMuted,
+    fontSize: 12,
+  },
+
+  /* Timeline (List view inside Rental Yield) */
+  timelineBlock: {
+    gap: 2,
+  },
+  timelineHint: {
+    color: COLORS.textMuted,
+    fontSize: 11.5,
+    marginBottom: 4,
   },
   timelineItem: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: SPACING.md,
     paddingVertical: 11,
-    borderTopWidth: 1,
+    borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: COLORS.border,
   },
   timelineDot: {
@@ -1691,6 +2313,7 @@ const styles = StyleSheet.create({
   },
   timelineContent: {
     flex: 1,
+    minWidth: 0,
   },
   timelineRow: {
     flexDirection: 'row',
@@ -1708,7 +2331,7 @@ const styles = StyleSheet.create({
   },
   timelineTitle: {
     color: COLORS.textPrimary,
-    fontSize: 13,
+    fontSize: 13.5,
     fontWeight: '600',
     flexShrink: 1,
   },
@@ -1727,45 +2350,128 @@ const styles = StyleSheet.create({
   },
   timelineMoney: {
     color: COLORS.green,
-    fontSize: 13,
+    fontSize: 13.5,
     fontWeight: '700',
     fontVariant: ['tabular-nums'],
     flexShrink: 0,
   },
   timelineCost: {
     color: COLORS.textSecondary,
-    fontSize: 13,
+    fontSize: 13.5,
     fontWeight: '600',
     fontVariant: ['tabular-nums'],
     flexShrink: 0,
   },
   timelineSub: {
     color: COLORS.textMuted,
-    fontSize: 11,
+    fontSize: 11.5,
     marginTop: 3,
     fontVariant: ['tabular-nums'],
+  },
+  expandTimelineBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    paddingVertical: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: COLORS.border,
+  },
+  expandTimelineText: {
+    color: COLORS.textSecondary,
+    fontSize: 12.5,
+    fontWeight: '600',
+  },
+
+  /* Holding Efficiency */
+  triTrack: {
+    height: 7,
+    borderRadius: RADIUS.pill,
+    overflow: 'hidden',
+    flexDirection: 'row',
+    gap: 3,
+  },
+  triSeg: {
+    height: '100%',
+    borderRadius: RADIUS.pill,
+  },
+  triLegend: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    columnGap: 10,
+    rowGap: 4,
+  },
+  triLegendText: {
+    fontSize: 12,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
+  },
+  holdTotalSub: {
+    color: COLORS.textMuted,
+    fontSize: 12,
+  },
+
+  /* Details / About */
+  wearSection: {
+    marginBottom: 2,
+  },
+  detailsList: {
+    gap: 0,
+  },
+  detailRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 16,
+    paddingVertical: 11,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: COLORS.border,
+  },
+  detailLabel: {
+    color: COLORS.textSecondary,
+    fontSize: 13,
+    flexShrink: 0,
+  },
+  detailValue: {
+    color: COLORS.textPrimary,
+    fontSize: 13,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
+    textAlign: 'right',
+    flex: 1,
+    minWidth: 0,
+  },
+  detailNoteValue: {
+    fontWeight: '400',
+    color: COLORS.textSecondary,
+  },
+  stickersBlock: {
+    marginTop: 8,
   },
   stickerRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: SPACING.sm,
-    paddingVertical: SPACING.sm,
-    borderTopWidth: 1,
+    paddingVertical: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: COLORS.border,
   },
   detachBtn: {
     paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: RADIUS.sm,
+    paddingVertical: 6,
+    borderRadius: RADIUS.pill,
     backgroundColor: COLORS.surfaceElevated,
     borderWidth: 1,
     borderColor: COLORS.border,
   },
   detachBtnText: {
     color: COLORS.textSecondary,
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '600',
   },
+
+  /* Action Sheet & Modals */
   sheetBackdrop: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.68)',
@@ -1790,19 +2496,19 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   sheetTitle: {
-    color: COLORS.textSecondary,
-    fontSize: 13,
-    fontWeight: '600',
-    marginBottom: 6,
+    color: COLORS.textPrimary,
+    fontSize: 15,
+    fontWeight: '700',
+    marginBottom: 8,
   },
   sheetItem: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    paddingVertical: 15,
+    paddingVertical: 14,
   },
   sheetDivider: {
-    borderTopWidth: 1,
+    borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: COLORS.border,
   },
   sheetItemText: {
@@ -1819,51 +2525,45 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.surface,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
-    maxHeight: '88%',
-    padding: SPACING.lg,
     borderTopWidth: 1,
     borderColor: COLORS.border,
+    paddingHorizontal: SPACING.lg,
+    paddingTop: SPACING.lg,
+    paddingBottom: 28,
+    maxHeight: '88%',
   },
   modalScrollContent: {
-    gap: SPACING.sm,
+    gap: 10,
   },
   modalTitle: {
     color: COLORS.textPrimary,
-    fontSize: 16,
+    fontSize: 17,
     fontWeight: '700',
     marginBottom: 4,
   },
   inputLabel: {
     color: COLORS.textSecondary,
     fontSize: 12,
-    marginTop: 4,
-  },
-  input: {
-    backgroundColor: COLORS.bg,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: RADIUS.md,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    color: COLORS.textPrimary,
-    fontSize: 14,
+    fontWeight: '600',
+    marginBottom: 4,
   },
   chipRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 6,
+    gap: 8,
+    marginBottom: 4,
   },
   chip: {
     paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: RADIUS.sm,
+    paddingVertical: 6,
+    borderRadius: RADIUS.pill,
     backgroundColor: COLORS.bg,
     borderWidth: 1,
     borderColor: COLORS.border,
   },
   chipActive: {
+    backgroundColor: COLORS.accentSoft,
     borderColor: COLORS.accent,
-    backgroundColor: COLORS.accent,
   },
   chipText: {
     color: COLORS.textSecondary,
@@ -1871,22 +2571,33 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   chipTextActive: {
-    color: COLORS.bg,
+    color: COLORS.textPrimary,
     fontWeight: '700',
   },
   twoCol: {
     flexDirection: 'row',
-    gap: SPACING.md,
+    gap: 10,
+  },
+  input: {
+    backgroundColor: COLORS.bg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: RADIUS.sm,
+    paddingHorizontal: 11,
+    paddingVertical: 9,
+    color: COLORS.textPrimary,
+    fontSize: 13.5,
+    fontVariant: ['tabular-nums'],
   },
   modalActions: {
     flexDirection: 'row',
-    gap: SPACING.md,
-    marginTop: SPACING.md,
+    gap: 10,
+    marginTop: 10,
   },
   cancelBtn: {
     flex: 1,
-    paddingVertical: 13,
-    borderRadius: RADIUS.md,
+    paddingVertical: 12,
+    borderRadius: RADIUS.pill,
     backgroundColor: COLORS.surfaceElevated,
     borderWidth: 1,
     borderColor: COLORS.border,
@@ -1894,17 +2605,19 @@ const styles = StyleSheet.create({
   },
   cancelBtnText: {
     color: COLORS.textSecondary,
+    fontSize: 14,
     fontWeight: '600',
   },
   saveBtn: {
     flex: 1,
-    paddingVertical: 13,
-    borderRadius: RADIUS.md,
+    paddingVertical: 12,
+    borderRadius: RADIUS.pill,
     backgroundColor: COLORS.accent,
     alignItems: 'center',
   },
   saveBtnText: {
-    color: COLORS.bg,
+    color: '#06121E',
+    fontSize: 14,
     fontWeight: '700',
   },
 });

@@ -43,7 +43,6 @@ import type {
   SteamAccountEntry,
   TradeOrderRecord,
   TradingPlatformCode,
-  ValuationMode,
   ValuationPlatform,
   WithdrawalRecord,
 } from '@/types/domain';
@@ -70,7 +69,6 @@ export interface PortfolioStoreState {
   usdCnyRate: number;
   usdCnyRateUpdatedAt: number | null;
   isRefreshingFxRate: boolean;
-  valuationMode: ValuationMode;
   primaryValuationPlatform: ValuationPlatform;
   steamAccounts: SteamAccountEntry[];
   steamImportNewItems: boolean;
@@ -96,11 +94,11 @@ export interface PortfolioStoreState {
   setDisplayCurrency: (currency: DisplayCurrency) => void;
   setUsdCnyRate: (rate: number) => void;
   refreshUsdCnyRate: () => Promise<LiveUsdCnyRateResult>;
-  setValuationMode: (mode: ValuationMode) => void;
   setPrimaryValuationPlatform: (platform: ValuationPlatform) => void;
   setSteamImportNewItems: (enabled: boolean) => void;
   syncLivePrices: (force?: boolean) => Promise<MarketSyncResult>;
   syncPriceHistory: (force?: boolean) => Promise<HistorySyncResult>;
+  syncItemPriceHistory: (canonicalId: string) => Promise<HistorySyncResult>;
   stopHistorySync: () => void;
   addSteamAccount: (steamId64: string, label: string) => void;
   updateSteamAccount: (
