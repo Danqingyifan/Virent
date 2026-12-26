@@ -144,6 +144,7 @@ export function buildDerivedState(nowSec: number) {
     prices: snap.prices,
     dailyNavs,
     itemPriceHistory: snap.itemPriceHistory,
+    itemIntradayPrices: snap.itemIntradayPrices,
     feeConfig: snap.feeConfig,
     appLanguage: loadLanguagePreference(snap.appLanguage),
     displayCurrency: snap.displayCurrency,

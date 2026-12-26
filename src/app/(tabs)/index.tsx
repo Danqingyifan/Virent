@@ -38,6 +38,7 @@ import {
 import { HeroNavSection } from '@/components/dashboard/HeroNavSection';
 import { HoldingsMoversWidget } from '@/components/dashboard/HoldingsMoversWidget';
 import {
+  buildPortfolioIntradayStats,
   buildPortfolioNavHistory,
   type NavRangeKey,
   selectNavHistoryRange,
@@ -81,6 +82,7 @@ export default function DashboardScreen() {
     prices,
     dailyNavs,
     itemPriceHistory,
+    itemIntradayPrices,
     isDemoMode,
     isSyncingPrices,
     isSyncingHistory,
@@ -89,6 +91,7 @@ export default function DashboardScreen() {
     refresh,
     syncLivePrices,
     syncPriceHistory,
+    syncIntradayPrices,
     stopHistorySync,
     clearAllData,
   } = usePortfolioStore(
@@ -111,6 +114,7 @@ export default function DashboardScreen() {
       prices: s.prices,
       dailyNavs: s.dailyNavs,
       itemPriceHistory: s.itemPriceHistory,
+      itemIntradayPrices: s.itemIntradayPrices,
       isDemoMode: s.isDemoMode,
       isSyncingPrices: s.isSyncingPrices,
       isSyncingHistory: s.isSyncingHistory,
@@ -119,6 +123,7 @@ export default function DashboardScreen() {
       refresh: s.refresh,
       syncLivePrices: s.syncLivePrices,
       syncPriceHistory: s.syncPriceHistory,
+      syncIntradayPrices: s.syncIntradayPrices,
       stopHistorySync: s.stopHistorySync,
       clearAllData: s.clearAllData,
     })),
@@ -144,11 +149,23 @@ export default function DashboardScreen() {
   const [isScrubbingChart, setIsScrubbingChart] = useState(false);
   const [storeModalOpen, setStoreModalOpen] = useState(false);
   const [showFormulaInfo, setShowFormulaInfo] = useState(false);
-  const handleChangeNavRange = useCallback((nextRange: NavRangeKey) => {
-    setNavRange(nextRange);
-    saveDashboardNavRange(nextRange);
-    syncAndroidHomeWidgets();
-  }, []);
+  const handleChangeNavRange = useCallback(
+    (nextRange: NavRangeKey) => {
+      setNavRange(nextRange);
+      saveDashboardNavRange(nextRange);
+      syncAndroidHomeWidgets();
+      if (nextRange === '1D' && !isDemoMode) {
+        void syncIntradayPrices(false).catch(() => {});
+      }
+    },
+    [isDemoMode, syncIntradayPrices],
+  );
+
+  // Quietly keep SteamDT hourly 1D intraday cache warm when user has 1D selected
+  useEffect(() => {
+    if (!isReady || isDemoMode || navRange !== '1D') return;
+    void syncIntradayPrices(false).catch(() => {});
+  }, [isDemoMode, isReady, navRange, syncIntradayPrices]);
   const [hasMarketApi, setHasMarketApi] = useState(false);
   const { isUpdateAvailable, isUpdatePending } = Updates.useUpdates();
   const [manualUpdateAvailable, setManualUpdateAvailable] = useState(false);
@@ -495,15 +512,36 @@ export default function DashboardScreen() {
     withdrawals,
   ]);
 
-  const periodStats = useMemo(
-    () =>
-      selectNavHistoryRange(
-        navHistory,
-        navRange,
-        lastRefreshedAt,
-      ),
-    [lastRefreshedAt, navHistory, navRange],
-  );
+  const periodStats = useMemo(() => {
+    if (navRange === '1D' && summary) {
+      return buildPortfolioIntradayStats({
+        assets,
+        quotesByCanonical: prices,
+        accounts,
+        dailyNavs,
+        itemPriceHistory,
+        itemIntradayPrices,
+        nowSec: lastRefreshedAt,
+        currentNavFloorCents: summary.navFloorCents,
+        currentActiveCostCents: summary.activeCostCents,
+        currentCashTotalCents: summary.buckets.cashTotalCents,
+        currentCumNetRentCents: summary.cumNetRentCents,
+        currentOpenPnlFloorCents: summary.totalComprehensivePnlCents,
+      });
+    }
+    return selectNavHistoryRange(navHistory, navRange, lastRefreshedAt);
+  }, [
+    accounts,
+    assets,
+    dailyNavs,
+    itemIntradayPrices,
+    itemPriceHistory,
+    lastRefreshedAt,
+    navHistory,
+    navRange,
+    prices,
+    summary,
+  ]);
 
   const moversEnabled = enabledWidgetSet.has('HOLDINGS_MOVERS');
   const holdingMovers = useMemo(() => {
@@ -512,11 +550,13 @@ export default function DashboardScreen() {
       assets,
       metricsByAssetId: summary.metricsByAssetId,
       itemPriceHistory,
+      itemIntradayPrices,
       range: navRange,
       nowSec: lastRefreshedAt,
     });
   }, [
     assets,
+    itemIntradayPrices,
     itemPriceHistory,
     lastRefreshedAt,
     moversEnabled,
@@ -555,6 +595,9 @@ export default function DashboardScreen() {
       } catch {
         // Silent fallback on pull-to-refresh
       }
+      if (navRange === '1D' && sdt) {
+        void syncIntradayPrices(false).catch(() => {});
+      }
     }
   };
 
@@ -591,6 +634,7 @@ export default function DashboardScreen() {
             navRange={navRange}
             onChangeNavRange={handleChangeNavRange}
             periodStats={periodStats}
+            hasAnyRangeData={navHistory.length >= 2}
             priceSourceBanner={priceSourceBanner}
             isEditingLayout={isEditingLayout}
             hasMarketApi={hasMarketApi}

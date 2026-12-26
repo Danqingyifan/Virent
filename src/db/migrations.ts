@@ -2,7 +2,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import { isC5SubleasedRentalPayload } from '@/adapters/platforms/c5Sublease';
 import { DEFAULT_C5_SUBLEASE_REWARD_RATE } from '@/engine/platformFees';
 
-export const CURRENT_SCHEMA_VERSION = 6;
+export const CURRENT_SCHEMA_VERSION = 7;
 
 const MIGRATION_V1_SQL = `
 CREATE TABLE IF NOT EXISTS item_dictionary (
@@ -176,6 +176,20 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_item_price_history_canon_date
     ON item_price_history(canonical_id, price_date);
 CREATE INDEX IF NOT EXISTS idx_item_price_history_date
     ON item_price_history(price_date);
+`;
+
+const MIGRATION_V7_SQL = `
+CREATE TABLE IF NOT EXISTS item_intraday_prices (
+    canonical_id      TEXT NOT NULL REFERENCES item_dictionary(canonical_id),
+    timestamp_sec     INTEGER NOT NULL,
+    sell_floor_cents  INTEGER NOT NULL,
+    provider_source   TEXT NOT NULL,
+    fetched_at        INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_item_intraday_canon_ts
+    ON item_intraday_prices(canonical_id, timestamp_sec);
+CREATE INDEX IF NOT EXISTS idx_item_intraday_ts
+    ON item_intraday_prices(timestamp_sec);
 `;
 
 // Keep order IDs and asset bindings intact while replacing the platform-wide
@@ -387,18 +401,25 @@ export function runDatabaseMigrations(sqlite: SQLiteDatabase): void {
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'item_price_history';",
     ),
   );
+  const hasIntradayPriceTable = Boolean(
+    sqlite.getFirstSync<{ name: string }>(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'item_intraday_prices';",
+    ),
+  );
 
   if (
     currentVersion < CURRENT_SCHEMA_VERSION ||
     !tableCheck ||
     !hasHoldingPurpose ||
     !hasRentalSubleaseCols ||
-    !hasPriceHistoryTable
+    !hasPriceHistoryTable ||
+    !hasIntradayPriceTable
   ) {
     sqlite.withTransactionSync(() => {
       if (currentVersion < 1 || !tableCheck) sqlite.execSync(MIGRATION_V1_SQL);
       if (currentVersion < 2 || !tableCheck) sqlite.execSync(MIGRATION_V2_SQL);
       sqlite.execSync(MIGRATION_V5_SQL);
+      sqlite.execSync(MIGRATION_V7_SQL);
       const assetCols = sqlite.getAllSync<{ name: string }>('PRAGMA table_info(assets);');
       if (!assetCols.some((col) => col.name === 'holding_purpose')) {
         sqlite.execSync(

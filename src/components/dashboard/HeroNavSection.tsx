@@ -20,6 +20,7 @@ interface HeroNavSectionProps {
   navRange: NavRangeKey;
   onChangeNavRange: (range: NavRangeKey) => void;
   periodStats: NavPeriodStats;
+  hasAnyRangeData?: boolean;
   priceSourceBanner: { isLive: boolean; text: string };
   isEditingLayout: boolean;
   hasMarketApi: boolean;
@@ -36,6 +37,7 @@ export const HeroNavSection = React.memo(function HeroNavSection({
   navRange,
   onChangeNavRange,
   periodStats,
+  hasAnyRangeData = false,
   priceSourceBanner,
   isEditingLayout,
   hasMarketApi,
@@ -171,46 +173,46 @@ export const HeroNavSection = React.memo(function HeroNavSection({
 
       {/* Real historical curve — hidden cleanly when no real K-line or multi-day snapshot exists */}
       {periodStats.hasCurveData ? (
-        <>
-          <HeroNavCurve
-            points={periodStats.points}
-            startValueCents={periodStats.startValueCents}
-            accentColor={periodColor}
-            fullBleed={!isEditingLayout}
-            interactive={!isEditingLayout}
-            scrubIndex={scrubPoint ? scrubIndex : null}
-            onScrubIndexChange={setScrubIndex}
-            onScrubActiveChange={onScrubActiveChange}
-          />
+        <HeroNavCurve
+          points={periodStats.points}
+          startValueCents={periodStats.startValueCents}
+          accentColor={periodColor}
+          fullBleed={!isEditingLayout}
+          interactive={!isEditingLayout}
+          scrubIndex={scrubPoint ? scrubIndex : null}
+          onScrubIndexChange={setScrubIndex}
+          onScrubActiveChange={onScrubActiveChange}
+        />
+      ) : null}
 
-          <View style={styles.rangeRow}>
-            {NAV_RANGE_KEYS.map((key) => {
-              const active = navRange === key;
-              return (
-                <Pressable
-                  key={key}
-                  onPress={() => {
-                    setScrubIndex(null);
-                    onChangeNavRange(key);
-                  }}
+      {periodStats.hasCurveData || hasAnyRangeData ? (
+        <View style={styles.rangeRow}>
+          {NAV_RANGE_KEYS.map((key) => {
+            const active = navRange === key;
+            return (
+              <Pressable
+                key={key}
+                onPress={() => {
+                  setScrubIndex(null);
+                  onChangeNavRange(key);
+                }}
+                style={[
+                  styles.rangePill,
+                  active && { backgroundColor: periodSoftBg },
+                ]}
+              >
+                <Text
                   style={[
-                    styles.rangePill,
-                    active && { backgroundColor: periodSoftBg },
+                    styles.rangePillText,
+                    active && { color: periodColor, fontWeight: '700' },
                   ]}
                 >
-                  <Text
-                    style={[
-                      styles.rangePillText,
-                      active && { color: periodColor, fontWeight: '700' },
-                    ]}
-                  >
-                    {key}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        </>
+                  {key}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
       ) : null}
 
       {isSyncingHistory ? (

@@ -1,6 +1,12 @@
-import type { ItemPriceHistoryPoint } from '@/db/repositories/priceHistoryRepo';
-import type { NavRangeKey } from '@/engine/navHistory';
-import { toLocalDateKey } from '@/engine/navHistory';
+import type {
+  ItemIntradayPricePoint,
+  ItemPriceHistoryPoint,
+} from '@/db/repositories/priceHistoryRepo';
+import {
+  getLocalDayBounds,
+  type NavRangeKey,
+  toLocalDateKey,
+} from '@/engine/navHistory';
 import type {
   AssetComputedMetrics,
   AssetRecord,
@@ -24,6 +30,8 @@ export interface HoldingMoverRow {
   deltaCents: number | null;
   deltaPct: number | null;
   sparklineValues: number[];
+  /** Optional normalized [0..1] X positions for 1D intraday sparklines */
+  sparklineXFractions?: number[];
   baselineValue: number | null;
 }
 
@@ -50,7 +58,7 @@ function addLocalDays(dateKey: string, days: number): string {
 }
 
 function getCutoffDateKey(range: NavRangeKey, nowSec: number): string | null {
-  if (range === 'MAX') return null;
+  if (range === 'MAX' || range === '1D') return null;
   const todayKey = toLocalDateKey(nowSec);
   if (range === '1W') return addLocalDays(todayKey, -7);
   if (range === '1M') return addLocalDays(todayKey, -30);
@@ -61,11 +69,20 @@ function getCutoffDateKey(range: NavRangeKey, nowSec: number): string | null {
 }
 
 /**
- * Downsamples a numeric series to at most `maxPoints` while strictly preserving
- * the first, last, global min, and global max values.
+ * Downsamples a numeric series (and optional aligned x-fractions) to at most `maxPoints`
+ * while strictly preserving the first, last, global min, and global max values.
  */
-function downsampleSeries(values: readonly number[], maxPoints: number): number[] {
-  if (values.length <= maxPoints) return [...values];
+function downsampleSeriesWithX(
+  values: readonly number[],
+  maxPoints: number,
+  xFractions?: readonly number[],
+): { values: number[]; xFractions?: number[] } {
+  if (values.length <= maxPoints) {
+    return {
+      values: [...values],
+      xFractions: xFractions ? [...xFractions] : undefined,
+    };
+  }
 
   let minIdx = 0;
   let maxIdx = 0;
@@ -83,7 +100,6 @@ function downsampleSeries(values: readonly number[], maxPoints: number): number[
 
   let sorted = Array.from(chosen).sort((a, b) => a - b);
   if (sorted.length > maxPoints) {
-    // Drop non-mandatory interior points evenly
     const mandatory = new Set([0, values.length - 1, minIdx, maxIdx]);
     const optional = sorted.filter((idx) => !mandatory.has(idx));
     const keepOptionalCount = Math.max(0, maxPoints - mandatory.size);
@@ -95,13 +111,17 @@ function downsampleSeries(values: readonly number[], maxPoints: number): number[
     sorted = Array.from(trimmed).sort((a, b) => a - b);
   }
 
-  return sorted.map((idx) => values[idx]);
+  return {
+    values: sorted.map((idx) => values[idx]),
+    xFractions: xFractions ? sorted.map((idx) => xFractions[idx]) : undefined,
+  };
 }
 
 export interface BuildHoldingMoversParams {
   assets: readonly AssetRecord[];
   metricsByAssetId: Record<string, AssetComputedMetrics>;
   itemPriceHistory: Record<string, readonly ItemPriceHistoryPoint[]>;
+  itemIntradayPrices?: Record<string, readonly ItemIntradayPricePoint[]>;
   range: NavRangeKey;
   nowSec: number;
 }
@@ -113,11 +133,16 @@ export function buildHoldingMovers(
     assets,
     metricsByAssetId,
     itemPriceHistory,
+    itemIntradayPrices,
     range,
     nowSec,
   } = params;
 
-  const todayKey = toLocalDateKey(nowSec);
+  const { todayKey, todayStartSec, dayDurationSec } = getLocalDayBounds(nowSec);
+  const nowFrac = Math.max(
+    0.008,
+    Math.min(1, (nowSec - todayStartSec) / dayDurationSec),
+  );
   const cutoffKey = getCutoffDateKey(range, nowSec);
   const cutoffEpochDay = cutoffKey ? dateKeyToEpochDay(cutoffKey) : null;
 
@@ -153,6 +178,100 @@ export function buildHoldingMovers(
   for (const g of groups.values()) {
     const unitValueCents = Math.round(g.totalValueCents / g.count);
     const series = itemPriceHistory[g.canonicalId];
+
+    if (range === '1D') {
+      const intraday = itemIntradayPrices?.[g.canonicalId];
+      let openPriceCents: number | null = null;
+      const pts: { ts: number; price: number }[] = [];
+
+      if (intraday && intraday.length > 0) {
+        let lastBeforeMidnight: number | null = null;
+        for (let i = 0; i < intraday.length; i++) {
+          const p = intraday[i];
+          if (p.timestampSec <= todayStartSec) {
+            if (todayStartSec - p.timestampSec <= 24 * 3600) {
+              lastBeforeMidnight = p.sellFloorCents;
+            }
+          } else if (p.timestampSec <= nowSec) {
+            pts.push({ ts: p.timestampSec, price: p.sellFloorCents });
+          }
+        }
+        if (lastBeforeMidnight !== null) {
+          openPriceCents = lastBeforeMidnight;
+        }
+      }
+
+      if (openPriceCents === null && series && series.length > 0) {
+        const todayEpoch = dateKeyToEpochDay(todayKey);
+        for (let i = series.length - 1; i >= 0; i--) {
+          if (series[i].priceDate < todayKey) {
+            if (todayEpoch - dateKeyToEpochDay(series[i].priceDate) <= LOOKBACK_DAYS) {
+              openPriceCents = series[i].sellFloorCents;
+            }
+            break;
+          }
+        }
+      }
+
+      const rawVals: number[] = [];
+      const rawXs: number[] = [];
+      if (openPriceCents !== null && openPriceCents > 0) {
+        rawVals.push(openPriceCents);
+        rawXs.push(0);
+      }
+      for (let i = 0; i < pts.length; i++) {
+        const frac = Math.max(
+          0,
+          Math.min(nowFrac, (pts[i].ts - todayStartSec) / dayDurationSec),
+        );
+        rawVals.push(pts[i].price);
+        rawXs.push(frac);
+      }
+      if (unitValueCents > 0 && rawVals.length > 0) {
+        const lastX = rawXs[rawXs.length - 1];
+        if (
+          rawVals.length === 1 ||
+          nowFrac - lastX >= 0.002 ||
+          rawVals[rawVals.length - 1] !== unitValueCents
+        ) {
+          rawVals.push(unitValueCents);
+          rawXs.push(nowFrac);
+        }
+      }
+
+      if (unitValueCents > 0 && rawVals.length >= 2 && rawVals[0] > 0) {
+        const startUnitCents = rawVals[0];
+        const unitDeltaCents = unitValueCents - startUnitCents;
+        const deltaCents = unitDeltaCents * g.count;
+        const deltaPct = (unitDeltaCents / startUnitCents) * 100;
+        const down = downsampleSeriesWithX(rawVals, MAX_SPARKLINE_POINTS, rawXs);
+        rows.push({
+          canonicalId: g.canonicalId,
+          representativeAssetId: g.representativeAssetId,
+          count: g.count,
+          unitValueCents,
+          totalValueCents: g.totalValueCents,
+          deltaCents,
+          deltaPct,
+          sparklineValues: down.values,
+          sparklineXFractions: down.xFractions,
+          baselineValue: startUnitCents,
+        });
+      } else {
+        rows.push({
+          canonicalId: g.canonicalId,
+          representativeAssetId: g.representativeAssetId,
+          count: g.count,
+          unitValueCents,
+          totalValueCents: g.totalValueCents,
+          deltaCents: null,
+          deltaPct: null,
+          sparklineValues: [],
+          baselineValue: null,
+        });
+      }
+      continue;
+    }
 
     let startRawCents: number | null = null;
     let rawWindow: number[] = [];
@@ -220,7 +339,7 @@ export function buildHoldingMovers(
 
       const sparklineValues =
         scaledSeries.length >= 2
-          ? downsampleSeries(scaledSeries, MAX_SPARKLINE_POINTS)
+          ? downsampleSeriesWithX(scaledSeries, MAX_SPARKLINE_POINTS).values
           : [];
 
       rows.push({

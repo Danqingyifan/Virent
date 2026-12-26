@@ -1,13 +1,16 @@
 import {
   fetchCsqaqItemHistory,
   fetchSteamDtItemHistory,
+  fetchSteamDtItemIntradayHistory,
   prefetchCsqaqGoodIds,
 } from '@/adapters/market/historyProviders';
 import {
+  getItemIntradayCoverage,
   getItemPriceHistoryCoverage,
   loadAppSetting,
   loadFullPortfolioState,
   saveAppSetting,
+  upsertItemIntradayPrices,
   upsertItemPriceHistory,
 } from '@/db/repositories/portfolioRepo';
 import { getVaultSecret } from '@/infra/security/vault';
@@ -18,6 +21,7 @@ import { logDiag } from '@/utils/diagLogger';
 const CSQAQ_GOOD_ID_CACHE_KEY = 'csqaq_good_id_cache_v1';
 const KLINE_WEEKLY_BACKFILL_EPOCH_KEY = 'kline_weekly_backfill_epoch_v1';
 const HISTORY_FRESH_TTL_SEC = 24 * 60 * 60;
+const INTRADAY_FRESH_TTL_SEC = 45 * 60;
 const MIN_CACHED_POINTS = 7;
 
 export interface HistorySyncProgress {
@@ -298,6 +302,28 @@ export async function syncHistoricalMarketPrices(
           usedProvider,
           nowSec,
         );
+        // On single-item detail refresh, also best-effort pull SteamDT hourly K-line for 1D chart
+        if (options.targetCanonicalId && steamDtKey && !steamDtDisabled) {
+          try {
+            const intradayPoints = await fetchSteamDtItemIntradayHistory({
+              apiKey: steamDtKey,
+              marketHashName: target.marketHashName,
+              primaryPlatform,
+              nowSec,
+              fetchImpl: options.fetchImpl,
+            });
+            if (intradayPoints.length > 0) {
+              upsertItemIntradayPrices(
+                target.canonicalId,
+                intradayPoints,
+                'STEAMDT_HOURLY',
+                nowSec,
+              );
+            }
+          } catch {
+            // Non-fatal: daily K-line already saved
+          }
+        }
         fetchedItems += 1;
         unsavedBatchCount += 1;
         if (unsavedBatchCount >= 10) {
@@ -368,5 +394,168 @@ export async function syncHistoricalMarketPrices(
     totalPointsSaved,
     cancelled,
     warningMessage,
+  };
+}
+
+export interface IntradaySyncOptions {
+  force?: boolean;
+  targetCanonicalId?: string;
+  nowSec?: number;
+  onBatchSaved?: () => void;
+  shouldStop?: () => boolean;
+  fetchImpl?: typeof fetch;
+  credentials?: {
+    steamDtKey?: string | null;
+  };
+}
+
+export interface IntradaySyncResult {
+  totalTargets: number;
+  fetchedItems: number;
+  skippedCachedItems: number;
+  failedItems: number;
+  totalPointsSaved: number;
+  cancelled: boolean;
+}
+
+/**
+ * Incrementally fetches SteamDT hourly K-line (`type: 1`) points for active
+ * holdings to populate today's `00:00 -> now` 1D intraday curve.
+ * Gracefully no-ops when SteamDT API key is not configured (CSQAQ-only users
+ * still accumulate intraday curves via live batch quote snapshots).
+ */
+export async function syncIntradayMarketPrices(
+  options: IntradaySyncOptions = {},
+): Promise<IntradaySyncResult> {
+  const nowSec = options.nowSec ?? Math.floor(Date.now() / 1000);
+  const steamDtKey =
+    options.credentials !== undefined
+      ? (options.credentials.steamDtKey?.trim() ?? '')
+      : ((await getVaultSecret('cred_steamdt_api_key'))?.trim() ?? '');
+
+  if (!steamDtKey) {
+    return {
+      totalTargets: 0,
+      fetchedItems: 0,
+      skippedCachedItems: 0,
+      failedItems: 0,
+      totalPointsSaved: 0,
+      cancelled: false,
+    };
+  }
+
+  const state = loadFullPortfolioState();
+  const primaryPlatform = state.primaryValuationPlatform;
+  const dictMap = new Map(state.dictionary.map((d) => [d.canonicalId, d]));
+
+  const weightByCanonical = new Map<string, number>();
+  for (const asset of state.assets) {
+    if (asset.status === 'SETTLED' && !options.targetCanonicalId) continue;
+    const quote = state.prices[asset.canonicalId]?.sellFloorCents ?? 0;
+    const est = quote > 0 ? quote : Math.max(0, asset.purchaseCostCents);
+    weightByCanonical.set(
+      asset.canonicalId,
+      (weightByCanonical.get(asset.canonicalId) ?? 0) + est,
+    );
+  }
+
+  const targets = Array.from(weightByCanonical.entries())
+    .filter(([canonicalId]) =>
+      options.targetCanonicalId ? canonicalId === options.targetCanonicalId : true,
+    )
+    .map(([canonicalId, weight]) => ({
+      canonicalId,
+      marketHashName: dictMap.get(canonicalId)?.marketHashName?.trim() ?? '',
+      weight,
+    }))
+    .filter((t) => t.marketHashName.length > 0)
+    .sort((a, b) => b.weight - a.weight);
+
+  const coverage = getItemIntradayCoverage();
+  let fetchedItems = 0;
+  let skippedCachedItems = 0;
+  let failedItems = 0;
+  let totalPointsSaved = 0;
+  let cancelled = false;
+  let unsavedBatchCount = 0;
+
+  const isFatalAuthError = (msg: string): boolean =>
+    /\b(?:401|403)\b|鉴权|白名单|whitelist|unauthorized|forbidden|invalid.*(?:key|token)|密钥无效|令牌无效/i.test(
+      msg,
+    );
+
+  try {
+    for (let i = 0; i < targets.length; i++) {
+      if (options.shouldStop?.()) {
+        cancelled = true;
+        break;
+      }
+      const target = targets[i];
+      const cov = coverage[target.canonicalId];
+      const isFresh =
+        !options.force &&
+        cov !== undefined &&
+        cov.count >= 2 &&
+        nowSec - cov.lastFetchedAt < INTRADAY_FRESH_TTL_SEC;
+      if (isFresh) {
+        skippedCachedItems += 1;
+        continue;
+      }
+
+      try {
+        const points = await fetchSteamDtItemIntradayHistory({
+          apiKey: steamDtKey,
+          marketHashName: target.marketHashName,
+          primaryPlatform,
+          nowSec,
+          fetchImpl: options.fetchImpl,
+        });
+        if (points.length > 0) {
+          totalPointsSaved += upsertItemIntradayPrices(
+            target.canonicalId,
+            points,
+            'STEAMDT_HOURLY',
+            nowSec,
+          );
+          fetchedItems += 1;
+          unsavedBatchCount += 1;
+          if (unsavedBatchCount >= 5) {
+            unsavedBatchCount = 0;
+            options.onBatchSaved?.();
+          }
+        } else {
+          failedItems += 1;
+        }
+      } catch (err) {
+        failedItems += 1;
+        const msg = err instanceof Error ? err.message : String(err);
+        if (isFatalAuthError(msg)) {
+          failedItems += targets.length - 1 - i;
+          break;
+        }
+      }
+    }
+  } finally {
+    if (unsavedBatchCount > 0) {
+      unsavedBatchCount = 0;
+      options.onBatchSaved?.();
+    }
+  }
+
+  if (fetchedItems > 0 || failedItems > 0) {
+    logDiag(
+      failedItems > 0 && fetchedItems === 0 ? 'WARN' : 'INFO',
+      'MARKET',
+      `单日分时K线同步完成: total=${targets.length}, fetched=${fetchedItems}, skipped=${skippedCachedItems}, failed=${failedItems}, points=${totalPointsSaved}`,
+    );
+  }
+
+  return {
+    totalTargets: targets.length,
+    fetchedItems,
+    skippedCachedItems,
+    failedItems,
+    totalPointsSaved,
+    cancelled,
   };
 }

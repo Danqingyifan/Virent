@@ -1,5 +1,8 @@
 import { syncMarketPrices } from '@/adapters/market/marketService';
-import { syncHistoricalMarketPrices } from '@/adapters/market/historySyncService';
+import {
+  syncHistoricalMarketPrices,
+  syncIntradayMarketPrices,
+} from '@/adapters/market/historySyncService';
 import {
   deleteWebViewProfile,
   getWebViewProfileName,
@@ -11,6 +14,7 @@ import {
   SteamInventoryAdapter,
 } from '@/adapters/steam/inventory';
 import {
+  loadAllItemIntradayPrices,
   loadAllItemPriceHistory,
   saveSteamAccounts,
 } from '@/db/repositories/portfolioRepo';
@@ -41,6 +45,8 @@ type SyncSlice = Pick<
   | 'syncLivePrices'
   | 'syncPriceHistory'
   | 'syncItemPriceHistory'
+  | 'syncIntradayPrices'
+  | 'syncItemIntradayPrices'
   | 'stopHistorySync'
   | 'addSteamAccount'
   | 'updateSteamAccount'
@@ -120,9 +126,55 @@ export function createSyncSlice(
         force: true,
         targetCanonicalId: canonicalId,
         language: get().appLanguage,
-        onBatchSaved: () => set({ itemPriceHistory: loadAllItemPriceHistory() }),
+        onBatchSaved: () =>
+          set({
+            itemPriceHistory: loadAllItemPriceHistory(),
+            itemIntradayPrices: loadAllItemIntradayPrices(),
+          }),
       });
-      set({ itemPriceHistory: loadAllItemPriceHistory() });
+      set({
+        itemPriceHistory: loadAllItemPriceHistory(),
+        itemIntradayPrices: loadAllItemIntradayPrices(),
+      });
+      return result;
+    },
+
+    syncIntradayPrices: async (force = false) => {
+      if (get().isSyncingIntraday) {
+        return {
+          totalTargets: 0,
+          fetchedItems: 0,
+          skippedCachedItems: 0,
+          failedItems: 0,
+          totalPointsSaved: 0,
+          cancelled: false,
+        };
+      }
+      set({ isSyncingIntraday: true });
+      try {
+        const result = await syncIntradayMarketPrices({
+          force,
+          onBatchSaved: () =>
+            set({ itemIntradayPrices: loadAllItemIntradayPrices() }),
+        });
+        set({ itemIntradayPrices: loadAllItemIntradayPrices() });
+        if (result.fetchedItems > 0) {
+          get().refresh();
+        }
+        return result;
+      } finally {
+        set({ isSyncingIntraday: false });
+      }
+    },
+
+    syncItemIntradayPrices: async (canonicalId: string, force = false) => {
+      const result = await syncIntradayMarketPrices({
+        force,
+        targetCanonicalId: canonicalId,
+        onBatchSaved: () =>
+          set({ itemIntradayPrices: loadAllItemIntradayPrices() }),
+      });
+      set({ itemIntradayPrices: loadAllItemIntradayPrices() });
       return result;
     },
 

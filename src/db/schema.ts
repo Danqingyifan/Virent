@@ -234,6 +234,27 @@ export const itemPriceHistory = sqliteTable(
   ],
 );
 
+// 10. 单品单日分时价格缓存表 (仅保留近 72 小时，用于 1D 单日走势曲线)
+export const itemIntradayPrices = sqliteTable(
+  'item_intraday_prices',
+  {
+    canonicalId: text('canonical_id')
+      .notNull()
+      .references(() => itemDictionary.canonicalId),
+    timestampSec: integer('timestamp_sec').notNull(),
+    sellFloorCents: integer('sell_floor_cents').notNull(),
+    providerSource: text('provider_source').notNull(),
+    fetchedAt: integer('fetched_at').notNull(),
+  },
+  (table) => [
+    uniqueIndex('uq_item_intraday_canon_ts').on(
+      table.canonicalId,
+      table.timestampSec,
+    ),
+    index('idx_item_intraday_ts').on(table.timestampSec),
+  ],
+);
+
 // 辅助偏好配置表 (费率、估值模式等非敏感用户设置)
 export const appSettings = sqliteTable('app_settings', {
   key: text('key').primaryKey(),

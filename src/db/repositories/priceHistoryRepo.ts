@@ -16,10 +16,26 @@ export interface ItemPriceHistoryCoverage {
   lastFetchedAt: number;
 }
 
+export interface ItemIntradayPricePoint {
+  timestampSec: number;
+  sellFloorCents: number;
+}
+
+export interface ItemIntradayCoverage {
+  count: number;
+  maxTimestampSec: number;
+  lastFetchedAt: number;
+}
+
+const INTRADAY_RETENTION_SEC = 72 * 3600;
+const LIVE_INTRADAY_BUCKET_SEC = 5 * 60;
+
 let cachedAllHistory: Record<string, ItemPriceHistoryPoint[]> | null = null;
+let cachedAllIntraday: Record<string, ItemIntradayPricePoint[]> | null = null;
 
 export function invalidateItemPriceHistoryCache(): void {
   cachedAllHistory = null;
+  cachedAllIntraday = null;
 }
 
 registerDatabaseResetListener(invalidateItemPriceHistoryCache);
@@ -159,6 +175,226 @@ export function upsertItemPriceHistory(
       .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
       .map(([priceDate, sellFloorCents]) => ({ priceDate, sellFloorCents }));
     cachedAllHistory = { ...cachedAllHistory, [canonicalId]: merged };
+  }
+  return written;
+}
+
+/**
+ * Loads all persisted per-item intraday price points (last ~72h),
+ * grouped by canonicalId and sorted ascending by `timestampSec`.
+ */
+export function loadAllItemIntradayPrices(): Record<
+  string,
+  ItemIntradayPricePoint[]
+> {
+  if (cachedAllIntraday !== null) {
+    return cachedAllIntraday;
+  }
+  ensureDatabaseInitialized();
+  const rows = getSqliteDb().getAllSync<{
+    canonical_id: string;
+    timestamp_sec: number;
+    sell_floor_cents: number;
+  }>(
+    `SELECT canonical_id, timestamp_sec, sell_floor_cents
+     FROM item_intraday_prices
+     WHERE sell_floor_cents > 0
+     ORDER BY canonical_id ASC, timestamp_sec ASC;`,
+  );
+  const grouped: Record<string, ItemIntradayPricePoint[]> = {};
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    if (!row.canonical_id || row.timestamp_sec <= 0 || row.sell_floor_cents <= 0) {
+      continue;
+    }
+    let bucket = grouped[row.canonical_id];
+    if (!bucket) {
+      bucket = [];
+      grouped[row.canonical_id] = bucket;
+    }
+    bucket.push({
+      timestampSec: Number(row.timestamp_sec),
+      sellFloorCents: Number(row.sell_floor_cents),
+    });
+  }
+  cachedAllIntraday = grouped;
+  return grouped;
+}
+
+/**
+ * Returns per-canonicalId hourly-sync freshness metadata (only rows fetched from
+ * SteamDT hourly K-line `STEAMDT_HOURLY` count toward skipping hourly sync, so
+ * live batch ticks never prevent the initial hourly backfill).
+ */
+export function getItemIntradayCoverage(): Record<string, ItemIntradayCoverage> {
+  ensureDatabaseInitialized();
+  const rows = getSqliteDb().getAllSync<{
+    canonical_id: string;
+    cnt: number;
+    max_ts: number;
+    last_fetched_at: number;
+  }>(
+    `SELECT canonical_id, COUNT(*) AS cnt, MAX(timestamp_sec) AS max_ts, MAX(fetched_at) AS last_fetched_at
+     FROM item_intraday_prices
+     WHERE provider_source = 'STEAMDT_HOURLY'
+     GROUP BY canonical_id;`,
+  );
+  const out: Record<string, ItemIntradayCoverage> = {};
+  for (const row of rows) {
+    if (!row.canonical_id) continue;
+    out[row.canonical_id] = {
+      count: Number(row.cnt ?? 0),
+      maxTimestampSec: Number(row.max_ts ?? 0),
+      lastFetchedAt: Number(row.last_fetched_at ?? 0),
+    };
+  }
+  return out;
+}
+
+/**
+ * Upserts intraday price points for a single canonical item and prunes expired (>72h) rows.
+ */
+export function upsertItemIntradayPrices(
+  canonicalId: string,
+  points: readonly ItemIntradayPricePoint[],
+  providerSource: 'STEAMDT_HOURLY' | 'STEAMDT' | 'CSQAQ' | 'CLOUD_GATEWAY',
+  fetchedAt: number,
+): number {
+  if (!canonicalId || points.length === 0) return 0;
+  ensureDatabaseInitialized();
+  const sqlite = getSqliteDb();
+  const cutoffSec = Math.max(0, Math.floor(fetchedAt) - INTRADAY_RETENTION_SEC);
+  let written = 0;
+
+  sqlite.withTransactionSync(() => {
+    sqlite.runSync(
+      `DELETE FROM item_intraday_prices WHERE timestamp_sec < ?;`,
+      [cutoffSec],
+    );
+    const stmt = sqlite.prepareSync(
+      `INSERT INTO item_intraday_prices (canonical_id, timestamp_sec, sell_floor_cents, provider_source, fetched_at)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(canonical_id, timestamp_sec) DO UPDATE SET
+         sell_floor_cents = excluded.sell_floor_cents,
+         provider_source = excluded.provider_source,
+         fetched_at = excluded.fetched_at;`,
+    );
+    try {
+      for (const pt of points) {
+        if (
+          !Number.isFinite(pt.timestampSec) ||
+          pt.timestampSec < cutoffSec ||
+          !Number.isFinite(pt.sellFloorCents) ||
+          pt.sellFloorCents <= 0
+        ) {
+          continue;
+        }
+        stmt.executeSync([
+          canonicalId,
+          Math.floor(pt.timestampSec),
+          Math.round(pt.sellFloorCents),
+          providerSource,
+          Math.floor(fetchedAt),
+        ]);
+        written += 1;
+      }
+    } finally {
+      stmt.finalizeSync();
+    }
+  });
+
+  if (cachedAllIntraday !== null && written > 0) {
+    const mergedMap = new Map<number, number>();
+    const existing = cachedAllIntraday[canonicalId];
+    if (existing) {
+      for (let i = 0; i < existing.length; i++) {
+        if (existing[i].timestampSec >= cutoffSec) {
+          mergedMap.set(existing[i].timestampSec, existing[i].sellFloorCents);
+        }
+      }
+    }
+    for (let i = 0; i < points.length; i++) {
+      const pt = points[i];
+      if (
+        !Number.isFinite(pt.timestampSec) ||
+        pt.timestampSec < cutoffSec ||
+        !Number.isFinite(pt.sellFloorCents) ||
+        pt.sellFloorCents <= 0
+      ) {
+        continue;
+      }
+      mergedMap.set(Math.floor(pt.timestampSec), Math.round(pt.sellFloorCents));
+    }
+    const merged = Array.from(mergedMap.entries())
+      .sort(([a], [b]) => a - b)
+      .map(([timestampSec, sellFloorCents]) => ({ timestampSec, sellFloorCents }));
+    cachedAllIntraday = { ...cachedAllIntraday, [canonicalId]: merged };
+  }
+
+  return written;
+}
+
+/**
+ * Records live batch quote snapshots as 5-minute bucketed intraday points so
+ * both SteamDT and CSQAQ users progressively accumulate today's curve.
+ */
+export function recordLiveIntradayBatchPoints(
+  entries: readonly {
+    canonicalId: string;
+    sellFloorCents: number;
+    fetchedAt: number;
+  }[],
+  providerSource: 'STEAMDT' | 'CSQAQ' | 'CLOUD_GATEWAY',
+): number {
+  if (entries.length === 0) return 0;
+  ensureDatabaseInitialized();
+  const sqlite = getSqliteDb();
+  let maxFetchedAt = 0;
+  for (let i = 0; i < entries.length; i++) {
+    if (entries[i].fetchedAt > maxFetchedAt) {
+      maxFetchedAt = entries[i].fetchedAt;
+    }
+  }
+  const cutoffSec = Math.max(0, Math.floor(maxFetchedAt) - INTRADAY_RETENTION_SEC);
+  let written = 0;
+
+  sqlite.withTransactionSync(() => {
+    if (cutoffSec > 0) {
+      sqlite.runSync(
+        `DELETE FROM item_intraday_prices WHERE timestamp_sec < ?;`,
+        [cutoffSec],
+      );
+    }
+    const stmt = sqlite.prepareSync(
+      `INSERT INTO item_intraday_prices (canonical_id, timestamp_sec, sell_floor_cents, provider_source, fetched_at)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(canonical_id, timestamp_sec) DO UPDATE SET
+         sell_floor_cents = excluded.sell_floor_cents,
+         fetched_at = excluded.fetched_at;`,
+    );
+    try {
+      for (let i = 0; i < entries.length; i++) {
+        const e = entries[i];
+        if (!e.canonicalId || e.sellFloorCents <= 0 || e.fetchedAt <= 0) continue;
+        const bucketSec =
+          Math.floor(e.fetchedAt / LIVE_INTRADAY_BUCKET_SEC) *
+          LIVE_INTRADAY_BUCKET_SEC;
+        stmt.executeSync([
+          e.canonicalId,
+          bucketSec,
+          Math.round(e.sellFloorCents),
+          providerSource,
+          Math.floor(e.fetchedAt),
+        ]);
+        written += 1;
+      }
+    } finally {
+      stmt.finalizeSync();
+    }
+  });
+
+  if (written > 0) {
+    cachedAllIntraday = null;
   }
   return written;
 }

@@ -1,7 +1,10 @@
 import { eq } from 'drizzle-orm';
 import type { WalletBalanceDTO } from '@/adapters/platforms/types';
 import {
+  loadAllItemIntradayPrices,
   loadAllItemPriceHistory,
+  recordLiveIntradayBatchPoints,
+  type ItemIntradayPricePoint,
   type ItemPriceHistoryPoint,
 } from '@/db/repositories/priceHistoryRepo';
 import { ensureDatabaseInitialized, getDb, getSqliteDb } from '@/db/client';
@@ -67,6 +70,7 @@ export interface FullPortfolioSnapshot {
   prices: Record<string, PriceSnapshotRecord>;
   dailyNavs: PortfolioDailyNavRecord[];
   itemPriceHistory: Record<string, ItemPriceHistoryPoint[]>;
+  itemIntradayPrices: Record<string, ItemIntradayPricePoint[]>;
   feeConfig: FeeConfig;
   appLanguage: AppLanguage;
   displayCurrency: DisplayCurrency;
@@ -282,6 +286,7 @@ export function loadFullPortfolioState(): FullPortfolioSnapshot {
     prices,
     dailyNavs: navRows.sort((a, b) => a.snapshotDate.localeCompare(b.snapshotDate)),
     itemPriceHistory: loadAllItemPriceHistory(),
+    itemIntradayPrices: loadAllItemIntradayPrices(),
     feeConfig,
     appLanguage,
     displayCurrency,
@@ -405,6 +410,11 @@ export function upsertPriceSnapshots(
   const db = getDb();
   const sqliteDb = getSqliteDb();
   let updated = 0;
+  const intradayBatch: {
+    canonicalId: string;
+    sellFloorCents: number;
+    fetchedAt: number;
+  }[] = [];
 
   sqliteDb.withTransactionSync(() => {
     for (const entry of entries) {
@@ -444,8 +454,23 @@ export function upsertPriceSnapshots(
         })
         .run();
       updated += 1;
+      if (providerSource !== 'MANUAL' && picked.sellFloorCents > 0) {
+        intradayBatch.push({
+          canonicalId: entry.canonicalId,
+          sellFloorCents: picked.sellFloorCents,
+          fetchedAt: entry.fetchedAt,
+        });
+      }
     }
   });
+
+  if (intradayBatch.length > 0 && providerSource !== 'MANUAL') {
+    try {
+      recordLiveIntradayBatchPoints(intradayBatch, providerSource);
+    } catch {
+      // Non-fatal: live snapshot persistence already succeeded
+    }
+  }
 
   return updated;
 }

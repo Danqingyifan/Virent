@@ -7,6 +7,7 @@ import {
   assets,
   cashflowLedger,
   itemDictionary,
+  itemIntradayPrices,
   itemPriceHistory,
   platformAccounts,
   portfolioDailyNav,
@@ -181,6 +182,7 @@ export function clearAllPortfolioData(nowSec = Math.floor(Date.now() / 1000)): v
     db.delete(tradeOrders).run();
     db.delete(assets).run();
     db.delete(priceSnapshots).run();
+    db.delete(itemIntradayPrices).run();
     db.delete(itemPriceHistory).run();
     invalidateItemPriceHistoryCache();
     db.delete(portfolioDailyNav).run();

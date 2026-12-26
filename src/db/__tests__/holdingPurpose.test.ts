@@ -143,7 +143,7 @@ describe('Asset Holding Purpose classification (RENTAL / APPRECIATION / PERSONAL
     runDatabaseMigrations(sqlite);
 
     const ver = sqlite.getFirstSync<{ user_version: number }>('PRAGMA user_version;');
-    expect(ver?.user_version).toBe(6);
+    expect(ver?.user_version).toBe(7);
 
     const row = sqlite.getFirstSync<{ id: string; holding_purpose: string }>(
       "SELECT id, holding_purpose FROM assets WHERE id = 'asset-v2-1';",

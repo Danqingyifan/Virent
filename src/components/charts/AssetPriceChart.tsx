@@ -55,7 +55,7 @@ export function AssetPriceChart({
 }: AssetPriceChartProps) {
   const [chartWidth, setChartWidth] = useState(DEFAULT_WIDTH);
   const containerWidthRef = useRef(0);
-  const pointsLenRef = useRef(points.length);
+  const pointsRef = useRef(points);
   const onScrubIndexChangeRef = useRef(onScrubIndexChange);
   const onScrubActiveChangeRef = useRef(onScrubActiveChange);
 
@@ -85,10 +85,25 @@ export function AssetPriceChart({
 
   const emitIndexAtX = useCallback((localX: number) => {
     const width = containerWidthRef.current;
-    const len = pointsLenRef.current;
+    const pts = pointsRef.current;
+    const len = pts.length;
     if (width <= 0 || len < 2) return;
     const ratio = Math.max(0, Math.min(1, localX / width));
-    const idx = Math.round(ratio * (len - 1));
+    let idx: number;
+    if (pts.every((p) => typeof p.xFraction === 'number')) {
+      let bestIdx = 0;
+      let bestDist = Infinity;
+      for (let i = 0; i < len; i++) {
+        const dist = Math.abs((pts[i].xFraction ?? 0) - ratio);
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestIdx = i;
+        }
+      }
+      idx = bestIdx;
+    } else {
+      idx = Math.round(ratio * (len - 1));
+    }
     if (idx !== lastIdxRef.current) {
       lastIdxRef.current = idx;
       onScrubIndexChangeRef.current?.(idx);
@@ -96,10 +111,10 @@ export function AssetPriceChart({
   }, []);
 
   useEffect(() => {
-    pointsLenRef.current = points.length;
+    pointsRef.current = points;
     onScrubIndexChangeRef.current = onScrubIndexChange;
     onScrubActiveChangeRef.current = onScrubActiveChange;
-  }, [onScrubActiveChange, onScrubIndexChange, points.length]);
+  }, [onScrubActiveChange, onScrubIndexChange, points]);
 
   useEffect(() => () => finishScrub(), [finishScrub]);
 
@@ -118,7 +133,7 @@ export function AssetPriceChart({
 
   const handleTouchStart = useCallback(
     (event: GestureResponderEvent) => {
-      if (pointsLenRef.current < 2) return;
+      if (pointsRef.current.length < 2) return;
       const { locationX, pageX, pageY } = event.nativeEvent;
       startLocationXRef.current = locationX;
       startPageXRef.current = pageX;
@@ -126,7 +141,7 @@ export function AssetPriceChart({
       clearHoldTimer();
       holdTimerRef.current = setTimeout(() => {
         holdTimerRef.current = null;
-        if (pointsLenRef.current < 2) return;
+        if (pointsRef.current.length < 2) return;
         armedRef.current = true;
         onScrubActiveChangeRef.current?.(true);
         if (Platform.OS !== 'web') {
@@ -192,7 +207,11 @@ export function AssetPriceChart({
     const maxV = domainMax + span * 0.08;
     const usableH = CHART_HEIGHT - PAD_TOP - PAD_BOTTOM;
 
-    const toX = (idx: number) => (idx / (values.length - 1)) * chartWidth;
+    const hasXFractions = points.every((p) => typeof p.xFraction === 'number');
+    const toX = (idx: number) =>
+      hasXFractions
+        ? Math.max(0, Math.min(1, points[idx].xFraction ?? 0)) * chartWidth
+        : (idx / (values.length - 1)) * chartWidth;
     const toY = (val: number) =>
       PAD_TOP + (1 - (val - minV) / (maxV - minV)) * usableH;
 
@@ -200,7 +219,9 @@ export function AssetPriceChart({
     const linePath = coords
       .map((c, i) => `${i === 0 ? 'M' : 'L'} ${c.x.toFixed(1)} ${c.y.toFixed(1)}`)
       .join(' ');
-    const areaPath = `${linePath} L ${chartWidth.toFixed(1)} ${CHART_HEIGHT} L 0 ${CHART_HEIGHT} Z`;
+    const firstCoord = coords[0];
+    const lastCoord = coords[coords.length - 1];
+    const areaPath = `${linePath} L ${lastCoord.x.toFixed(1)} ${CHART_HEIGHT} L ${firstCoord.x.toFixed(1)} ${CHART_HEIGHT} Z`;
 
     const costLineY =
       costPin === 'IN_RANGE' && purchaseCostCents !== null
@@ -225,11 +246,13 @@ export function AssetPriceChart({
         ? coords[purchasePointIndex]
         : null;
 
-    const xLabels = [
-      formatAxisDate(points[0].date),
-      formatAxisDate(points[Math.floor((points.length - 1) / 2)].date),
-      formatAxisDate(points[points.length - 1].date),
-    ];
+    const xLabels = hasXFractions
+      ? ['00:00', '12:00', '24:00']
+      : [
+          formatAxisDate(points[0].date),
+          formatAxisDate(points[Math.floor((points.length - 1) / 2)].date),
+          formatAxisDate(points[points.length - 1].date),
+        ];
 
     return {
       coords,
@@ -352,7 +375,13 @@ export function AssetPriceChart({
             {/* Latest point dot when not scrubbing */}
             {!activeCoord ? (
               <Circle
-                cx={geometry.coords[geometry.coords.length - 1].x - 3}
+                cx={Math.max(
+                  3.5,
+                  Math.min(
+                    chartWidth - 3.5,
+                    geometry.coords[geometry.coords.length - 1].x,
+                  ),
+                )}
                 cy={geometry.coords[geometry.coords.length - 1].y}
                 r={3.5}
                 fill={accentColor}

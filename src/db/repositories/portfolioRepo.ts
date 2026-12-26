@@ -110,10 +110,16 @@ export {
 } from '@/db/repositories/pendingQueueRepo';
 
 export {
+  getItemIntradayCoverage,
   getItemPriceHistoryCoverage,
   invalidateItemPriceHistoryCache,
+  loadAllItemIntradayPrices,
   loadAllItemPriceHistory,
+  recordLiveIntradayBatchPoints,
+  upsertItemIntradayPrices,
   upsertItemPriceHistory,
+  type ItemIntradayCoverage,
+  type ItemIntradayPricePoint,
   type ItemPriceHistoryCoverage,
   type ItemPriceHistoryPoint,
 } from '@/db/repositories/priceHistoryRepo';

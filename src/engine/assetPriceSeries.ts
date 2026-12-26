@@ -1,10 +1,20 @@
-import type { ItemPriceHistoryPoint } from '@/db/repositories/priceHistoryRepo';
-import { type NavRangeKey, toLocalDateKey } from '@/engine/navHistory';
+import type {
+  ItemIntradayPricePoint,
+  ItemPriceHistoryPoint,
+} from '@/db/repositories/priceHistoryRepo';
+import {
+  formatLocalTimeHHMM,
+  getLocalDayBounds,
+  type NavRangeKey,
+  toLocalDateKey,
+} from '@/engine/navHistory';
 import type { AssetStatus, RentalOrderRecord } from '@/types/domain';
 
 export interface AssetPriceChartPoint {
-  date: string; // 'YYYY-MM-DD'
+  date: string; // 'YYYY-MM-DD' for daily ranges, or 'HH:mm' for 1D intraday
   priceCents: number;
+  /** Normalized [0..1] horizontal plot position across 00:00..24:00 for 1D intraday */
+  xFraction?: number;
 }
 
 export interface AssetPriceSeriesResult {
@@ -31,6 +41,7 @@ export interface AssetPriceSeriesResult {
 
 export interface BuildAssetPriceSeriesParams {
   history: readonly ItemPriceHistoryPoint[] | undefined;
+  intradayHistory?: readonly ItemIntradayPricePoint[] | undefined;
   liveFloorCents: number;
   purchaseCostCents: number;
   purchaseTime: number;
@@ -83,6 +94,8 @@ function addLocalDays(dateKey: string, deltaDays: number): string {
 
 function rangeCutoffDate(endDateKey: string, range: NavRangeKey): string | null {
   switch (range) {
+    case '1D':
+      return endDateKey;
     case '1W':
       return addLocalDays(endDateKey, -7);
     case '1M':
@@ -128,6 +141,7 @@ function computeWindowMinMax(
  */
 export function buildAssetPriceSeries({
   history,
+  intradayHistory,
   liveFloorCents,
   purchaseCostCents,
   purchaseTime,
@@ -177,6 +191,159 @@ export function buildAssetPriceSeries({
     const v = allPoints[i].priceCents;
     if (allTimeLowCents === null || v < allTimeLowCents) allTimeLowCents = v;
     if (allTimeHighCents === null || v > allTimeHighCents) allTimeHighCents = v;
+  }
+
+  if (range === '1D') {
+    const { todayKey: localTodayKey, todayStartSec, dayDurationSec } =
+      getLocalDayBounds(nowSec);
+    const nowFrac = Math.max(
+      0.008,
+      Math.min(1, (nowSec - todayStartSec) / dayDurationSec),
+    );
+    const liveEndCents =
+      status === 'SETTLED' && settledPriceCents && settledPriceCents > 0
+        ? Math.round(settledPriceCents)
+        : Math.max(0, Math.round(liveFloorCents));
+
+    let openPriceCents: number | null = null;
+    const todayTicks: { ts: number; priceCents: number }[] = [];
+
+    if (intradayHistory && intradayHistory.length > 0) {
+      for (let i = 0; i < intradayHistory.length; i++) {
+        const pt = intradayHistory[i];
+        if (!Number.isFinite(pt.sellFloorCents) || pt.sellFloorCents <= 0) continue;
+        const cents = Math.round(pt.sellFloorCents);
+        if (pt.timestampSec <= todayStartSec) {
+          if (todayStartSec - pt.timestampSec <= 24 * 3600) {
+            openPriceCents = cents;
+          }
+        } else if (pt.timestampSec <= nowSec) {
+          todayTicks.push({ ts: pt.timestampSec, priceCents: cents });
+        }
+      }
+    }
+
+    // Fallback to latest daily close strictly prior to today as 00:00 open baseline
+    if (openPriceCents === null && allPoints.length > 0) {
+      for (let i = allPoints.length - 1; i >= 0; i--) {
+        if (allPoints[i].date < localTodayKey) {
+          openPriceCents = allPoints[i].priceCents;
+          break;
+        }
+      }
+    }
+
+    const intradayPoints: AssetPriceChartPoint[] = [];
+    if (openPriceCents !== null && openPriceCents > 0) {
+      intradayPoints.push({
+        date: '00:00',
+        priceCents: openPriceCents,
+        xFraction: 0,
+      });
+    }
+    for (let i = 0; i < todayTicks.length; i++) {
+      const tk = todayTicks[i];
+      const frac = Math.max(
+        0,
+        Math.min(nowFrac, (tk.ts - todayStartSec) / dayDurationSec),
+      );
+      intradayPoints.push({
+        date: formatLocalTimeHHMM(tk.ts),
+        priceCents: tk.priceCents,
+        xFraction: frac,
+      });
+    }
+    if (liveEndCents > 0 && intradayPoints.length > 0) {
+      const last = intradayPoints[intradayPoints.length - 1];
+      if (
+        intradayPoints.length === 1 ||
+        nowFrac - (last.xFraction ?? 0) >= 0.002 ||
+        last.priceCents !== liveEndCents
+      ) {
+        intradayPoints.push({
+          date: formatLocalTimeHHMM(nowSec),
+          priceCents: liveEndCents,
+          xFraction: nowFrac,
+        });
+      }
+    }
+
+    const endDateKey =
+      allPoints.length > 0 ? allPoints[allPoints.length - 1].date : localTodayKey;
+    const weekBounds = computeWindowMinMax(allPoints, endDateKey, 7);
+    const yearBounds = computeWindowMinMax(allPoints, endDateKey, 365);
+
+    if (intradayPoints.length < 2) {
+      return {
+        points: intradayPoints,
+        hasCurveData: false,
+        startPriceCents: liveEndCents,
+        endPriceCents: liveEndCents,
+        deltaCents: 0,
+        deltaPct: null,
+        isPositive: true,
+        periodLowCents: null,
+        periodHighCents: null,
+        weekLowCents: weekBounds.lowCents,
+        weekHighCents: weekBounds.highCents,
+        yearLowCents: yearBounds.lowCents,
+        yearHighCents: yearBounds.highCents,
+        allTimeLowCents,
+        allTimeHighCents,
+        purchaseCostCents: validCostCents,
+        purchaseDateKey,
+        purchasePointIndex: null,
+      };
+    }
+
+    const startPriceCents = intradayPoints[0].priceCents;
+    const endPriceCents = intradayPoints[intradayPoints.length - 1].priceCents;
+    const deltaCents = endPriceCents - startPriceCents;
+    const deltaPct =
+      startPriceCents > 0 ? (deltaCents / startPriceCents) * 100 : null;
+    let periodLowCents = intradayPoints[0].priceCents;
+    let periodHighCents = intradayPoints[0].priceCents;
+    for (let i = 1; i < intradayPoints.length; i++) {
+      const v = intradayPoints[i].priceCents;
+      if (v < periodLowCents) periodLowCents = v;
+      if (v > periodHighCents) periodHighCents = v;
+    }
+
+    let purchasePointIndex: number | null = null;
+    if (purchaseTime >= todayStartSec && purchaseTime <= nowSec) {
+      const targetFrac = (purchaseTime - todayStartSec) / dayDurationSec;
+      let bestIdx = 0;
+      let bestDist = Infinity;
+      for (let i = 0; i < intradayPoints.length; i++) {
+        const dist = Math.abs((intradayPoints[i].xFraction ?? 0) - targetFrac);
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestIdx = i;
+        }
+      }
+      purchasePointIndex = bestIdx;
+    }
+
+    return {
+      points: intradayPoints,
+      hasCurveData: true,
+      startPriceCents,
+      endPriceCents,
+      deltaCents,
+      deltaPct,
+      isPositive: deltaCents >= 0,
+      periodLowCents,
+      periodHighCents,
+      weekLowCents: weekBounds.lowCents,
+      weekHighCents: weekBounds.highCents,
+      yearLowCents: yearBounds.lowCents,
+      yearHighCents: yearBounds.highCents,
+      allTimeLowCents,
+      allTimeHighCents,
+      purchaseCostCents: validCostCents,
+      purchaseDateKey,
+      purchasePointIndex,
+    };
   }
 
   if (allPoints.length < 2) {

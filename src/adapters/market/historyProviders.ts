@@ -6,6 +6,11 @@ export interface HistoricalPricePoint {
   sellFloorCents: number;
 }
 
+export interface IntradayPricePoint {
+  timestampSec: number;
+  sellFloorCents: number;
+}
+
 export interface HistoricalPriceFetchResult {
   provider: 'STEAMDT' | 'CSQAQ';
   points: HistoricalPricePoint[];
@@ -69,6 +74,25 @@ function formatCstDate(ms: number): string | null {
   const m = String(d.getUTCMonth() + 1).padStart(2, '0');
   const day = String(d.getUTCDate()).padStart(2, '0');
   return `${y}-${m}-${day}`;
+}
+
+export function normalizeTimestampToSec(raw: unknown): number | null {
+  if (raw === null || raw === undefined || raw === '') return null;
+  if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) {
+    return raw > 1e12 ? Math.floor(raw / 1000) : Math.floor(raw);
+  }
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    const numeric = Number(trimmed);
+    if (Number.isFinite(numeric) && numeric > 0) {
+      return numeric > 1e12 ? Math.floor(numeric / 1000) : Math.floor(numeric);
+    }
+    const parsed = Date.parse(trimmed);
+    if (Number.isFinite(parsed) && parsed > 0) {
+      return Math.floor(parsed / 1000);
+    }
+  }
+  return null;
 }
 
 export function normalizeTimestampToDateKey(raw: unknown): string | null {
@@ -165,6 +189,61 @@ export function parseSteamDtKlinePayload(rawJson: unknown): HistoricalPricePoint
   return finalizePoints(byDate);
 }
 
+export function parseSteamDtHourlyKlinePayload(
+  rawJson: unknown,
+): IntradayPricePoint[] {
+  if (!rawJson || typeof rawJson !== 'object') return [];
+  const root = rawJson as Record<string, unknown>;
+  if (root.success === false) return [];
+
+  const data = root.data;
+  const rows = Array.isArray(data)
+    ? data
+    : data && typeof data === 'object'
+      ? ((data as Record<string, unknown>).list ??
+          (data as Record<string, unknown>).kline ??
+          (data as Record<string, unknown>).items)
+      : null;
+
+  if (!Array.isArray(rows)) return [];
+
+  const byTs = new Map<number, number>();
+  for (const row of rows) {
+    if (Array.isArray(row)) {
+      const tsSec = normalizeTimestampToSec(row[0]);
+      // Verified SteamDT ECharts OHLC tuple: [ts, open, close, high, low]
+      const priceRaw = row.length >= 3 ? row[2] : row.length === 2 ? row[1] : null;
+      const cents = toPositiveCents(priceRaw);
+      if (tsSec !== null && cents !== null) {
+        byTs.set(tsSec, cents);
+      }
+      continue;
+    }
+
+    if (row && typeof row === 'object') {
+      const obj = row as Record<string, unknown>;
+      const tsSec = normalizeTimestampToSec(
+        obj.time ?? obj.timestamp ?? obj.date ?? obj.klineTime ?? obj.dt,
+      );
+      const cents = toPositiveCents(
+        obj.close ??
+          obj.closePrice ??
+          obj.price ??
+          obj.sellPrice ??
+          obj.avgPrice ??
+          obj.c,
+      );
+      if (tsSec !== null && cents !== null) {
+        byTs.set(tsSec, cents);
+      }
+    }
+  }
+
+  return Array.from(byTs.entries())
+    .sort(([a], [b]) => a - b)
+    .map(([timestampSec, sellFloorCents]) => ({ timestampSec, sellFloorCents }));
+}
+
 function mapSteamDtPlatformParam(primaryPlatform: ValuationPlatform): string {
   if (primaryPlatform === 'UUYP') return 'YOUPIN';
   if (primaryPlatform === 'C5') return 'C5';
@@ -245,6 +324,93 @@ function mergeWeeklyAndDailyPoints(
   }
 
   return finalizePoints(byDate);
+}
+
+async function requestSteamDtHourlyKline(params: {
+  apiKey: string;
+  marketHashName: string;
+  platform: string;
+  fetchImpl: typeof fetch;
+  timeoutMs: number;
+}): Promise<{ points: IntradayPricePoint[]; errorMsg?: string }> {
+  let attempts = 0;
+  while (attempts < 2) {
+    attempts += 1;
+    await waitForSlot(steamDtNextSlot, params.fetchImpl, STEAMDT_INTERVAL_MS);
+    const res = await fetchWithTimeout(
+      params.fetchImpl,
+      STEAMDT_KLINE_URL,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${params.apiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          marketHashName: params.marketHashName,
+          type: 1,
+          platform: params.platform,
+          specialStyle: '',
+        }),
+      },
+      params.timeoutMs,
+    );
+    if (!res.ok) {
+      throw new Error(`SteamDT 分时K线请求失败 (HTTP ${res.status})`);
+    }
+    const json = (await res.json()) as Record<string, unknown>;
+    if (json && json.success === false) {
+      if (Number(json.errorCode) === 4012 && attempts < 2) {
+        await new Promise<void>((resolve) => setTimeout(resolve, 1000));
+        continue;
+      }
+      return {
+        points: [],
+        errorMsg: String(json.errorMsg ?? json.errorCode ?? 'API error'),
+      };
+    }
+    return { points: parseSteamDtHourlyKlinePayload(json) };
+  }
+  return { points: [] };
+}
+
+export async function fetchSteamDtItemIntradayHistory(params: {
+  apiKey: string;
+  marketHashName: string;
+  primaryPlatform: ValuationPlatform;
+  nowSec?: number;
+  fetchImpl?: typeof fetch;
+  timeoutMs?: number;
+}): Promise<IntradayPricePoint[]> {
+  const apiKey = params.apiKey.trim();
+  if (!apiKey) return [];
+  const fetchImpl = params.fetchImpl ?? fetch;
+  const timeoutMs = params.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const nowSec = params.nowSec ?? Math.floor(Date.now() / 1000);
+  const cutoffSec = nowSec - 48 * 3600;
+  const primary = mapSteamDtPlatformParam(params.primaryPlatform);
+  const candidates = primary === 'BUFF' ? ['BUFF', ''] : [primary, 'BUFF'];
+
+  for (const platform of candidates) {
+    const res = await requestSteamDtHourlyKline({
+      apiKey,
+      marketHashName: params.marketHashName,
+      platform,
+      fetchImpl,
+      timeoutMs,
+    });
+    if (res.errorMsg) {
+      if (platform === candidates[candidates.length - 1]) {
+        throw new Error(`SteamDT 分时K线异常: ${res.errorMsg}`);
+      }
+      continue;
+    }
+    if (res.points.length > 0) {
+      const recent = res.points.filter((p) => p.timestampSec >= cutoffSec);
+      return recent.length > 0 ? recent : res.points.slice(-48);
+    }
+  }
+  return [];
 }
 
 export async function fetchSteamDtItemHistory(params: {

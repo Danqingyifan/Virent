@@ -40,7 +40,7 @@ export function HeroNavCurve({
 }: HeroNavCurveProps) {
   const [chartWidth, setChartWidth] = useState(DEFAULT_CHART_WIDTH);
   const containerWidthRef = useRef(0);
-  const pointsLenRef = useRef(points.length);
+  const pointsRef = useRef(points);
   const interactiveRef = useRef(interactive);
   const onScrubIndexChangeRef = useRef(onScrubIndexChange);
   const onScrubActiveChangeRef = useRef(onScrubActiveChange);
@@ -71,10 +71,25 @@ export function HeroNavCurve({
 
   const emitIndexAtX = useCallback((localX: number) => {
     const width = containerWidthRef.current;
-    const len = pointsLenRef.current;
+    const pts = pointsRef.current;
+    const len = pts.length;
     if (width <= 0 || len < 2) return;
     const ratio = Math.max(0, Math.min(1, localX / width));
-    const idx = Math.round(ratio * (len - 1));
+    let idx: number;
+    if (pts.every((p) => typeof p.xFraction === 'number')) {
+      let bestIdx = 0;
+      let bestDist = Infinity;
+      for (let i = 0; i < len; i++) {
+        const dist = Math.abs((pts[i].xFraction ?? 0) - ratio);
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestIdx = i;
+        }
+      }
+      idx = bestIdx;
+    } else {
+      idx = Math.round(ratio * (len - 1));
+    }
     if (idx !== lastIdxRef.current) {
       lastIdxRef.current = idx;
       onScrubIndexChangeRef.current?.(idx);
@@ -82,14 +97,14 @@ export function HeroNavCurve({
   }, []);
 
   useEffect(() => {
-    pointsLenRef.current = points.length;
+    pointsRef.current = points;
     interactiveRef.current = interactive;
     onScrubIndexChangeRef.current = onScrubIndexChange;
     onScrubActiveChangeRef.current = onScrubActiveChange;
     if (!interactive) {
       finishScrub();
     }
-  }, [finishScrub, interactive, onScrubActiveChange, onScrubIndexChange, points.length]);
+  }, [finishScrub, interactive, onScrubActiveChange, onScrubIndexChange, points]);
 
   useEffect(() => () => finishScrub(), [finishScrub]);
 
@@ -109,7 +124,7 @@ export function HeroNavCurve({
 
   const handleTouchStart = useCallback(
     (event: GestureResponderEvent) => {
-      if (!interactiveRef.current || pointsLenRef.current < 2) return;
+      if (!interactiveRef.current || pointsRef.current.length < 2) return;
       const { locationX, pageX, pageY } = event.nativeEvent;
       startLocationXRef.current = locationX;
       startPageXRef.current = pageX;
@@ -117,7 +132,7 @@ export function HeroNavCurve({
       clearHoldTimer();
       holdTimerRef.current = setTimeout(() => {
         holdTimerRef.current = null;
-        if (!interactiveRef.current || pointsLenRef.current < 2) return;
+        if (!interactiveRef.current || pointsRef.current.length < 2) return;
         armedRef.current = true;
         onScrubActiveChangeRef.current?.(true);
         if (Platform.OS !== 'web') {
@@ -165,7 +180,11 @@ export function HeroNavCurve({
     const maxV = rawMax + span * 0.08;
     const usableH = CHART_HEIGHT - PAD_TOP - PAD_BOTTOM;
 
-    const toX = (idx: number) => (idx / (values.length - 1)) * chartWidth;
+    const hasXFractions = points.every((p) => typeof p.xFraction === 'number');
+    const toX = (idx: number) =>
+      hasXFractions
+        ? Math.max(0, Math.min(1, points[idx].xFraction ?? 0)) * chartWidth
+        : (idx / (values.length - 1)) * chartWidth;
     const toY = (val: number) =>
       PAD_TOP + (1 - (val - minV) / (maxV - minV)) * usableH;
 
@@ -179,6 +198,7 @@ export function HeroNavCurve({
       coords,
       linePath,
       baselineY,
+      hasXFractions,
     };
   }, [chartWidth, points, startValueCents]);
 
@@ -236,6 +256,21 @@ export function HeroNavCurve({
               strokeLinejoin="round"
               fill="none"
             />
+
+            {geometry.hasXFractions && !activeCoord ? (
+              <Circle
+                cx={Math.max(
+                  3.5,
+                  Math.min(
+                    chartWidth - 3.5,
+                    geometry.coords[geometry.coords.length - 1].x,
+                  ),
+                )}
+                cy={geometry.coords[geometry.coords.length - 1].y}
+                r={3.5}
+                fill={accentColor}
+              />
+            ) : null}
 
             {activeCoord ? (
               <>

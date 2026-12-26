@@ -1,4 +1,7 @@
-import type { ItemPriceHistoryPoint } from '@/db/repositories/priceHistoryRepo';
+import type {
+  ItemIntradayPricePoint,
+  ItemPriceHistoryPoint,
+} from '@/db/repositories/priceHistoryRepo';
 import type {
   AssetRecord,
   PlatformAccountRecord,
@@ -8,11 +11,14 @@ import type {
   WithdrawalRecord,
 } from '@/types/domain';
 
-export type NavRangeKey = '1W' | '1M' | '3M' | 'YTD' | '1Y' | 'MAX';
-export const NAV_RANGE_KEYS: NavRangeKey[] = ['1W', '1M', '3M', 'YTD', '1Y', 'MAX'];
+export type NavRangeKey = '1D' | '1W' | '1M' | '3M' | 'YTD' | '1Y' | 'MAX';
+export const NAV_RANGE_KEYS: NavRangeKey[] = ['1D', '1W', '1M', '3M', 'YTD', '1Y', 'MAX'];
 
 export interface NavHistoryPoint {
-  date: string; // 'YYYY-MM-DD'
+  date: string; // 'YYYY-MM-DD' for daily ranges, or 'HH:mm' for 1D intraday
+  timestampSec?: number;
+  /** Normalized [0..1] horizontal plot position across 00:00..24:00 for 1D intraday */
+  xFraction?: number;
   navFloorCents: number;
   costBasisCents: number;
   cumNetRentCents?: number;
@@ -47,6 +53,49 @@ function formatDateParts(d: Date): string {
 
 export function toLocalDateKey(unixSec: number): string {
   return formatDateParts(new Date(unixSec * 1000));
+}
+
+export function getLocalDayBounds(nowSec: number): {
+  todayKey: string;
+  todayStartSec: number;
+  dayDurationSec: number;
+} {
+  const dt = new Date(nowSec * 1000);
+  const start = new Date(
+    dt.getFullYear(),
+    dt.getMonth(),
+    dt.getDate(),
+    0,
+    0,
+    0,
+    0,
+  );
+  const nextStart = new Date(
+    dt.getFullYear(),
+    dt.getMonth(),
+    dt.getDate() + 1,
+    0,
+    0,
+    0,
+    0,
+  );
+  const todayStartSec = Math.floor(start.getTime() / 1000);
+  const dayDurationSec = Math.max(
+    3600,
+    Math.floor(nextStart.getTime() / 1000) - todayStartSec,
+  );
+  return {
+    todayKey: formatDateParts(start),
+    todayStartSec,
+    dayDurationSec,
+  };
+}
+
+export function formatLocalTimeHHMM(unixSec: number): string {
+  const d = new Date(unixSec * 1000);
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
 }
 
 function parseLocalDateStart(dateKey: string): Date {
@@ -538,5 +587,306 @@ export function selectNavHistoryRange(
     isPositive: deltaCents >= 0,
     hasCurveData: true,
     hasHistoricalKlinePoints: sliced.some((p) => !p.isRecordedSnapshot),
+  };
+}
+
+export interface BuildPortfolioIntradayParams {
+  assets: readonly AssetRecord[];
+  quotesByCanonical: Record<string, PriceSnapshotRecord>;
+  accounts: readonly PlatformAccountRecord[];
+  dailyNavs: readonly PortfolioDailyNavRecord[];
+  itemPriceHistory?: Record<string, readonly ItemPriceHistoryPoint[]>;
+  itemIntradayPrices?: Record<string, readonly ItemIntradayPricePoint[]>;
+  nowSec: number;
+  currentNavFloorCents: number;
+  currentActiveCostCents: number;
+  currentCashTotalCents: number;
+  currentCumNetRentCents: number;
+  currentOpenPnlFloorCents?: number;
+}
+
+const MAX_INTRADAY_LOOKBACK_SEC = 24 * 3600;
+const MAX_DAILY_SNAP_FALLBACK_DAYS = 3;
+
+function lookupIntradayFloorAt(
+  series: readonly ItemIntradayPricePoint[] | undefined,
+  tsSec: number,
+): number | null {
+  if (!series || series.length === 0) return null;
+  let lo = 0;
+  let hi = series.length - 1;
+  let foundIdx = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (series[mid].timestampSec <= tsSec) {
+      foundIdx = mid;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  if (foundIdx >= 0 && tsSec - series[foundIdx].timestampSec <= MAX_INTRADAY_LOOKBACK_SEC) {
+    return series[foundIdx].sellFloorCents;
+  }
+  return null;
+}
+
+function lookupPriorDailyCloseCents(
+  series: readonly ItemPriceHistoryPoint[] | undefined,
+  todayKey: string,
+): number | null {
+  if (!series || series.length === 0) return null;
+  const todayEpoch = dateKeyToEpochDay(todayKey);
+  let lo = 0;
+  let hi = series.length - 1;
+  let foundIdx = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (series[mid].priceDate < todayKey) {
+      foundIdx = mid;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  if (
+    foundIdx >= 0 &&
+    todayEpoch - dateKeyToEpochDay(series[foundIdx].priceDate) <= MAX_PRICE_LOOKBACK_DAYS
+  ) {
+    return series[foundIdx].sellFloorCents;
+  }
+  return null;
+}
+
+/**
+ * Builds today's `00:00 -> now` 1D intraday portfolio curve mapped onto
+ * `xFraction ∈ [0, 1]` across local `00:00..24:00` (Stock Events style).
+ */
+export function buildPortfolioIntradayStats(
+  params: BuildPortfolioIntradayParams,
+): NavPeriodStats {
+  const {
+    assets,
+    quotesByCanonical,
+    dailyNavs,
+    itemPriceHistory,
+    itemIntradayPrices,
+    nowSec,
+    currentNavFloorCents,
+    currentActiveCostCents,
+    currentCumNetRentCents,
+    currentOpenPnlFloorCents,
+  } = params;
+
+  const { todayKey, todayStartSec, dayDurationSec } = getLocalDayBounds(nowSec);
+  const nowFrac = Math.max(
+    0.008,
+    Math.min(1, (nowSec - todayStartSec) / dayDurationSec),
+  );
+  const activeAssets = assets.filter((a) => a.status !== 'SETTLED');
+
+  // Group currently active holdings by canonicalId with exact count & live unit value
+  const countByCanonical = new Map<string, number>();
+  const liveUnitByCanonical = new Map<string, number>();
+  for (let i = 0; i < activeAssets.length; i++) {
+    const asset = activeAssets[i];
+    countByCanonical.set(
+      asset.canonicalId,
+      (countByCanonical.get(asset.canonicalId) ?? 0) + 1,
+    );
+    if (!liveUnitByCanonical.has(asset.canonicalId)) {
+      const liveQuote = quotesByCanonical[asset.canonicalId]?.sellFloorCents ?? 0;
+      liveUnitByCanonical.set(
+        asset.canonicalId,
+        liveQuote > 0 ? liveQuote : Math.max(0, asset.purchaseCostCents),
+      );
+    }
+  }
+
+  // Collect all distinct intraday timestamps within (todayStartSec, nowSec]
+  const tsSet = new Set<number>();
+  let hasAnyMidnightBaseline = false;
+  let hasAnyTodayIntradayTick = false;
+
+  for (const canonicalId of countByCanonical.keys()) {
+    const intraday = itemIntradayPrices?.[canonicalId];
+    if (intraday && intraday.length > 0) {
+      for (let i = 0; i < intraday.length; i++) {
+        const ts = intraday[i].timestampSec;
+        if (ts >= todayStartSec && ts <= nowSec) {
+          tsSet.add(ts);
+          if (ts > todayStartSec && ts < nowSec) {
+            hasAnyTodayIntradayTick = true;
+          }
+          if (ts === todayStartSec) {
+            hasAnyMidnightBaseline = true;
+          }
+        }
+      }
+      if (!hasAnyMidnightBaseline && lookupIntradayFloorAt(intraday, todayStartSec) !== null) {
+        hasAnyMidnightBaseline = true;
+      }
+    }
+    if (
+      !hasAnyMidnightBaseline &&
+      lookupPriorDailyCloseCents(itemPriceHistory?.[canonicalId], todayKey) !== null
+    ) {
+      hasAnyMidnightBaseline = true;
+    }
+  }
+
+  // Compute exact baseline offset so cash + any minor valuation rounding stays continuous with live NAV
+  let liveItemsTotal = 0;
+  for (const [canonicalId, count] of countByCanonical.entries()) {
+    liveItemsTotal += (liveUnitByCanonical.get(canonicalId) ?? 0) * count;
+  }
+  const cashResidualCents = currentNavFloorCents - liveItemsTotal;
+
+  const evalPortfolioNavAt = (tsSec: number): number => {
+    let itemsSum = 0;
+    for (const [canonicalId, count] of countByCanonical.entries()) {
+      const intraday = itemIntradayPrices?.[canonicalId];
+      const intradayPrice = lookupIntradayFloorAt(intraday, tsSec);
+      let unitPrice: number;
+      if (intradayPrice !== null) {
+        unitPrice = intradayPrice;
+      } else {
+        const priorDaily = lookupPriorDailyCloseCents(
+          itemPriceHistory?.[canonicalId],
+          todayKey,
+        );
+        unitPrice = priorDaily ?? liveUnitByCanonical.get(canonicalId) ?? 0;
+      }
+      itemsSum += unitPrice * count;
+    }
+    return itemsSum + cashResidualCents;
+  };
+
+  // Fallback to recent recorded portfolio_daily_nav snapshot when no item K-line/intraday exists
+  if (!hasAnyMidnightBaseline && !hasAnyTodayIntradayTick) {
+    const todayEpoch = dateKeyToEpochDay(todayKey);
+    let prevSnap: PortfolioDailyNavRecord | null = null;
+    for (let i = dailyNavs.length - 1; i >= 0; i--) {
+      const row = dailyNavs[i];
+      if (!row.snapshotDate || row.snapshotDate >= todayKey) continue;
+      if (todayEpoch - dateKeyToEpochDay(row.snapshotDate) <= MAX_DAILY_SNAP_FALLBACK_DAYS) {
+        prevSnap = row;
+        break;
+      }
+    }
+    if (prevSnap) {
+      const startVal = prevSnap.navFloorCents;
+      const endVal = currentNavFloorCents;
+      const deltaCents = endVal - startVal;
+      const deltaPct = startVal > 0 ? (deltaCents / startVal) * 100 : null;
+      const points: NavHistoryPoint[] = [
+        {
+          date: '00:00',
+          timestampSec: todayStartSec,
+          xFraction: 0,
+          navFloorCents: startVal,
+          costBasisCents: currentActiveCostCents,
+          cumNetRentCents: currentCumNetRentCents,
+          openPnlFloorCents:
+            currentOpenPnlFloorCents !== undefined
+              ? currentOpenPnlFloorCents + (startVal - endVal)
+              : undefined,
+          isRecordedSnapshot: true,
+        },
+        {
+          date: formatLocalTimeHHMM(nowSec),
+          timestampSec: nowSec,
+          xFraction: nowFrac,
+          navFloorCents: endVal,
+          costBasisCents: currentActiveCostCents,
+          cumNetRentCents: currentCumNetRentCents,
+          openPnlFloorCents: currentOpenPnlFloorCents,
+          isRecordedSnapshot: true,
+        },
+      ];
+      return {
+        points,
+        startValueCents: startVal,
+        endValueCents: endVal,
+        deltaCents,
+        deltaPct,
+        isPositive: deltaCents >= 0,
+        hasCurveData: true,
+        hasHistoricalKlinePoints: false,
+      };
+    }
+
+    return {
+      points: [],
+      startValueCents: currentNavFloorCents,
+      endValueCents: currentNavFloorCents,
+      deltaCents: 0,
+      deltaPct: null,
+      isPositive: true,
+      hasCurveData: false,
+      hasHistoricalKlinePoints: false,
+    };
+  }
+
+  if (hasAnyMidnightBaseline) {
+    tsSet.add(todayStartSec);
+  }
+  const sortedTs = Array.from(tsSet).sort((a, b) => a - b);
+
+  // Append live `nowSec` if not already at the exact rightmost timestamp
+  if (sortedTs.length === 0 || nowSec - sortedTs[sortedTs.length - 1] >= 60) {
+    sortedTs.push(nowSec);
+  }
+
+  if (sortedTs.length < 2) {
+    return {
+      points: [],
+      startValueCents: currentNavFloorCents,
+      endValueCents: currentNavFloorCents,
+      deltaCents: 0,
+      deltaPct: null,
+      isPositive: true,
+      hasCurveData: false,
+      hasHistoricalKlinePoints: false,
+    };
+  }
+
+  const points: NavHistoryPoint[] = sortedTs.map((ts, idx) => {
+    const isLast = idx === sortedTs.length - 1;
+    const navCents = isLast ? currentNavFloorCents : evalPortfolioNavAt(ts);
+    const rawFrac = (ts - todayStartSec) / dayDurationSec;
+    const xFraction = isLast
+      ? nowFrac
+      : Math.max(0, Math.min(nowFrac, rawFrac));
+    return {
+      date: ts === todayStartSec ? '00:00' : formatLocalTimeHHMM(ts),
+      timestampSec: ts,
+      xFraction,
+      navFloorCents: navCents,
+      costBasisCents: currentActiveCostCents,
+      cumNetRentCents: currentCumNetRentCents,
+      openPnlFloorCents:
+        currentOpenPnlFloorCents !== undefined
+          ? currentOpenPnlFloorCents + (navCents - currentNavFloorCents)
+          : undefined,
+      isRecordedSnapshot: false,
+    };
+  });
+
+  const startValueCents = points[0].navFloorCents;
+  const endValueCents = points[points.length - 1].navFloorCents;
+  const deltaCents = endValueCents - startValueCents;
+  const deltaPct =
+    startValueCents > 0 ? (deltaCents / startValueCents) * 100 : null;
+
+  return {
+    points,
+    startValueCents,
+    endValueCents,
+    deltaCents,
+    deltaPct,
+    isPositive: deltaCents >= 0,
+    hasCurveData: points.length >= 2,
+    hasHistoricalKlinePoints: true,
   };
 }

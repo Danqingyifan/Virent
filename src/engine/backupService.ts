@@ -5,6 +5,7 @@ import {
   assets,
   cashflowLedger,
   itemDictionary,
+  itemIntradayPrices,
   itemPriceHistory,
   platformAccounts,
   portfolioDailyNav,
@@ -204,6 +205,7 @@ function applyRestoredPayloadToDb(
     db.delete(tradeOrders).run();
     db.delete(assets).run();
     db.delete(priceSnapshots).run();
+    db.delete(itemIntradayPrices).run();
     db.delete(itemPriceHistory).run();
     db.delete(portfolioDailyNav).run();
     db.delete(platformAccounts).run();

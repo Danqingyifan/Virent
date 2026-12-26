@@ -3,8 +3,12 @@ import type { LiveUsdCnyRateResult } from '@/adapters/market/fxRate';
 import type {
   HistorySyncProgress,
   HistorySyncResult,
+  IntradaySyncResult,
 } from '@/adapters/market/historySyncService';
-import type { ItemPriceHistoryPoint } from '@/db/repositories/priceHistoryRepo';
+import type {
+  ItemIntradayPricePoint,
+  ItemPriceHistoryPoint,
+} from '@/db/repositories/priceHistoryRepo';
 import type { MultiSteamSyncResult } from '@/adapters/steam/inventory';
 import type { ValveCatalogInfo } from '@/adapters/steam/valveCatalog';
 import type {
@@ -63,6 +67,7 @@ export interface PortfolioStoreState {
   prices: Record<string, PriceSnapshotRecord>;
   dailyNavs: PortfolioDailyNavRecord[];
   itemPriceHistory: Record<string, ItemPriceHistoryPoint[]>;
+  itemIntradayPrices: Record<string, ItemIntradayPricePoint[]>;
   feeConfig: FeeConfig;
   appLanguage: AppLanguage;
   displayCurrency: DisplayCurrency;
@@ -77,6 +82,7 @@ export interface PortfolioStoreState {
   isDemoMode: boolean;
   isSyncingPrices: boolean;
   isSyncingHistory: boolean;
+  isSyncingIntraday: boolean;
   historySyncProgress: HistorySyncProgress | null;
   isSyncingSteam: boolean;
   lastPriceSyncInfo: Message | null;
@@ -99,6 +105,11 @@ export interface PortfolioStoreState {
   syncLivePrices: (force?: boolean) => Promise<MarketSyncResult>;
   syncPriceHistory: (force?: boolean) => Promise<HistorySyncResult>;
   syncItemPriceHistory: (canonicalId: string) => Promise<HistorySyncResult>;
+  syncIntradayPrices: (force?: boolean) => Promise<IntradaySyncResult>;
+  syncItemIntradayPrices: (
+    canonicalId: string,
+    force?: boolean,
+  ) => Promise<IntradaySyncResult>;
   stopHistorySync: () => void;
   addSteamAccount: (steamId64: string, label: string) => void;
   updateSteamAccount: (

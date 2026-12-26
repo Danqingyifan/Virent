@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -125,6 +125,7 @@ export default function AssetDetailScreen() {
     rentalsByAsset,
     tradeOrders,
     itemPriceHistory,
+    itemIntradayPrices,
     summary,
     lastRefreshedAt,
     updateAssetCost,
@@ -137,6 +138,7 @@ export default function AssetDetailScreen() {
     mergeAssets,
     undoSale,
     syncItemPriceHistory,
+    syncItemIntradayPrices,
   } = usePortfolioStore(
     useShallow((s) => ({
       assets: s.assets,
@@ -144,6 +146,7 @@ export default function AssetDetailScreen() {
       rentalsByAsset: s.rentalsByAsset,
       tradeOrders: s.tradeOrders,
       itemPriceHistory: s.itemPriceHistory,
+      itemIntradayPrices: s.itemIntradayPrices,
       summary: s.summary,
       lastRefreshedAt: s.lastRefreshedAt,
       updateAssetCost: s.updateAssetCost,
@@ -156,6 +159,7 @@ export default function AssetDetailScreen() {
       mergeAssets: s.mergeAssets,
       undoSale: s.undoSale,
       syncItemPriceHistory: s.syncItemPriceHistory,
+      syncItemIntradayPrices: s.syncItemIntradayPrices,
     })),
   );
 
@@ -300,10 +304,24 @@ export default function AssetDetailScreen() {
     return { ids, count: ids.length, costCents };
   }, [stickerGroups, selectedStickerQty]);
 
+  useEffect(() => {
+    if (!asset || priceRange !== '1D') return;
+    void syncItemIntradayPrices(asset.canonicalId, false).catch(() => {});
+  }, [asset, priceRange, syncItemIntradayPrices]);
+
+  const hasAnyPriceHistory = useMemo(() => {
+    if (!asset) return false;
+    return (
+      (itemPriceHistory[asset.canonicalId]?.length ?? 0) >= 2 ||
+      (itemIntradayPrices[asset.canonicalId]?.length ?? 0) >= 2
+    );
+  }, [asset, itemIntradayPrices, itemPriceHistory]);
+
   const priceSeries = useMemo(() => {
     if (!asset || !metrics) return null;
     return buildAssetPriceSeries({
       history: itemPriceHistory[asset.canonicalId],
+      intradayHistory: itemIntradayPrices[asset.canonicalId],
       liveFloorCents: metrics.marketFloorValueCents,
       purchaseCostCents: asset.purchaseCostCents,
       purchaseTime: asset.purchaseTime,
@@ -313,7 +331,7 @@ export default function AssetDetailScreen() {
       range: priceRange,
       nowSec: lastRefreshedAt,
     });
-  }, [asset, itemPriceHistory, lastRefreshedAt, metrics, priceRange]);
+  }, [asset, itemIntradayPrices, itemPriceHistory, lastRefreshedAt, metrics, priceRange]);
 
   const rentalSeries = useMemo(
     () => buildAssetRentalSeries(rentals, language),
@@ -828,46 +846,16 @@ export default function AssetDetailScreen() {
 
           {/* Full-Bleed K-Line Chart with Dashed Buy Cost Line */}
           {priceSeries.hasCurveData ? (
-            <>
-              <AssetPriceChart
-                points={priceSeries.points}
-                accentColor={periodColor}
-                purchaseCostCents={priceSeries.purchaseCostCents}
-                purchasePointIndex={priceSeries.purchasePointIndex}
-                costLineLabel={t(copy.costLineLabel)}
-                scrubIndex={scrubIndex}
-                onScrubIndexChange={setScrubIndex}
-                onScrubActiveChange={setIsScrubbingChart}
-              />
-
-              <View style={styles.rangeRow}>
-                {NAV_RANGE_KEYS.map((key) => {
-                  const active = priceRange === key;
-                  return (
-                    <Pressable
-                      key={key}
-                      onPress={() => {
-                        setScrubIndex(null);
-                        setPriceRange(key);
-                      }}
-                      style={[
-                        styles.rangePill,
-                        active && { backgroundColor: periodSoftBg },
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.rangePillText,
-                          active && { color: periodColor, fontWeight: '700' },
-                        ]}
-                      >
-                        {key}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </>
+            <AssetPriceChart
+              points={priceSeries.points}
+              accentColor={periodColor}
+              purchaseCostCents={priceSeries.purchaseCostCents}
+              purchasePointIndex={priceSeries.purchasePointIndex}
+              costLineLabel={t(copy.costLineLabel)}
+              scrubIndex={scrubIndex}
+              onScrubIndexChange={setScrubIndex}
+              onScrubActiveChange={setIsScrubbingChart}
+            />
           ) : (
             <View style={styles.emptyChartBox}>
               <View style={styles.emptyChartTextWrap}>
@@ -897,6 +885,36 @@ export default function AssetDetailScreen() {
               </Pressable>
             </View>
           )}
+
+          {priceSeries.hasCurveData || hasAnyPriceHistory ? (
+            <View style={styles.rangeRow}>
+              {NAV_RANGE_KEYS.map((key) => {
+                const active = priceRange === key;
+                return (
+                  <Pressable
+                    key={key}
+                    onPress={() => {
+                      setScrubIndex(null);
+                      setPriceRange(key);
+                    }}
+                    style={[
+                      styles.rangePill,
+                      active && { backgroundColor: periodSoftBg },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.rangePillText,
+                        active && { color: periodColor, fontWeight: '700' },
+                      ]}
+                    >
+                      {key}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          ) : null}
 
           {/* Stock Events Pill Primary Actions */}
           <View style={styles.actionBar}>

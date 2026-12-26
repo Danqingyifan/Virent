@@ -38,10 +38,12 @@ function shortMoverName(name: string): string {
 
 const MiniSparkline = React.memo(function MiniSparkline({
   values,
+  xFractions,
   baseline,
   color,
 }: {
   values: readonly number[];
+  xFractions?: readonly number[];
   baseline: number | null;
   color: string;
 }) {
@@ -56,16 +58,20 @@ const MiniSparkline = React.memo(function MiniSparkline({
     const usableH = SPARK_H - SPARK_PAD * 2;
     const toY = (v: number) =>
       SPARK_PAD + (1 - (v - minV) / (maxV - minV)) * usableH;
+    const useFractions =
+      Array.isArray(xFractions) && xFractions.length === values.length;
 
     const polyPoints = values
-      .map(
-        (v, i) =>
-          `${((i / (values.length - 1)) * SPARK_W).toFixed(1)},${toY(v).toFixed(1)}`,
-      )
+      .map((v, i) => {
+        const frac = useFractions
+          ? Math.max(0, Math.min(1, xFractions[i]))
+          : i / (values.length - 1);
+        return `${(frac * SPARK_W).toFixed(1)},${toY(v).toFixed(1)}`;
+      })
       .join(' ');
     const baseY = baseline !== null ? toY(baseline) : SPARK_H / 2;
     return { polyPoints, baseY };
-  }, [baseline, values]);
+  }, [baseline, values, xFractions]);
 
   if (!geom) {
     return (
@@ -155,6 +161,7 @@ const MoverRow = React.memo(function MoverRow({
       <View style={styles.sparkCol}>
         <MiniSparkline
           values={row.sparklineValues}
+          xFractions={row.sparklineXFractions}
           baseline={row.baselineValue}
           color={accentColor}
         />

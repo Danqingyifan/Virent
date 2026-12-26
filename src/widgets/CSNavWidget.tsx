@@ -31,6 +31,7 @@ export function CSNavWidget({
         accentColor,
         safeWidth * 2,
         chartHeight * 2,
+        data.sparklineXFractions,
       )
     : null;
 

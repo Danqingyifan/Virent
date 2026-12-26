@@ -1,6 +1,9 @@
 import { ensureDatabaseInitialized } from '@/db/client';
 import { loadFullPortfolioState } from '@/db/repositories/portfolioRepo';
-import type { ItemPriceHistoryPoint } from '@/db/repositories/priceHistoryRepo';
+import type {
+  ItemIntradayPricePoint,
+  ItemPriceHistoryPoint,
+} from '@/db/repositories/priceHistoryRepo';
 import {
   computePortfolioSummary,
   DEFAULT_USD_CNY_RATE,
@@ -11,6 +14,7 @@ import {
   sortHoldingMovers,
 } from '@/engine/holdingsMovers';
 import {
+  buildPortfolioIntradayStats,
   buildPortfolioNavHistory,
   type NavRangeKey,
   selectNavHistoryRange,
@@ -43,6 +47,7 @@ export interface PreloadedWidgetSource {
   accounts: readonly PlatformAccountRecord[];
   dailyNavs: readonly PortfolioDailyNavRecord[];
   itemPriceHistory: Record<string, readonly ItemPriceHistoryPoint[]>;
+  itemIntradayPrices?: Record<string, readonly ItemIntradayPricePoint[]>;
   feeConfig: FeeConfig;
   summary: PortfolioSummary;
   nowSec: number;
@@ -68,6 +73,8 @@ export interface WidgetPortfolioSnapshot {
   hasCurveData: boolean;
   updatedLabel: string;
   sparklineValues: number[];
+  /** Optional normalized [0..1] X positions for 1D 00:00..24:00 proportional widget curve */
+  sparklineXFractions?: number[];
   emptyHoldingsText: string;
   holdings: WidgetHoldingRow[];
 }
@@ -82,6 +89,8 @@ function formatWidgetRangeLabel(
   t: ReturnType<typeof translatorFor>,
 ): string {
   switch (range) {
+    case '1D':
+      return t(['今日', '1D']);
     case '1W':
       return t(['近7天', '1W']);
     case '1M':
@@ -111,6 +120,7 @@ export function buildWidgetSnapshotFromState(
     accounts,
     dailyNavs,
     itemPriceHistory,
+    itemIntradayPrices,
     summary,
     nowSec,
   } = source;
@@ -119,24 +129,39 @@ export function buildWidgetSnapshotFromState(
 
   const navCents = summary.navFloorCents;
 
-  // Selected period change & curve strictly from REAL daily snapshots or fetched item K-lines
-  const navHistory = buildPortfolioNavHistory({
-    assets,
-    quotesByCanonical: prices,
-    accounts,
-    dailyNavs,
-    itemPriceHistory,
-    nowSec,
-    currentNavFloorCents: summary.navFloorCents,
-    currentActiveCostCents: summary.activeCostCents,
-    currentCashTotalCents: summary.buckets.cashTotalCents,
-    currentCumNetRentCents: summary.cumNetRentCents,
-  });
-  const periodStats = selectNavHistoryRange(
-    navHistory,
-    range,
-    nowSec,
-  );
+  // Selected period change & curve strictly from REAL intraday/daily data
+  const periodStats =
+    range === '1D'
+      ? buildPortfolioIntradayStats({
+          assets,
+          quotesByCanonical: prices,
+          accounts,
+          dailyNavs,
+          itemPriceHistory,
+          itemIntradayPrices,
+          nowSec,
+          currentNavFloorCents: summary.navFloorCents,
+          currentActiveCostCents: summary.activeCostCents,
+          currentCashTotalCents: summary.buckets.cashTotalCents,
+          currentCumNetRentCents: summary.cumNetRentCents,
+          currentOpenPnlFloorCents: summary.totalComprehensivePnlCents,
+        })
+      : selectNavHistoryRange(
+          buildPortfolioNavHistory({
+            assets,
+            quotesByCanonical: prices,
+            accounts,
+            dailyNavs,
+            itemPriceHistory,
+            nowSec,
+            currentNavFloorCents: summary.navFloorCents,
+            currentActiveCostCents: summary.activeCostCents,
+            currentCashTotalCents: summary.buckets.cashTotalCents,
+            currentCumNetRentCents: summary.cumNetRentCents,
+          }),
+          range,
+          nowSec,
+        );
   const hasCurveData = periodStats.hasCurveData;
   const openPnlCents = summary.totalComprehensivePnlCents;
   const openPnlPct =
@@ -155,8 +180,14 @@ export function buildWidgetSnapshotFromState(
   const sparklineValues = hasCurveData
     ? periodStats.points.map((n) => n.navFloorCents)
     : [];
+  const sparklineXFractions =
+    hasCurveData &&
+    range === '1D' &&
+    periodStats.points.every((n) => typeof n.xFraction === 'number')
+      ? periodStats.points.map((n) => n.xFraction as number)
+      : undefined;
 
-  // Top 60 holdings strictly using real K-line changes for the synced period
+  // Top 60 holdings strictly using real K-line / intraday changes for the synced period
   const nameOf = (canonicalId: string) =>
     shortAssetTitle(
       itemDisplayName(appLanguage, dictMap.get(canonicalId), canonicalId),
@@ -166,6 +197,7 @@ export function buildWidgetSnapshotFromState(
       assets,
       metricsByAssetId: summary.metricsByAssetId,
       itemPriceHistory,
+      itemIntradayPrices,
       range,
       nowSec,
     }),
@@ -220,6 +252,7 @@ export function buildWidgetSnapshotFromState(
     hasCurveData,
     updatedLabel: `${hh}:${mm}`,
     sparklineValues,
+    sparklineXFractions,
     emptyHoldingsText: t([
       '暂无在持饰品，点击打开 Virent',
       'No holdings. Tap to open Virent.',
@@ -274,6 +307,7 @@ export function buildWidgetSnapshotFromDb(): WidgetPortfolioSnapshot {
     accounts: snap.accounts,
     dailyNavs: snap.dailyNavs,
     itemPriceHistory: snap.itemPriceHistory,
+    itemIntradayPrices: snap.itemIntradayPrices,
     feeConfig: snap.feeConfig,
     summary,
     nowSec,
@@ -285,6 +319,7 @@ export function buildSparklineSvg(
   strokeColor: string,
   width = 300,
   height = 54,
+  xFractions?: readonly number[],
 ): string {
   const safe = values.length >= 2 ? values : [1, 1];
   const min = Math.min(...safe);
@@ -297,14 +332,24 @@ export function buildSparklineSvg(
   const padBottom = Math.max(2, Math.round(strokeWidth * 0.6));
   const plotW = width - padX * 2;
   const plotH = Math.max(1, height - padTop - padBottom);
+  const useFractions =
+    Array.isArray(xFractions) && xFractions.length === safe.length;
 
-  const points = safe.map((v, i) => {
-    const x = padX + (i / (safe.length - 1)) * plotW;
+  const coords = safe.map((v, i) => {
+    const frac = useFractions
+      ? Math.max(0, Math.min(1, xFractions[i]))
+      : i / (safe.length - 1);
+    const x = padX + frac * plotW;
     const y = padTop + plotH - ((v - min) / range) * plotH;
-    return `${x.toFixed(1)},${y.toFixed(1)}`;
+    return { x, y };
   });
 
-  const areaPoints = `0,${height} ${points.join(' ')} ${width},${height}`;
+  const points = coords.map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`);
+  const firstX = useFractions ? coords[0].x.toFixed(1) : '0';
+  const lastX = useFractions
+    ? coords[coords.length - 1].x.toFixed(1)
+    : String(width);
+  const areaPoints = `${firstX},${height} ${points.join(' ')} ${lastX},${height}`;
 
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none">`,

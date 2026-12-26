@@ -823,7 +823,7 @@ describe('C5 sublease reward & batch operations', () => {
     runDatabaseMigrations(sqlite);
 
     expect(sqlite.getFirstSync<{ user_version: number }>('PRAGMA user_version;')).toEqual({
-      user_version: 6,
+      user_version: 7,
     });
     const migrated = sqlite.getFirstSync<{
       is_subleased: number;

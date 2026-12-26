@@ -45,6 +45,7 @@ function buildWidgetSource(
     | 'accounts'
     | 'dailyNavs'
     | 'itemPriceHistory'
+    | 'itemIntradayPrices'
     | 'feeConfig'
     | 'summary'
   >,
@@ -62,6 +63,7 @@ function buildWidgetSource(
     accounts: state.accounts,
     dailyNavs: state.dailyNavs,
     itemPriceHistory: state.itemPriceHistory,
+    itemIntradayPrices: state.itemIntradayPrices,
     feeConfig: state.feeConfig,
     summary: state.summary,
     nowSec,
@@ -87,6 +89,7 @@ export const usePortfolioStore = create<PortfolioStoreState>((set, get) => ({
   prices: {},
   dailyNavs: [],
   itemPriceHistory: {},
+  itemIntradayPrices: {},
   feeConfig: DEFAULT_FEE_CONFIG,
   appLanguage: readInitialAppLanguage(),
   displayCurrency: 'CNY',
@@ -101,6 +104,7 @@ export const usePortfolioStore = create<PortfolioStoreState>((set, get) => ({
   isDemoMode: false,
   isSyncingPrices: false,
   isSyncingHistory: false,
+  isSyncingIntraday: false,
   historySyncProgress: null,
   isSyncingSteam: false,
   lastPriceSyncInfo: null,

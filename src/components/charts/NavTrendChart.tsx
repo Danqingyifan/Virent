@@ -30,6 +30,8 @@ const CHART_HEIGHT = 148;
 const PAD_TOP = 14;
 const PAD_BOTTOM = 16;
 
+const MULTI_DAY_RANGE_KEYS = NAV_RANGE_KEYS.filter((k) => k !== '1D');
+
 export function NavTrendChart({
   data,
   history,
@@ -136,7 +138,7 @@ export function NavTrendChart({
       </View>
 
       <View style={styles.rangeSwitch}>
-        {NAV_RANGE_KEYS.map((key) => {
+        {MULTI_DAY_RANGE_KEYS.map((key) => {
           const active = range === key;
           return (
             <Pressable
