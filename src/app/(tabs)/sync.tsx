@@ -356,12 +356,16 @@ export default function SyncScreen() {
             disabled={isSyncingPrices}
             onPress={() => void handleRefreshPrices()}
           >
-            {isSyncingPrices ? (
-              <ActivityIndicator size="small" color={COLORS.textPrimary} />
-            ) : (
-              <Ionicons name="pulse-outline" size={18} color={COLORS.textPrimary} />
-            )}
-            <Text style={styles.quickBtnTitle}>{t(copy.refreshQuotes)}</Text>
+            <View style={styles.quickBtnIcon}>
+              {isSyncingPrices ? (
+                <ActivityIndicator size="small" color={COLORS.textPrimary} />
+              ) : (
+                <Ionicons name="pulse-outline" size={18} color={COLORS.textPrimary} />
+              )}
+            </View>
+            <Text style={styles.quickBtnTitle} numberOfLines={2}>
+              {t(copy.refreshQuotes)}
+            </Text>
           </Pressable>
 
           <Pressable
@@ -369,12 +373,16 @@ export default function SyncScreen() {
             disabled={isSyncingSteam}
             onPress={() => void handleScanSteam()}
           >
-            {isSyncingSteam ? (
-              <ActivityIndicator size="small" color={COLORS.textPrimary} />
-            ) : (
-              <Ionicons name="logo-steam" size={18} color={COLORS.textPrimary} />
-            )}
-            <Text style={styles.quickBtnTitle}>{t(copy.scanSteam, steamAccounts.length)}</Text>
+            <View style={styles.quickBtnIcon}>
+              {isSyncingSteam ? (
+                <ActivityIndicator size="small" color={COLORS.textPrimary} />
+              ) : (
+                <Ionicons name="logo-steam" size={18} color={COLORS.textPrimary} />
+              )}
+            </View>
+            <Text style={styles.quickBtnTitle} numberOfLines={2}>
+              {t(copy.scanSteam, steamAccounts.length)}
+            </Text>
           </Pressable>
         </View>
 
@@ -956,20 +964,31 @@ const styles = StyleSheet.create({
   quickRow: { flexDirection: 'row', gap: SPACING.sm },
   quickBtn: {
     flex: 1,
-    flexDirection: 'row',
+    minWidth: 0,
+    flexDirection: 'column',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
+    gap: 7,
     backgroundColor: COLORS.surface,
     borderWidth: 1,
     borderColor: COLORS.border,
     borderRadius: RADIUS.md,
-    paddingVertical: 13,
+    paddingHorizontal: 10,
+    paddingVertical: 12,
+  },
+  quickBtnIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: COLORS.surfaceElevated,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   quickBtnTitle: {
     color: COLORS.textPrimary,
-    fontSize: 13,
+    fontSize: 12.5,
     fontWeight: '600',
+    textAlign: 'center',
   },
   historyBtn: {
     flexDirection: 'row',
@@ -1135,9 +1154,11 @@ const styles = StyleSheet.create({
   },
   queueHeaderRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 8,
+    columnGap: 8,
+    rowGap: 6,
     marginTop: 4,
   },
   queueTitleToggle: {
@@ -1146,7 +1167,12 @@ const styles = StyleSheet.create({
     gap: 4,
     flexShrink: 1,
   },
-  queueActions: { flexDirection: 'row', gap: 12 },
+  queueActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    columnGap: 12,
+    rowGap: 4,
+  },
   linkAction: {
     color: COLORS.textPrimary,
     fontSize: 12,

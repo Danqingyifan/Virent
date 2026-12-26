@@ -30,7 +30,7 @@ export const detailMessages = {
   settle: ["平仓/买断", "Close / buyout"],
   merge: ["合并重复档案", "Merge duplicates"],
   quotes: ["全网参考行情对比（辅助择平台）", "Market price comparison"],
-  bid: ["求购 {0}", "Bid {0}"],
+  bidLabel: ["求购", "Bid"],
   financials: ["单品财务与收益率看板", "Item performance"],
   purchaseCost: ["购入成本", "Purchase cost"],
   missingCost: ["待补录", "Cost missing"],

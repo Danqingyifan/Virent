@@ -166,7 +166,7 @@ export function BatchRentalFeeModal({
       <KeyboardAvoidingView style={styles.modalBackdrop} behavior="padding">
         <View style={styles.modalCard}>
           <View style={styles.modalHeader}>
-            <Text style={styles.modalTitle} numberOfLines={1}>
+            <Text style={styles.modalTitle} numberOfLines={2}>
               {t(copy.batchFeeModalTitle, selectedCount)}
             </Text>
             <Pressable hitSlop={8} onPress={onClose}>
@@ -222,7 +222,7 @@ export function BatchRentalFeeModal({
               </View>
               {batchApplyC5Sublease ? (
                 <View style={styles.c5RewardInputRow}>
-                  <Text style={styles.subMeta}>
+                  <Text style={[styles.subMeta, { flex: 1 }]}>
                     {t(copy.batchFeeC5RewardRateLabel)}
                   </Text>
                   <TextInput
@@ -281,7 +281,7 @@ export function BatchOrderDetailModal({
       <View style={styles.modalBackdrop}>
         <View style={styles.modalCard}>
           <View style={styles.modalHeader}>
-            <Text style={styles.modalTitle} numberOfLines={1}>
+            <Text style={styles.modalTitle} numberOfLines={2}>
               {inspectingBatch
                 ? t(copy.batchModalTitle, inspectingBatch.orders.length)
                 : ''}
@@ -388,7 +388,7 @@ export function BatchSellFeeModal({
       <KeyboardAvoidingView style={styles.modalBackdrop} behavior="padding">
         <View style={styles.modalCard}>
           <View style={styles.modalHeader}>
-            <Text style={styles.modalTitle} numberOfLines={1}>
+            <Text style={styles.modalTitle} numberOfLines={2}>
               {t(copy.batchSellFeeModalTitle, selectedCount)}
             </Text>
             <Pressable hitSlop={8} onPress={onClose}>

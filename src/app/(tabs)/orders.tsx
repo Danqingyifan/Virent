@@ -8,6 +8,7 @@ import {
   type LayoutChangeEvent,
   Platform,
   Pressable,
+  ScrollView,
   type StyleProp,
   StyleSheet,
   Text,
@@ -1022,17 +1023,6 @@ export default function OrdersScreen() {
     );
   }
 
-  const categoryOptions = CATEGORIES.map((value) => {
-    const stat = filteredData.counts[value];
-    const badge =
-      stat.items > stat.groups
-        ? t(copy.batchCountBadge, stat.groups, stat.items)
-        : String(stat.groups);
-    return { value, label: t(copy.category[value]), badge };
-  });
-  const selectedCategoryStat = filteredData.counts[category];
-  const categoryTriggerLabel = `${t(copy.category[category])} · ${selectedCategoryStat.items}`;
-
   const platformOptions = PLATFORM_FILTERS.map((code) => ({
     value: code,
     label: code === 'ALL' ? t(copy.allPlatforms) : t(PLATFORM_META[code].short),
@@ -1081,17 +1071,40 @@ export default function OrdersScreen() {
             </Pressable>
           ) : null}
         </View>
-        <View style={styles.dropdownRow}>
+        <View style={styles.categoryPillRow}>
+          {CATEGORIES.map((value) => {
+            const active = category === value;
+            const count = filteredData.counts[value].items;
+            return (
+              <Pressable
+                key={value}
+                onPress={() => handleCategoryChange(value)}
+                style={[
+                  styles.categoryPill,
+                  active && styles.categoryPillActive,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.categoryPillText,
+                    active && styles.categoryPillTextActive,
+                  ]}
+                  numberOfLines={1}
+                >
+                  {t(copy.category[value])} {count}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.dropdownRow}
+        >
           <MinimalDropdown
             compact
-            title={t(copy.orderTypeTitle)}
-            value={category}
-            options={categoryOptions}
-            displayLabel={categoryTriggerLabel}
-            onChange={handleCategoryChange}
-          />
-          <MinimalDropdown
-            compact
+            flex={0}
             title={t(copy.platformFilterTitle)}
             value={platformFilter}
             options={platformOptions}
@@ -1100,6 +1113,7 @@ export default function OrdersScreen() {
           />
           <MinimalDropdown
             compact
+            flex={0}
             title={t(categoryCopy.categoryFilterTitle)}
             value={categoryFilter}
             options={itemCategoryOptions}
@@ -1128,7 +1142,7 @@ export default function OrdersScreen() {
               color={hasDateFilter ? COLORS.accent : COLORS.textMuted}
             />
           </Pressable>
-        </View>
+        </ScrollView>
         {selectionMode ? (
           <View style={styles.selectionBar}>
             <Text style={styles.selectionBarText}>
@@ -1343,6 +1357,37 @@ const styles = StyleSheet.create({
     fontSize: 13,
     paddingVertical: 0,
   },
+  categoryPillRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginHorizontal: SPACING.lg,
+    marginBottom: SPACING.sm,
+  },
+  categoryPill: {
+    flex: 1,
+    paddingVertical: 6,
+    borderRadius: RADIUS.pill,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  categoryPillActive: {
+    borderColor: COLORS.borderActive,
+    backgroundColor: COLORS.accentSoft,
+  },
+  categoryPillText: {
+    color: COLORS.textSecondary,
+    fontSize: 12,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
+  },
+  categoryPillTextActive: {
+    color: COLORS.textPrimary,
+    fontWeight: '700',
+  },
   dropdownRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1451,15 +1496,16 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   dateTrigger: {
+    height: 34,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 3,
-    paddingHorizontal: 9,
-    paddingVertical: 7,
+    gap: 4,
+    paddingHorizontal: 10,
     borderRadius: RADIUS.sm,
     backgroundColor: COLORS.surface,
     borderWidth: 1,
     borderColor: COLORS.border,
+    flexShrink: 0,
   },
   dateTriggerActive: {
     borderColor: COLORS.accent,
@@ -1467,7 +1513,7 @@ const styles = StyleSheet.create({
   },
   dateTriggerText: {
     color: COLORS.textSecondary,
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '600',
     fontVariant: ['tabular-nums'],
   },
@@ -1493,8 +1539,11 @@ const styles = StyleSheet.create({
   },
   selectionBar: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
+    columnGap: 10,
+    rowGap: 6,
     marginHorizontal: SPACING.lg,
     marginTop: SPACING.sm,
     paddingHorizontal: 12,

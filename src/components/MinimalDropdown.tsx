@@ -46,6 +46,8 @@ export function MinimalDropdown<T extends string>({
   const selectedOption = options.find((opt) => opt.value === value);
   const triggerText = displayLabel ?? selectedOption?.label ?? title;
 
+  const isAutoWidth = flex === 0;
+
   return (
     <>
       <Pressable
@@ -54,7 +56,7 @@ export function MinimalDropdown<T extends string>({
         style={({ pressed }) => [
           styles.trigger,
           compact && styles.triggerCompact,
-          { flex },
+          isAutoWidth ? styles.triggerAuto : { flex },
           active && styles.triggerActive,
           pressed && styles.triggerPressed,
         ]}
@@ -63,6 +65,7 @@ export function MinimalDropdown<T extends string>({
         <Text
           style={[
             styles.triggerText,
+            !isAutoWidth && styles.triggerTextFlex,
             compact && styles.triggerTextCompact,
             active && styles.triggerTextActive,
           ]}
@@ -152,6 +155,7 @@ export function MinimalDropdown<T extends string>({
 const styles = StyleSheet.create({
   trigger: {
     height: 34,
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -163,8 +167,12 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
   },
   triggerCompact: {
-    gap: 3,
-    paddingHorizontal: 7,
+    gap: 4,
+    paddingHorizontal: 9,
+  },
+  triggerAuto: {
+    flexGrow: 0,
+    flexShrink: 0,
   },
   triggerActive: {
     borderColor: COLORS.borderActive,
@@ -174,10 +182,13 @@ const styles = StyleSheet.create({
     opacity: 0.78,
   },
   triggerText: {
-    flex: 1,
     color: COLORS.textSecondary,
     fontSize: 12,
     fontWeight: '600',
+  },
+  triggerTextFlex: {
+    flex: 1,
+    minWidth: 0,
   },
   triggerTextCompact: {
     fontSize: 11.5,

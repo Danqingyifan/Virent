@@ -281,7 +281,9 @@ export function SettingsWithdrawalsRemindersPage({
       <View style={styles.sectionCard}>
         <Text style={styles.subMeta}>{t(copy.remindersHint)}</Text>
         <View style={styles.switchRow}>
-          <Text style={styles.subTitle}>{t(copy.remindersEnable)}</Text>
+          <Text style={[styles.subTitle, styles.switchLabel]}>
+            {t(copy.remindersEnable)}
+          </Text>
           <Switch
             value={reminderConfig.enabled}
             onValueChange={(v) => void handleToggleReminders(v)}

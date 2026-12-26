@@ -223,7 +223,9 @@ export function SettingsFeesPage() {
           />
         </View>
         <View style={styles.switchRow}>
-          <Text style={styles.subTitle}>{t(copy.deductWithdrawalFee)}</Text>
+          <Text style={[styles.subTitle, styles.switchLabel]}>
+            {t(copy.deductWithdrawalFee)}
+          </Text>
           <Switch
             value={feeConfig.deductWithdrawFeeInApr}
             onValueChange={(v) =>

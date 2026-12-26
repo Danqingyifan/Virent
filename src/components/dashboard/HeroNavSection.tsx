@@ -214,7 +214,7 @@ export const HeroNavSection = React.memo(function HeroNavSection({
       {/* Centered Stock Events Market Value hero */}
       <View style={styles.heroCenter}>
         <Text style={styles.heroCaption}>{t(copy.marketValueLabel)}</Text>
-        <Text style={styles.heroValue}>
+        <Text style={styles.heroValue} numberOfLines={1}>
           {navIntPart}
           {navFracPart ? (
             <Text style={styles.heroValueFrac}>{navFracPart}</Text>
@@ -373,15 +373,18 @@ const styles = StyleSheet.create({
   },
   heroHeader: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
     alignItems: 'center',
-    gap: 8,
+    columnGap: 8,
+    rowGap: 6,
   },
-  sourceWrap: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  sourceWrap: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 6 },
   sourceDot: { width: 6, height: 6, borderRadius: 3 },
   priceSourceText: { color: COLORS.textMuted, fontSize: 11, flexShrink: 1 },
   modeToggle: {
     flexDirection: 'row',
+    flexShrink: 0,
     backgroundColor: COLORS.surface,
     borderRadius: RADIUS.sm,
     padding: 2,
@@ -405,14 +408,14 @@ const styles = StyleSheet.create({
   },
   heroValue: {
     color: COLORS.textPrimary,
-    fontSize: 42,
+    fontSize: 38,
     fontWeight: '800',
-    letterSpacing: -1.1,
+    letterSpacing: -1.0,
     fontVariant: ['tabular-nums'],
   },
   heroValueFrac: {
     color: COLORS.textSecondary,
-    fontSize: 25,
+    fontSize: 23,
     fontWeight: '700',
     fontVariant: ['tabular-nums'],
   },

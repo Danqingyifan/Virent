@@ -307,7 +307,7 @@ export default function SettingsScreen() {
             <View style={styles.groupCard}>
               <View style={styles.inlineControlRow}>
                 <IconBadge name="language-outline" />
-                <Text style={styles.rowTitle} numberOfLines={1}>
+                <Text style={styles.rowTitle} numberOfLines={2}>
                   {t(copy.language)}
                 </Text>
                 <View
@@ -348,7 +348,7 @@ export default function SettingsScreen() {
               <View style={styles.divider} />
               <View style={styles.inlineControlRow}>
                 <IconBadge name="cash-outline" />
-                <Text style={styles.rowTitle} numberOfLines={1}>
+                <Text style={styles.rowTitle} numberOfLines={2}>
                   {t(copy.displayCurrency)}
                 </Text>
                 <View
@@ -391,46 +391,54 @@ export default function SettingsScreen() {
                 <>
                   <View style={styles.divider} />
                   <View style={styles.fxRateBlock}>
-                    <View style={styles.fxRateTopRow}>
-                      <Text style={[styles.rowTitle, { fontSize: 13 }]} numberOfLines={1}>
+                    <View style={styles.fxRateHeaderRow}>
+                      <Text style={styles.fxRateLabel}>
                         {t(copy.usdCnyRateLabel)}
                       </Text>
-                      <TextInput
-                        value={fxRateInput}
-                        onChangeText={setFxRateInput}
-                        keyboardType="decimal-pad"
-                        style={styles.fxRateInput}
-                        selectTextOnFocus
-                      />
-                      <Text style={styles.fxRateUnit}>CNY</Text>
-                      <Pressable
-                        onPress={handleSaveFxRate}
-                        style={styles.miniAction}
-                      >
-                        <Text style={styles.miniActionText}>
-                          {t(copy.saveRate)}
+                      {usdCnyRateUpdatedAt ? (
+                        <Text style={styles.fxRateUpdatedText}>
+                          {t(copy.usdCnyRateUpdated, formatShortDate(usdCnyRateUpdatedAt))}
                         </Text>
-                      </Pressable>
-                      <Pressable
-                        disabled={isRefreshingFxRate}
-                        onPress={() => void handleRefreshFxRate()}
-                        style={[
-                          styles.miniAction,
-                          isRefreshingFxRate && { opacity: 0.5 },
-                        ]}
-                      >
-                        <Text style={styles.miniActionText}>
-                          {isRefreshingFxRate
-                            ? t(copy.refreshingRate)
-                            : t(copy.refreshRate)}
-                        </Text>
-                      </Pressable>
+                      ) : null}
+                    </View>
+                    <View style={styles.fxRateControlRow}>
+                      <View style={styles.fxRateInputWrap}>
+                        <TextInput
+                          value={fxRateInput}
+                          onChangeText={setFxRateInput}
+                          keyboardType="decimal-pad"
+                          style={styles.fxRateInput}
+                          selectTextOnFocus
+                        />
+                        <Text style={styles.fxRateUnit}>CNY</Text>
+                      </View>
+                      <View style={styles.fxRateActions}>
+                        <Pressable
+                          onPress={handleSaveFxRate}
+                          style={styles.miniAction}
+                        >
+                          <Text style={styles.miniActionText}>
+                            {t(copy.saveRate)}
+                          </Text>
+                        </Pressable>
+                        <Pressable
+                          disabled={isRefreshingFxRate}
+                          onPress={() => void handleRefreshFxRate()}
+                          style={[
+                            styles.miniAction,
+                            isRefreshingFxRate && { opacity: 0.5 },
+                          ]}
+                        >
+                          <Text style={styles.miniActionText}>
+                            {isRefreshingFxRate
+                              ? t(copy.refreshingRate)
+                              : t(copy.refreshRate)}
+                          </Text>
+                        </Pressable>
+                      </View>
                     </View>
                     <Text style={styles.subMeta}>
                       {t(copy.usdCnyRateHint)}
-                      {usdCnyRateUpdatedAt
-                        ? ` · ${t(copy.usdCnyRateUpdated, formatShortDate(usdCnyRateUpdatedAt))}`
-                        : ''}
                     </Text>
                   </View>
                 </>
@@ -438,7 +446,7 @@ export default function SettingsScreen() {
               <View style={styles.divider} />
               <View style={styles.inlineControlRow}>
                 <IconBadge name="pricetag-outline" />
-                <Text style={styles.rowTitle} numberOfLines={1}>
+                <Text style={styles.rowTitle} numberOfLines={2}>
                   {t(copy.valuationShort)}
                 </Text>
                 <View style={styles.segRow}>
@@ -543,11 +551,11 @@ export default function SettingsScreen() {
               <View style={styles.divider} />
               <View style={styles.versionRow}>
                 <IconBadge name="information-circle-outline" />
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.versionTitle} numberOfLines={1}>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={styles.versionTitle} numberOfLines={2}>
                     {versionInfo.compactBadge}
                   </Text>
-                  <Text style={styles.subMeta} numberOfLines={1}>
+                  <Text style={styles.subMeta} numberOfLines={2}>
                     {versionInfo.isOta
                       ? t(copy.runningOta)
                       : t(copy.runningEmbedded)}

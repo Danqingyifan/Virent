@@ -56,7 +56,7 @@ export function SettingsNavRow({
       onPress={onPress}
     >
       <IconBadge name={icon} />
-      <Text style={settingsStyles.rowTitle} numberOfLines={1}>
+      <Text style={settingsStyles.rowTitle} numberOfLines={2}>
         {title}
       </Text>
       {summary ? (
@@ -65,7 +65,7 @@ export function SettingsNavRow({
             settingsStyles.rowRight,
             summaryColor ? { color: summaryColor } : null,
           ]}
-          numberOfLines={1}
+          numberOfLines={2}
         >
           {summary}
         </Text>
@@ -124,31 +124,60 @@ export const settingsStyles = StyleSheet.create({
   },
   inlineControlRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 12,
+    columnGap: 12,
+    rowGap: 8,
     paddingHorizontal: SPACING.lg,
     paddingVertical: 12,
   },
   fxRateBlock: {
     paddingHorizontal: SPACING.lg,
-    paddingVertical: 11,
+    paddingVertical: 12,
     gap: 8,
   },
-  fxRateTopRow: {
+  fxRateHeaderRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    columnGap: 8,
+    rowGap: 2,
+  },
+  fxRateLabel: {
+    color: COLORS.textPrimary,
+    fontSize: 13,
+    fontWeight: '500',
+    flexShrink: 1,
+  },
+  fxRateUpdatedText: {
+    color: COLORS.textMuted,
+    fontSize: 11,
+    fontVariant: ['tabular-nums'],
+  },
+  fxRateControlRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  fxRateInputWrap: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
+    flexShrink: 1,
   },
   fxRateInput: {
-    width: 78,
+    width: 92,
     backgroundColor: COLORS.bg,
     borderWidth: 1,
     borderColor: COLORS.border,
     borderRadius: RADIUS.sm,
-    paddingHorizontal: 8,
-    paddingVertical: 5,
+    paddingHorizontal: 9,
+    paddingVertical: 6,
     color: COLORS.textPrimary,
-    fontSize: 13,
+    fontSize: 13.5,
     fontWeight: '600',
     textAlign: 'right',
     fontVariant: ['tabular-nums'],
@@ -157,6 +186,12 @@ export const settingsStyles = StyleSheet.create({
     color: COLORS.textSecondary,
     fontSize: 12,
     fontWeight: '600',
+  },
+  fxRateActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexShrink: 0,
   },
   versionRow: {
     flexDirection: 'row',
@@ -175,6 +210,7 @@ export const settingsStyles = StyleSheet.create({
   },
   rowTitle: {
     flex: 1,
+    minWidth: 0,
     color: COLORS.textPrimary,
     fontSize: 14,
     fontWeight: '500',
@@ -188,7 +224,8 @@ export const settingsStyles = StyleSheet.create({
   rowRight: {
     color: COLORS.textMuted,
     fontSize: 12,
-    maxWidth: 148,
+    maxWidth: '46%',
+    flexShrink: 1,
     textAlign: 'right',
   },
   divider: {
@@ -221,6 +258,7 @@ export const settingsStyles = StyleSheet.create({
   primaryBtn: {
     backgroundColor: COLORS.accent,
     borderRadius: RADIUS.sm,
+    paddingHorizontal: 10,
     paddingVertical: 10,
     alignItems: 'center',
     justifyContent: 'center',
@@ -229,12 +267,14 @@ export const settingsStyles = StyleSheet.create({
     color: '#09090B',
     fontSize: 13,
     fontWeight: '700',
+    textAlign: 'center',
   },
   ghostBtn: {
     backgroundColor: COLORS.surfaceElevated,
     borderWidth: 1,
     borderColor: COLORS.border,
     borderRadius: RADIUS.sm,
+    paddingHorizontal: 10,
     paddingVertical: 10,
     alignItems: 'center',
     justifyContent: 'center',
@@ -244,6 +284,7 @@ export const settingsStyles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(239, 68, 68, 0.45)',
     borderRadius: RADIUS.sm,
+    paddingHorizontal: 10,
     paddingVertical: 10,
     alignItems: 'center',
     justifyContent: 'center',
@@ -252,23 +293,25 @@ export const settingsStyles = StyleSheet.create({
     color: COLORS.textPrimary,
     fontSize: 13,
     fontWeight: '600',
+    textAlign: 'center',
   },
   bindIpBtn: { flexDirection: 'row', minHeight: 44, gap: SPACING.sm },
   bindIpBtnDimmed: { opacity: 0.6 },
   miniAction: {
-    paddingHorizontal: 9,
-    paddingVertical: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
     borderRadius: RADIUS.sm,
     backgroundColor: COLORS.surfaceElevated,
     borderWidth: 1,
     borderColor: COLORS.border,
+    flexShrink: 0,
   },
   miniActionText: {
     color: COLORS.textPrimary,
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '600',
   },
-  segRow: { flexDirection: 'row', gap: 6 },
+  segRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, flexShrink: 0 },
   segPill: {
     paddingHorizontal: 10,
     paddingVertical: 5,
@@ -298,6 +341,11 @@ export const settingsStyles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingVertical: 4,
     gap: 10,
+  },
+  switchLabel: {
+    flex: 1,
+    minWidth: 0,
+    flexShrink: 1,
   },
   c5RewardRow: {
     flexDirection: 'row',

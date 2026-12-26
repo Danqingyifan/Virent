@@ -12,6 +12,7 @@ import {
   type FlatListProps,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -912,9 +913,14 @@ export default function AssetsScreen() {
             );
           })}
         </View>
-        <View style={styles.dropdownRow}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.dropdownRow}
+        >
           <MinimalDropdown
             compact
+            flex={0}
             title={t(copy.statusFilterTitle)}
             value={filter}
             options={filterOptions}
@@ -923,6 +929,7 @@ export default function AssetsScreen() {
           />
           <MinimalDropdown
             compact
+            flex={0}
             title={t(copy.categoryFilterTitle)}
             value={categoryFilter}
             options={categoryOptions}
@@ -931,6 +938,7 @@ export default function AssetsScreen() {
           />
           <MinimalDropdown
             compact
+            flex={0}
             title={t(copy.sortRuleTitle)}
             value={sortBy}
             options={sortOptions}
@@ -939,6 +947,7 @@ export default function AssetsScreen() {
           />
           <MinimalDropdown
             compact
+            flex={0}
             title={t(copy.displayFormatTitle)}
             value={displayFormat}
             options={displayFormatOptions}
@@ -946,7 +955,7 @@ export default function AssetsScreen() {
             onChange={handleDisplayFormatChange}
             active={displayFormat !== 'STACKED_GRID'}
           />
-        </View>
+        </ScrollView>
         {selectionMode ? (
           <View style={styles.selectionBar}>
             <Text style={styles.selectionBarText}>
@@ -1008,7 +1017,7 @@ export default function AssetsScreen() {
             ]}
             onPress={() => setBatchPurposeModalOpen(true)}
           >
-            <Ionicons name="pricetag-outline" size={14} color={COLORS.amber} />
+            <Ionicons name="pricetag-outline" size={16} color={COLORS.amber} />
             <Text style={[styles.batchBtnText, { color: COLORS.amber }]} numberOfLines={1}>
               {t(copy.batchPurpose)}
             </Text>
@@ -1021,7 +1030,7 @@ export default function AssetsScreen() {
             ]}
             onPress={() => setBatchStatusModalOpen(true)}
           >
-            <Ionicons name="swap-horizontal-outline" size={14} color={COLORS.textPrimary} />
+            <Ionicons name="swap-horizontal-outline" size={16} color={COLORS.textPrimary} />
             <Text style={styles.batchBtnText} numberOfLines={1}>
               {t(copy.batchStatus)}
             </Text>
@@ -1034,7 +1043,7 @@ export default function AssetsScreen() {
             ]}
             onPress={handleBatchWriteOffZero}
           >
-            <Ionicons name="checkmark-done-outline" size={14} color={COLORS.textSecondary} />
+            <Ionicons name="checkmark-done-outline" size={16} color={COLORS.textSecondary} />
             <Text style={[styles.batchBtnText, { color: COLORS.textSecondary }]} numberOfLines={1}>
               {t(copy.batchWriteOffZero)}
             </Text>
@@ -1048,7 +1057,7 @@ export default function AssetsScreen() {
             ]}
             onPress={handleBatchRemove}
           >
-            <Ionicons name="trash-outline" size={14} color={COLORS.red} />
+            <Ionicons name="trash-outline" size={16} color={COLORS.red} />
             <Text style={[styles.batchBtnText, { color: COLORS.red }]} numberOfLines={1}>
               {t(copy.batchRemove)}
             </Text>
@@ -1237,8 +1246,11 @@ const styles = StyleSheet.create({
   },
   selectionBar: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
+    columnGap: 10,
+    rowGap: 6,
     marginHorizontal: SPACING.lg,
     marginTop: SPACING.sm,
     paddingHorizontal: 12,
@@ -1285,12 +1297,13 @@ const styles = StyleSheet.create({
   },
   batchBtn: {
     flex: 1,
-    flexDirection: 'row',
+    minWidth: 0,
+    flexDirection: 'column',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 3,
     paddingHorizontal: 4,
-    paddingVertical: 10,
+    paddingVertical: 8,
     borderRadius: RADIUS.md,
     backgroundColor: COLORS.surfaceSoft,
     borderWidth: 1,
@@ -1305,7 +1318,8 @@ const styles = StyleSheet.create({
   },
   batchBtnText: {
     color: COLORS.textPrimary,
-    fontSize: 11.5,
+    fontSize: 11,
     fontWeight: '700',
+    textAlign: 'center',
   },
 });

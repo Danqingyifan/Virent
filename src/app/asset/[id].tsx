@@ -667,7 +667,9 @@ export default function AssetDetailScreen() {
         <View style={styles.actionBar}>
           <Pressable style={styles.primaryActionBtn} onPress={openCreateRental}>
             <Ionicons name="add" size={17} color={COLORS.bg} />
-            <Text style={styles.primaryActionText}>{t(copy.addRental)}</Text>
+            <Text style={styles.primaryActionText} numberOfLines={2}>
+              {t(copy.addRental)}
+            </Text>
           </Pressable>
 
           <Pressable
@@ -679,7 +681,7 @@ export default function AssetDetailScreen() {
               size={15}
               color={COLORS.textPrimary}
             />
-            <Text style={styles.secondaryActionText}>
+            <Text style={styles.secondaryActionText} numberOfLines={2}>
               {asset.status === 'SETTLED'
                 ? language === 'en'
                   ? 'Edit sale'
@@ -733,12 +735,15 @@ export default function AssetDetailScreen() {
                   {t(PLATFORM_META[p].short)}
                 </Text>
               </View>
-              <Text style={styles.quoteFloor}>
+              <Text style={styles.quoteFloor} numberOfLines={1}>
                 {q?.sellFloorCents ? formatCents(q.sellFloorCents) : '--'}
               </Text>
-              <Text style={styles.quoteBid} numberOfLines={1}>
-                {t(copy.bid, validBidCents ? formatCents(validBidCents) : '--')}
-              </Text>
+              <View style={styles.quoteBidGroup}>
+                <Text style={styles.quoteBidLabel}>{t(copy.bidLabel)}</Text>
+                <Text style={styles.quoteBidValue} numberOfLines={1}>
+                  {validBidCents ? formatCents(validBidCents) : '--'}
+                </Text>
+              </View>
             </View>
           );
         })}
@@ -953,7 +958,7 @@ export default function AssetDetailScreen() {
               <View style={styles.timelineContent}>
                 <View style={styles.timelineRow}>
                   <View style={styles.timelineTitleWrap}>
-                    <Text style={styles.timelineTitle} numberOfLines={1}>
+                    <Text style={styles.timelineTitle} numberOfLines={2}>
                       {t(
                         copy.rentalSummary,
                         t(PLATFORM_META[r.platform].short),
@@ -1478,23 +1483,31 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   primaryActionBtn: {
-    flex: 1.2,
-    height: 40,
+    flex: 1,
+    minWidth: 0,
+    minHeight: 42,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
     borderRadius: RADIUS.md,
     backgroundColor: COLORS.accent,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 4,
+    gap: 5,
   },
   primaryActionText: {
     color: COLORS.bg,
-    fontSize: 13.5,
+    fontSize: 13,
     fontWeight: '700',
+    textAlign: 'center',
+    flexShrink: 1,
   },
   secondaryActionBtn: {
     flex: 1,
-    height: 40,
+    minWidth: 0,
+    minHeight: 42,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
     borderRadius: RADIUS.md,
     backgroundColor: COLORS.surfaceElevated,
     borderWidth: 1,
@@ -1508,10 +1521,12 @@ const styles = StyleSheet.create({
     color: COLORS.textPrimary,
     fontSize: 13,
     fontWeight: '600',
+    textAlign: 'center',
+    flexShrink: 1,
   },
   moreIconBtn: {
-    width: 40,
-    height: 40,
+    width: 42,
+    height: 42,
     borderRadius: RADIUS.md,
     backgroundColor: COLORS.surfaceElevated,
     borderWidth: 1,
@@ -1554,13 +1569,23 @@ const styles = StyleSheet.create({
   },
   quoteFloor: {
     color: COLORS.textPrimary,
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: '700',
     fontVariant: ['tabular-nums'],
   },
-  quoteBid: {
+  quoteBidGroup: {
+    alignItems: 'center',
+    marginTop: 2,
+    gap: 1,
+  },
+  quoteBidLabel: {
     color: COLORS.textMuted,
-    fontSize: 10.5,
+    fontSize: 10,
+  },
+  quoteBidValue: {
+    color: COLORS.textSecondary,
+    fontSize: 11,
+    fontWeight: '600',
     fontVariant: ['tabular-nums'],
   },
   card: {
@@ -1670,19 +1695,22 @@ const styles = StyleSheet.create({
   timelineRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     gap: 8,
   },
   timelineTitleWrap: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: 6,
     flex: 1,
+    minWidth: 0,
   },
   timelineTitle: {
     color: COLORS.textPrimary,
     fontSize: 13,
     fontWeight: '600',
+    flexShrink: 1,
   },
   subleaseTag: {
     paddingHorizontal: 5,
@@ -1702,12 +1730,14 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     fontVariant: ['tabular-nums'],
+    flexShrink: 0,
   },
   timelineCost: {
     color: COLORS.textSecondary,
     fontSize: 13,
     fontWeight: '600',
     fontVariant: ['tabular-nums'],
+    flexShrink: 0,
   },
   timelineSub: {
     color: COLORS.textMuted,

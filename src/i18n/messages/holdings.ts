@@ -81,7 +81,7 @@ export const holdingsMessages = {
   exitSelection: ["完成", "Done"],
   batchRemove: ["移出账本", "Remove"],
   batchStatus: ["改状态", "Status"],
-  batchWriteOffZero: ["¥0 核销", "¥0 Write-off"],
+  batchWriteOffZero: ["¥0 核销", "Write-off"],
   batchRemoveConfirmTitle: ["批量移出账本", "Remove selected items"],
   batchRemoveConfirmBody: [
     "确认将选中的 {0} 件饰品移出本地账本吗？\n\n其关联订单与 Steam 物品 ID 会加入设置中心的回收站，后续同步不会自动拉回，可随时恢复。",

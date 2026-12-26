@@ -28,7 +28,7 @@ interface HoldingsMoversWidgetProps {
 }
 
 const DEFAULT_VISIBLE_COUNT = 10;
-const SPARK_W = 58;
+const SPARK_W = 46;
 const SPARK_H = 26;
 const SPARK_PAD = 2;
 
@@ -293,12 +293,16 @@ const styles = StyleSheet.create({
   },
   header: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 8,
+    columnGap: 8,
+    rowGap: 6,
     marginBottom: 2,
   },
   titleWrap: {
+    flex: 1,
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
@@ -308,6 +312,7 @@ const styles = StyleSheet.create({
     fontSize: 17,
     fontWeight: '700',
     letterSpacing: -0.2,
+    flexShrink: 1,
   },
   rangeTag: {
     color: COLORS.textMuted,
@@ -321,9 +326,10 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     overflow: 'hidden',
     fontVariant: ['tabular-nums'],
+    flexShrink: 0,
   },
   sortWrap: {
-    maxWidth: 120,
+    flexShrink: 0,
   },
   emptyText: {
     color: COLORS.textSecondary,
@@ -364,7 +370,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   valueCol: {
-    minWidth: 88,
+    flexShrink: 0,
     alignItems: 'flex-end',
     gap: 2,
   },
