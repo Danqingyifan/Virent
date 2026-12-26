@@ -47,7 +47,7 @@ export function getAppRuntimeVersionInfo(
 ): AppRuntimeVersionInfo {
   const appVersion =
     Constants.expoConfig?.version ||
-    '1.2.7';
+    '1.2.8';
   const channel = Updates.channel || (__DEV__ ? 'dev' : 'local');
   const isOta = Boolean(Updates.isEnabled && !Updates.isEmbeddedLaunch && Updates.updateId);
   const updateShortId = Updates.updateId ? Updates.updateId.slice(0, 8) : null;

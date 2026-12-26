@@ -24,6 +24,8 @@ import { itemDisplayName } from '@/i18n/itemName';
 import { getValveThumbnail, peekValveThumbnail } from '@/adapters/steam/valveCatalog';
 import { isValveIconUrl } from '@/adapters/steam/valveCatalogNames';
 
+export type AssetCardMetricMode = 'ROI' | 'COMPREHENSIVE' | 'RENTAL';
+
 interface AssetCardProps {
   asset: AssetRecord;
   dict?: ItemDictionaryRecord;
@@ -44,7 +46,7 @@ interface AssetCardProps {
   onLongPressIndex?: (index: number) => void;
   selectionMode?: boolean;
   selected?: boolean;
-  aprMode?: 'COMPREHENSIVE' | 'RENTAL';
+  aprMode?: AssetCardMetricMode;
 }
 
 function resolvePurposeBadge(
@@ -130,7 +132,7 @@ export const AssetCard = React.memo(function AssetCard({
   onLongPressIndex,
   selectionMode = false,
   selected = false,
-  aprMode = 'COMPREHENSIVE',
+  aprMode = 'ROI',
 }: AssetCardProps) {
   const { language, t } = useTranslation();
   const handlePress = useCallback(() => {
@@ -197,12 +199,25 @@ export const AssetCard = React.memo(function AssetCard({
         ? COLORS.red
         : COLORS.textSecondary;
 
+  const displayTotalPnlCents = position
+    ? position.totalPnlCents
+    : isStacked
+      ? (stackTotalPnlCents ?? null)
+      : metrics.totalPnlCents;
+  const displayTotalRoi =
+    !isUnlinked && displayCostCents > 0 && displayTotalPnlCents !== null
+      ? displayTotalPnlCents / displayCostCents
+      : null;
   const displayRentalApr = position ? position.realizedRentalApr : metrics.realizedRentalApr;
   const displayComprehensiveApr = position
     ? position.comprehensiveApr
     : metrics.comprehensiveApr;
-  const displayPrimaryApr =
-    aprMode === 'COMPREHENSIVE' ? displayComprehensiveApr : displayRentalApr;
+  const displayPrimaryMetric =
+    aprMode === 'ROI'
+      ? displayTotalRoi
+      : aprMode === 'COMPREHENSIVE'
+        ? displayComprehensiveApr
+        : displayRentalApr;
   const displayNetRentCents = position
     ? position.totalNetRentCents
     : metrics.netRentEarnedCents;
@@ -349,40 +364,42 @@ export const AssetCard = React.memo(function AssetCard({
 
         <View style={styles.metricColRight}>
           <Text style={styles.metricLabel}>
-            {aprMode === 'COMPREHENSIVE'
-              ? t(copy.comprehensiveApr)
-              : t(copy.rentalApr)}
+            {aprMode === 'ROI'
+              ? t(copy.totalRoi)
+              : aprMode === 'COMPREHENSIVE'
+                ? t(copy.comprehensiveApr)
+                : t(copy.rentalApr)}
           </Text>
           <Text
             style={[
               styles.aprText,
               {
                 color:
-                  displayPrimaryApr === null
+                  displayPrimaryMetric === null
                     ? COLORS.textMuted
-                    : aprMode === 'COMPREHENSIVE'
-                      ? displayPrimaryApr >= 0
+                    : aprMode !== 'RENTAL'
+                      ? displayPrimaryMetric >= 0
                         ? COLORS.green
                         : COLORS.red
-                      : displayPrimaryApr >= 0.15
+                      : displayPrimaryMetric >= 0.15
                         ? COLORS.green
-                        : displayPrimaryApr >= 0.08
+                        : displayPrimaryMetric >= 0.08
                           ? COLORS.accent
                           : COLORS.amber,
               },
             ]}
           >
-            {aprMode === 'COMPREHENSIVE'
-              ? formatPercent(displayPrimaryApr, { showSign: true })
-              : formatPercent(displayPrimaryApr)}
+            {aprMode !== 'RENTAL'
+              ? formatPercent(displayPrimaryMetric, { showSign: true })
+              : formatPercent(displayPrimaryMetric)}
           </Text>
           <Text style={styles.rentSub}>
-            {aprMode === 'COMPREHENSIVE'
-              ? `${t(copy.rentalAprShort, formatPercent(displayRentalApr))} · `
-              : `${t(copy.comprehensiveAprShort, formatPercent(displayComprehensiveApr, { showSign: true }))} · `}
+            {aprMode === 'RENTAL'
+              ? `${t(copy.roiShort, formatPercent(displayTotalRoi, { showSign: true }))} · `
+              : `${t(copy.rentalAprShort, formatPercent(displayRentalApr))} · `}
             {t(copy.netRent)}
             {formatCents(displayNetRentCents)}
-            {displayIsShortSample ? t(copy.shortHolding) : ''}
+            {aprMode !== 'ROI' && displayIsShortSample ? t(copy.shortHolding) : ''}
           </Text>
         </View>
       </View>
@@ -763,7 +780,7 @@ export const AssetGridCard = React.memo(function AssetGridCard({
   onLongPressIndex,
   selectionMode = false,
   selected = false,
-  aprMode = 'COMPREHENSIVE',
+  aprMode = 'ROI',
 }: AssetCardProps) {
   const { language, t } = useTranslation();
   const handlePress = useCallback(() => {
@@ -835,12 +852,25 @@ export const AssetGridCard = React.memo(function AssetGridCard({
     : isStacked
       ? (stackTotalPnlCents ?? 0)
       : (metrics.principalPnlCents ?? 0);
+  const displayTotalPnlCents = position
+    ? position.totalPnlCents
+    : isStacked
+      ? (stackTotalPnlCents ?? null)
+      : metrics.totalPnlCents;
+  const displayTotalRoi =
+    !isUnlinked && displayCostCents > 0 && displayTotalPnlCents !== null
+      ? displayTotalPnlCents / displayCostCents
+      : null;
   const displayRentalApr = position ? position.realizedRentalApr : metrics.realizedRentalApr;
   const displayComprehensiveApr = position
     ? position.comprehensiveApr
     : metrics.comprehensiveApr;
-  const displayGridApr =
-    aprMode === 'COMPREHENSIVE' ? displayComprehensiveApr : displayRentalApr;
+  const displayGridMetric =
+    aprMode === 'ROI'
+      ? displayTotalRoi
+      : aprMode === 'COMPREHENSIVE'
+        ? displayComprehensiveApr
+        : displayRentalApr;
   const pnlColor =
     principalPnl > 0
       ? COLORS.green
@@ -986,26 +1016,31 @@ export const AssetGridCard = React.memo(function AssetGridCard({
               styles.gridAprText,
               {
                 color:
-                  displayGridApr === null
+                  displayGridMetric === null
                     ? COLORS.textMuted
-                    : aprMode === 'COMPREHENSIVE'
-                      ? displayGridApr >= 0
+                    : aprMode !== 'RENTAL'
+                      ? displayGridMetric >= 0
                         ? COLORS.green
                         : COLORS.red
-                      : displayGridApr >= 0.15
+                      : displayGridMetric >= 0.15
                         ? COLORS.green
-                        : displayGridApr >= 0.08
+                        : displayGridMetric >= 0.08
                           ? COLORS.accent
                           : COLORS.amber,
               },
             ]}
           >
-            {aprMode === 'COMPREHENSIVE'
+            {aprMode === 'ROI'
               ? t(
-                  copy.comprehensiveAprShort,
-                  formatPercent(displayGridApr, { showSign: true }),
+                  copy.roiShort,
+                  formatPercent(displayGridMetric, { showSign: true }),
                 )
-              : t(copy.rentalAprShort, formatPercent(displayGridApr))}
+              : aprMode === 'COMPREHENSIVE'
+                ? t(
+                    copy.comprehensiveAprShort,
+                    formatPercent(displayGridMetric, { showSign: true }),
+                  )
+                : t(copy.rentalAprShort, formatPercent(displayGridMetric))}
           </Text>
         </View>
       </View>

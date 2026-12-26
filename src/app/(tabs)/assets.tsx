@@ -27,7 +27,11 @@ import {
   buildAssetPositionGroups,
   HoldingSortKey,
 } from '@/engine/finance';
-import { AssetCard, AssetGridCard } from '@/components/AssetCard';
+import {
+  AssetCard,
+  AssetGridCard,
+  type AssetCardMetricMode,
+} from '@/components/AssetCard';
 import { ManualRentalModal } from '@/components/ManualRentalModal';
 import { MinimalDropdown } from '@/components/MinimalDropdown';
 import { BatchPurposeModal } from '@/components/assets/BatchPurposeModal';
@@ -86,7 +90,7 @@ interface HoldingsGridRowProps {
   rightSelected: boolean;
   nowSec: number;
   selectionMode: boolean;
-  aprMode: 'COMPREHENSIVE' | 'RENTAL';
+  aprMode: AssetCardMetricMode;
   onPressIndex: (index: number) => void;
   onLongPressIndex: (index: number) => void;
 }
@@ -157,7 +161,7 @@ interface HoldingsListRowProps {
   selected: boolean;
   nowSec: number;
   selectionMode: boolean;
-  aprMode: 'COMPREHENSIVE' | 'RENTAL';
+  aprMode: AssetCardMetricMode;
   onPressIndex: (index: number) => void;
   onLongPressIndex: (index: number) => void;
 }
@@ -211,8 +215,12 @@ export default function AssetsScreen() {
   const [purposeFilter, setPurposeFilter] = useState<PurposeFilterKey>('ALL');
   const [categoryFilter, setCategoryFilter] = useState<HoldingCategoryKey>('ALL');
   const [sortBy, setSortBy] = useState<SortKey>('VALUE');
-  const aprMode: 'COMPREHENSIVE' | 'RENTAL' =
-    sortBy === 'APR' || sortBy === 'PAYBACK' ? 'RENTAL' : 'COMPREHENSIVE';
+  const aprMode: AssetCardMetricMode =
+    sortBy === 'APR' || sortBy === 'PAYBACK'
+      ? 'RENTAL'
+      : sortBy === 'COMPREHENSIVE_APR'
+        ? 'COMPREHENSIVE'
+        : 'ROI';
   const [searchQuery, setSearchQuery] = useState('');
   const [viewMode, setViewMode] = useState<'GRID' | 'LIST'>('GRID');
   const [stackSameItems, setStackSameItems] = useState(true);
