@@ -42,7 +42,10 @@ export function MonthlyRentChart({ series }: MonthlyRentChartProps) {
             const usableH = BAR_BOTTOM - BAR_TOP;
             const barH = Math.max(4, (item.netRentCents / maxCents) * usableH);
             const y = BAR_BOTTOM - barH;
-            const yuanLabel = `¥${Math.round(item.netRentCents / 100)}`;
+            const barLabel = formatCents(item.netRentCents, {
+              minimumFractionDigits: 0,
+              maximumFractionDigits: 0,
+            });
 
             return (
               <React.Fragment key={item.monthKey}>
@@ -63,7 +66,7 @@ export function MonthlyRentChart({ series }: MonthlyRentChartProps) {
                   fontWeight="600"
                   textAnchor="middle"
                 >
-                  {yuanLabel}
+                  {barLabel}
                 </SvgText>
                 <SvgText
                   x={x + barW / 2}

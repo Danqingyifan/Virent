@@ -15,6 +15,7 @@ import {
 } from '@/db/repositories/portfolioRepo';
 import { seedIfFirstLaunch } from '@/db/seed';
 import { DEFAULT_FEE_CONFIG } from '@/engine/platformFees';
+import { DEFAULT_USD_CNY_RATE } from '@/engine/finance/formatters';
 import { recoverOrphanedWebViewProfiles } from '@/engine/platformSubAccounts';
 import { readInitialAppLanguage } from '@/i18n/languagePreference';
 import { getVaultSecret } from '@/infra/security/vault';
@@ -35,6 +36,8 @@ function buildWidgetSource(
   state: Pick<
     PortfolioStoreState,
     | 'appLanguage'
+    | 'displayCurrency'
+    | 'usdCnyRate'
     | 'valuationMode'
     | 'primaryValuationPlatform'
     | 'dictionary'
@@ -51,6 +54,8 @@ function buildWidgetSource(
   if (!state.summary) return undefined;
   return {
     appLanguage: state.appLanguage,
+    displayCurrency: state.displayCurrency,
+    usdCnyRate: state.usdCnyRate,
     valuationMode: state.valuationMode,
     primaryValuationPlatform: state.primaryValuationPlatform,
     dictionary: state.dictionary,
@@ -86,6 +91,10 @@ export const usePortfolioStore = create<PortfolioStoreState>((set, get) => ({
   itemPriceHistory: {},
   feeConfig: DEFAULT_FEE_CONFIG,
   appLanguage: readInitialAppLanguage(),
+  displayCurrency: 'CNY',
+  usdCnyRate: DEFAULT_USD_CNY_RATE,
+  usdCnyRateUpdatedAt: null,
+  isRefreshingFxRate: false,
   valuationMode: 'FLOOR',
   primaryValuationPlatform: 'BUFF',
   steamAccounts: [],

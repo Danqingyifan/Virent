@@ -34,6 +34,7 @@ Virent v1.0 只会向以下**官方或用户显式配置的域名**发起网络�
 | **Steam 静态资源** | `community.fastly.steamstatic.com/economy/image/` | 显示饰品缩略图（本地内置目录已覆盖常见饰品） | 按需加载 |
 | **SteamDT 开放平台** | `open.steamdt.com/open/cs2/v1/price/batch`、`.../item/v1/kline` | 使用用户自备 Key 拉取实时底价/求购价与历史日 K 线 | 是（仅在用户填写 Key 后） |
 | **CSQAQ 开放平台** | `api.csqaq.com/api/v1/goods/getPriceByMarketHashName`、`/info/get_good_id`、`/info/chart`、`/sys/bind_local_ip` | 使用用户自备 Token 拉取实时行情、历史日 K 线与可选绑定当前公网 IP | 是（仅在用户填写 Token 后） |
+| **USD/CNY 参考汇率（可选）** | `open.er-api.com/v6/latest/USD`、`api.frankfurter.dev/v1/latest?base=USD&symbols=CNY` | 免 Key 获取公开 USD→CNY 展示折算参考汇率 | 是（仅在用户点击“刷新汇率”时） |
 | **Expo OTA 更新（可选）** | `u.expo.dev/<EAS_PROJECT_ID>` | 仅当构建时注入 `EAS_PROJECT_ID` / `EXPO_UPDATES_URL` 时检查热更新 | 按需 / 可自托管关闭 |
 
 > **说明**：

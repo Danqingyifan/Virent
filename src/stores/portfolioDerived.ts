@@ -9,7 +9,10 @@ import {
   loadFullPortfolioState,
   recordTodayNavSnapshot,
 } from '@/db/repositories/portfolioRepo';
-import { computePortfolioSummary } from '@/engine/finance';
+import {
+  computePortfolioSummary,
+  setActiveDisplayCurrency,
+} from '@/engine/finance';
 import { primarySyncAccountId } from '@/engine/orderSyncIdentity';
 import {
   parsePlatformSubAccounts,
@@ -28,6 +31,7 @@ import type {
 
 export function buildDerivedState(nowSec: number) {
   const snap = loadFullPortfolioState();
+  setActiveDisplayCurrency(snap.displayCurrency, snap.usdCnyRate);
   const valveCatalogInfo = getValveCatalogInfo();
   const dictionary = valveCatalogInfo
     ? snap.dictionary.map((item) => {
@@ -146,6 +150,9 @@ export function buildDerivedState(nowSec: number) {
     itemPriceHistory: snap.itemPriceHistory,
     feeConfig: snap.feeConfig,
     appLanguage: loadLanguagePreference(snap.appLanguage),
+    displayCurrency: snap.displayCurrency,
+    usdCnyRate: snap.usdCnyRate,
+    usdCnyRateUpdatedAt: snap.usdCnyRateUpdatedAt,
     valuationMode: snap.valuationMode,
     primaryValuationPlatform: snap.primaryValuationPlatform,
     steamAccounts: snap.steamAccounts,

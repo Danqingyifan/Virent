@@ -34,6 +34,7 @@ Virent v1.0 only communicates with the following **official or user-configured**
 | **Steam Static Images** | `community.fastly.steamstatic.com/economy/image/` | Loading skin thumbnails (common items already exist in the bundled Valve catalog) | On demand |
 | **SteamDT Open API** | `open.steamdt.com/open/cs2/v1/price/batch`, `.../item/v1/kline` | Live floor/bid quotes and daily historical K-lines using user-supplied key | Yes (only after entering key) |
 | **CSQAQ Open API** | `api.csqaq.com/api/v1/goods/getPriceByMarketHashName`, `/info/get_good_id`, `/info/chart`, `/sys/bind_local_ip` | Live quotes, daily historical K-lines, and optional IP-whitelist binding using user-supplied token | Yes (only after entering token) |
+| **USD/CNY Reference FX (Optional)** | `open.er-api.com/v6/latest/USD`, `api.frankfurter.dev/v1/latest?base=USD&symbols=CNY` | Optional keyless lookup of public USD→CNY display conversion rate | Yes (only when tapping Refresh rate) |
 | **Expo OTA Updates (Optional)** | `u.expo.dev/<EAS_PROJECT_ID>` | Checks OTA updates only when `EAS_PROJECT_ID` / `EXPO_UPDATES_URL` is injected at build time | Optional / self-hostable |
 
 > **Notes**:

@@ -187,7 +187,7 @@ export function ManualSellForm({
         <View style={styles.previewRow}>
           <Text style={styles.previewLabel}>{t(copy.netProceedsPreview)}</Text>
           <Text style={styles.previewAmount}>
-            {formatCents(sellNetPreviewCents)}
+            {formatCents(sellNetPreviewCents, { currency: 'CNY' })}
           </Text>
         </View>
       </View>

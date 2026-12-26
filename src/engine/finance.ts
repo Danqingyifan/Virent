@@ -25,8 +25,16 @@ export {
 export { buildPortfolioTodoAlerts } from '@/engine/portfolioAlerts';
 
 export {
+  DEFAULT_USD_CNY_RATE,
+  MAX_USD_CNY_RATE,
+  MIN_USD_CNY_RATE,
   formatCents,
   formatPercent,
+  getActiveDisplayCurrency,
+  resetActiveDisplayCurrency,
+  sanitizeDisplayCurrency,
+  sanitizeUsdCnyRate,
+  setActiveDisplayCurrency,
   yuanToCents,
 } from '@/engine/finance/formatters';
 

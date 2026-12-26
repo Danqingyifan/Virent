@@ -39,3 +39,15 @@ Docs: https://docs.expo.dev/eas/index.md
 - If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.json` and config plugins.
 - Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `npx expo run:ios|android` locally, or `eas build --profile development`.
 - Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies. Docs: https://docs.expo.dev/versions/latest/index.md
+
+## Versioning & Release Policy (SemVer 2.0.0)
+
+All releases follow **SemVer 2.0.0 (`MAJOR.MINOR.PATCH`)**:
+
+- **`MAJOR` (`X.0.0`)**: Reserved for major product milestones / generational leaps after multiple iterations (e.g., V2.0 cloud sync or breaking architecture/data transitions). Resets `MINOR` and `PATCH` to `0`.
+- **`MINOR` (`X.Y.0`)**: Incremented whenever new backwards-compatible user-facing features are shipped. Resets `PATCH` to `0` (e.g., `1.0.1` → `1.1.0`).
+- **`PATCH` (`X.Y.Z`)**: Maintenance only — bug fixes, data-integrity/stability hardening, performance optimizations, and dead-code cleanup, with **no new user-facing features** (e.g., `1.0.0` → `1.0.1`).
+- **Immutability & Sync**: Never reuse or overwrite an already-published version/tag. When bumping `version`, keep `app.json` (`expo.version`), `package.json` (`version`), `package-lock.json` (`version` & `packages[""].version`), and the fallback in `src/utils/appVersionInfo.ts` in sync.
+- **OTA vs. APK Build (`runtimeVersion.policy = "fingerprint"`)**:
+  - Pure JS/TS `PATCH` or `MINOR` releases do **not** change the native fingerprint and may ship directly via EAS OTA (`npm run ota:prod`).
+  - Any native change (`modules/`, `plugins/`, new native dependencies, icons, permissions, or Expo SDK upgrades) or major milestone APK release **must** increment `android.versionCode` in `app.json`, build a new APK (`npm run build:prod`), and publish it to GitHub Releases.

@@ -320,7 +320,9 @@ export function ManualRentalForm({
         <View style={styles.previewRow}>
           <Text style={styles.previewLabel}>{t(copy.netRentPreview)}</Text>
           <Text style={styles.previewAmount}>
-            {formatCents(previewNetCents + Math.max(0, yuanToCents(compYuan)))}
+            {formatCents(previewNetCents + Math.max(0, yuanToCents(compYuan)), {
+              currency: 'CNY',
+            })}
           </Text>
         </View>
         {previewGrossCents > 0 ? (
@@ -328,14 +330,14 @@ export function ManualRentalForm({
             {isSubleased && previewSubleaseRewardCents > 0
               ? t(
                   copy.feeAndSubleaseDeductionPreview,
-                  formatCents(previewGrossCents),
-                  formatCents(previewFeeCents),
-                  formatCents(previewSubleaseRewardCents),
+                  formatCents(previewGrossCents, { currency: 'CNY' }),
+                  formatCents(previewFeeCents, { currency: 'CNY' }),
+                  formatCents(previewSubleaseRewardCents, { currency: 'CNY' }),
                 )
               : t(
                   copy.feeDeductionPreview,
-                  formatCents(previewGrossCents),
-                  formatCents(previewFeeCents),
+                  formatCents(previewGrossCents, { currency: 'CNY' }),
+                  formatCents(previewFeeCents, { currency: 'CNY' }),
                 )}
           </Text>
         ) : null}

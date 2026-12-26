@@ -185,6 +185,10 @@ const EXACT_ERRORS_EN: Record<string, string> = {
     'Backup file exceeds 50 MB. Make sure you selected a valid encrypted backup file.',
   '当前运行环境缺少安全随机数生成器 (CSPRNG)，无法安全加密备份':
     'No secure random generator (CSPRNG) available to encrypt backup.',
+  '请输入有效的 USD/CNY 汇率（1 ~ 50）':
+    'Enter a valid USD/CNY exchange rate between 1 and 50.',
+  '刷新汇率失败，请检查网络连接或手动输入参考汇率':
+    'Failed to refresh exchange rate. Check your connection or enter a rate manually.',
 };
 
 const PATTERN_ERRORS_EN: readonly [RegExp, string][] = [

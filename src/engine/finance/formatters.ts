@@ -1,24 +1,94 @@
 import type { AppLanguage } from '@/i18n/language';
+import type { DisplayCurrency } from '@/types/domain';
+
+export const DEFAULT_USD_CNY_RATE = 7.25;
+export const MIN_USD_CNY_RATE = 1;
+export const MAX_USD_CNY_RATE = 50;
+
+let activeDisplayCurrency: DisplayCurrency = 'CNY';
+let activeUsdCnyRate: number = DEFAULT_USD_CNY_RATE;
+
+export function sanitizeDisplayCurrency(raw: unknown): DisplayCurrency {
+  return raw === 'USD' ? 'USD' : 'CNY';
+}
+
+export function sanitizeUsdCnyRate(raw: unknown): number {
+  const num = typeof raw === 'number' ? raw : Number(raw);
+  if (!Number.isFinite(num) || num < MIN_USD_CNY_RATE || num > MAX_USD_CNY_RATE) {
+    return DEFAULT_USD_CNY_RATE;
+  }
+  return Math.round(num * 10000) / 10000;
+}
+
+export function setActiveDisplayCurrency(
+  currency: DisplayCurrency,
+  usdCnyRate?: number,
+): void {
+  activeDisplayCurrency = sanitizeDisplayCurrency(currency);
+  if (usdCnyRate !== undefined) {
+    activeUsdCnyRate = sanitizeUsdCnyRate(usdCnyRate);
+  }
+}
+
+export function getActiveDisplayCurrency(): {
+  currency: DisplayCurrency;
+  usdCnyRate: number;
+} {
+  return {
+    currency: activeDisplayCurrency,
+    usdCnyRate: activeUsdCnyRate,
+  };
+}
+
+export function resetActiveDisplayCurrency(): void {
+  activeDisplayCurrency = 'CNY';
+  activeUsdCnyRate = DEFAULT_USD_CNY_RATE;
+}
 
 export function formatCents(
   cents: number,
-  options?: { showSign?: boolean; symbol?: string; compact?: boolean; language?: AppLanguage },
+  options?: {
+    showSign?: boolean;
+    symbol?: string;
+    compact?: boolean;
+    language?: AppLanguage;
+    currency?: DisplayCurrency;
+    usdCnyRate?: number;
+    minimumFractionDigits?: number;
+    maximumFractionDigits?: number;
+  },
 ): string {
-  const symbol = options?.symbol ?? '¥';
-  const absYuan = Math.abs(cents) / 100;
+  const currency = options?.currency ?? activeDisplayCurrency;
+  const rate = sanitizeUsdCnyRate(options?.usdCnyRate ?? activeUsdCnyRate);
+  const symbol = options?.symbol ?? (currency === 'USD' ? '$' : '¥');
+  const absMajor =
+    currency === 'USD'
+      ? Math.abs(cents) / 100 / rate
+      : Math.abs(cents) / 100;
   const sign =
     cents < 0 ? '-' : options?.showSign && cents > 0 ? '+' : '';
 
-  if (options?.compact && absYuan >= 10000) {
-    if (options.language === 'en') {
-      return sign + symbol + absYuan.toLocaleString('en', { notation: 'compact', maximumFractionDigits: 2 });
+  if (options?.compact && absMajor >= 10000) {
+    if (currency === 'USD' || options.language === 'en') {
+      return (
+        sign +
+        symbol +
+        absMajor.toLocaleString('en-US', {
+          notation: 'compact',
+          maximumFractionDigits: 2,
+        })
+      );
     }
-    return `${sign}${symbol}${(absYuan / 10000).toFixed(2)}万`;
+    return `${sign}${symbol}${(absMajor / 10000).toFixed(2)}万`;
   }
 
-  return `${sign}${symbol}${absYuan.toLocaleString('zh-CN', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
+  const minDigits = options?.minimumFractionDigits ?? 2;
+  const maxDigits = Math.max(minDigits, options?.maximumFractionDigits ?? 2);
+  const locale = currency === 'USD' ? 'en-US' : 'zh-CN';
+
+  return `${sign}${symbol}${absMajor.toLocaleString(locale, {
+    minimumFractionDigits: minDigits,
+    maximumFractionDigits: maxDigits,
   })}`;
 }
 

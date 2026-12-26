@@ -17,6 +17,10 @@ import {
   tradeOrders,
 } from '@/db/schema';
 import { DEFAULT_FEE_CONFIG } from '@/engine/platformFees';
+import {
+  sanitizeDisplayCurrency,
+  sanitizeUsdCnyRate,
+} from '@/engine/finance/formatters';
 import { sanitizePaintSeed, sanitizePaintWear } from '@/engine/fingerprint';
 import { selectBestBuyBid } from '@/engine/valuationBid';
 import { compatibleItemNames } from '@/engine/itemIdentity';
@@ -30,6 +34,7 @@ import type {
   AssetRecord,
   AssetStatus,
   CashflowRecord,
+  DisplayCurrency,
   FeeConfig,
   ItemDictionaryRecord,
   PlatformAccountRecord,
@@ -66,6 +71,9 @@ export interface FullPortfolioSnapshot {
   itemPriceHistory: Record<string, ItemPriceHistoryPoint[]>;
   feeConfig: FeeConfig;
   appLanguage: AppLanguage;
+  displayCurrency: DisplayCurrency;
+  usdCnyRate: number;
+  usdCnyRateUpdatedAt: number | null;
   valuationMode: ValuationMode;
   primaryValuationPlatform: ValuationPlatform;
   steamAccounts: SteamAccountEntry[];
@@ -90,6 +98,15 @@ export function loadFullPortfolioState(): FullPortfolioSnapshot {
 
   const settingsMap = new Map(settingRows.map((s) => [s.key, s.value]));
   const appLanguage = readAppLanguage(settingsMap.get(LANGUAGE_SETTING_KEY));
+  const displayCurrency = sanitizeDisplayCurrency(
+    settingsMap.get('display_currency'),
+  );
+  const usdCnyRate = sanitizeUsdCnyRate(settingsMap.get('usd_cny_rate'));
+  const rawFxUpdatedAt = Number(settingsMap.get('usd_cny_rate_updated_at'));
+  const usdCnyRateUpdatedAt =
+    Number.isFinite(rawFxUpdatedAt) && rawFxUpdatedAt > 0
+      ? Math.floor(rawFxUpdatedAt)
+      : null;
   const feeConfig = parseSettingJson<FeeConfig>(
     settingsMap.get('fee_config'),
     DEFAULT_FEE_CONFIG,
@@ -272,6 +289,9 @@ export function loadFullPortfolioState(): FullPortfolioSnapshot {
     itemPriceHistory: loadAllItemPriceHistory(),
     feeConfig,
     appLanguage,
+    displayCurrency,
+    usdCnyRate,
+    usdCnyRateUpdatedAt,
     valuationMode,
     primaryValuationPlatform,
     steamAccounts,

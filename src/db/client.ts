@@ -3,6 +3,7 @@ import { drizzle, type ExpoSQLiteDatabase } from 'drizzle-orm/expo-sqlite';
 import * as schema from '@/db/schema';
 import { runDatabaseMigrations } from '@/db/migrations';
 import { createWebFallbackSqlite } from '@/db/webFallbackSqlite';
+import { resetActiveDisplayCurrency } from '@/engine/finance/formatters';
 
 const DB_NAME = 'cs_investment.db';
 
@@ -87,6 +88,7 @@ export function resetDatabaseInitFlagForTests(): void {
   cachedSqlite = null;
   cachedDrizzle = null;
   warmPromise = null;
+  resetActiveDisplayCurrency();
   for (const listener of resetListeners) {
     listener();
   }

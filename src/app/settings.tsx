@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useShallow } from 'zustand/react/shallow';
@@ -28,8 +28,8 @@ import { localizeErrorMessage } from '@/i18n/storedText';
 import { useTranslation } from '@/i18n/useTranslation';
 import { getVaultSecret } from '@/infra/security/vault';
 import { usePortfolioStore } from '@/stores/usePortfolioStore';
-import { COLORS, PLATFORM_META } from '@/theme/tokens';
-import type { TradingPlatformCode } from '@/types/domain';
+import { COLORS, formatShortDate, PLATFORM_META } from '@/theme/tokens';
+import type { DisplayCurrency, TradingPlatformCode } from '@/types/domain';
 import {
   checkAndApplyOtaUpdate,
   getAppRuntimeVersionInfo,
@@ -55,6 +55,10 @@ export default function SettingsScreen() {
     canSetLanguage,
     valveCatalogInfo,
     feeConfig,
+    displayCurrency,
+    usdCnyRate,
+    usdCnyRateUpdatedAt,
+    isRefreshingFxRate,
     primaryValuationPlatform,
     steamAccounts,
     withdrawals,
@@ -68,12 +72,19 @@ export default function SettingsScreen() {
     dictionaryMap,
     ignoredEntries,
     setAppLanguage,
+    setDisplayCurrency,
+    setUsdCnyRate,
+    refreshUsdCnyRate,
     setPrimaryValuationPlatform,
   } = usePortfolioStore(
     useShallow((s) => ({
       canSetLanguage: s.isReady,
       valveCatalogInfo: s.valveCatalogInfo,
       feeConfig: s.feeConfig,
+      displayCurrency: s.displayCurrency,
+      usdCnyRate: s.usdCnyRate,
+      usdCnyRateUpdatedAt: s.usdCnyRateUpdatedAt,
+      isRefreshingFxRate: s.isRefreshingFxRate,
       primaryValuationPlatform: s.primaryValuationPlatform,
       steamAccounts: s.steamAccounts,
       withdrawals: s.withdrawals,
@@ -87,6 +98,9 @@ export default function SettingsScreen() {
       dictionaryMap: s.dictionaryMap,
       ignoredEntries: s.ignoredEntries,
       setAppLanguage: s.setAppLanguage,
+      setDisplayCurrency: s.setDisplayCurrency,
+      setUsdCnyRate: s.setUsdCnyRate,
+      refreshUsdCnyRate: s.refreshUsdCnyRate,
       setPrimaryValuationPlatform: s.setPrimaryValuationPlatform,
     })),
   );
@@ -98,6 +112,12 @@ export default function SettingsScreen() {
   const recycleBackRef = useRef<(() => boolean) | null>(null);
   const [isCheckingOta, setIsCheckingOta] = useState(false);
   const [hasMarketApiKey, setHasMarketApiKey] = useState(false);
+  const [fxRateInput, setFxRateInput] = useState(() => String(usdCnyRate));
+  const [prevUsdCnyRate, setPrevUsdCnyRate] = useState(usdCnyRate);
+  if (prevUsdCnyRate !== usdCnyRate) {
+    setPrevUsdCnyRate(usdCnyRate);
+    setFxRateInput(String(usdCnyRate));
+  }
   const [reminderConfig, setReminderConfig] = useState<LocalReminderConfig>(() =>
     loadLocalReminderConfig(),
   );
@@ -184,6 +204,37 @@ export default function SettingsScreen() {
       Alert.alert(
         t(copy.languageSaveFailed),
         localizeErrorMessage(nextLanguage, err),
+      );
+    }
+  };
+
+  const handleSaveFxRate = () => {
+    try {
+      const parsed = Number.parseFloat(fxRateInput.trim());
+      setUsdCnyRate(parsed);
+      Alert.alert(
+        t(copy.fxRateSavedTitle),
+        t(copy.fxRateSavedBody, parsed.toFixed(4).replace(/\.?0+$/, '')),
+      );
+    } catch (err) {
+      Alert.alert(
+        t(copy.fxRateFailedTitle),
+        localizeErrorMessage(language, err),
+      );
+    }
+  };
+
+  const handleRefreshFxRate = async () => {
+    try {
+      const res = await refreshUsdCnyRate();
+      Alert.alert(
+        t(copy.fxRateSavedTitle),
+        t(copy.fxRateSavedBody, res.rate.toFixed(4).replace(/\.?0+$/, '')),
+      );
+    } catch (err) {
+      Alert.alert(
+        t(copy.fxRateFailedTitle),
+        localizeErrorMessage(language, err),
       );
     }
   };
@@ -294,6 +345,96 @@ export default function SettingsScreen() {
                   })}
                 </View>
               </View>
+              <View style={styles.divider} />
+              <View style={styles.inlineControlRow}>
+                <IconBadge name="cash-outline" />
+                <Text style={styles.rowTitle} numberOfLines={1}>
+                  {t(copy.displayCurrency)}
+                </Text>
+                <View
+                  style={styles.segRow}
+                  accessibilityRole="radiogroup"
+                  accessibilityLabel={t(copy.displayCurrency)}
+                >
+                  {(
+                    [
+                      { code: 'CNY', label: 'CNY ¥' },
+                      { code: 'USD', label: 'USD $' },
+                    ] as { code: DisplayCurrency; label: string }[]
+                  ).map((opt) => {
+                    const selected = displayCurrency === opt.code;
+                    return (
+                      <Pressable
+                        key={opt.code}
+                        accessibilityRole="radio"
+                        aria-checked={selected}
+                        onPress={() => setDisplayCurrency(opt.code)}
+                        style={[
+                          styles.segPill,
+                          selected && styles.segPillActive,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.segText,
+                            selected && styles.segTextActive,
+                          ]}
+                        >
+                          {opt.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+              {displayCurrency === 'USD' ? (
+                <>
+                  <View style={styles.divider} />
+                  <View style={styles.fxRateBlock}>
+                    <View style={styles.fxRateTopRow}>
+                      <Text style={[styles.rowTitle, { fontSize: 13 }]} numberOfLines={1}>
+                        {t(copy.usdCnyRateLabel)}
+                      </Text>
+                      <TextInput
+                        value={fxRateInput}
+                        onChangeText={setFxRateInput}
+                        keyboardType="decimal-pad"
+                        style={styles.fxRateInput}
+                        selectTextOnFocus
+                      />
+                      <Text style={styles.fxRateUnit}>CNY</Text>
+                      <Pressable
+                        onPress={handleSaveFxRate}
+                        style={styles.miniAction}
+                      >
+                        <Text style={styles.miniActionText}>
+                          {t(copy.saveRate)}
+                        </Text>
+                      </Pressable>
+                      <Pressable
+                        disabled={isRefreshingFxRate}
+                        onPress={() => void handleRefreshFxRate()}
+                        style={[
+                          styles.miniAction,
+                          isRefreshingFxRate && { opacity: 0.5 },
+                        ]}
+                      >
+                        <Text style={styles.miniActionText}>
+                          {isRefreshingFxRate
+                            ? t(copy.refreshingRate)
+                            : t(copy.refreshRate)}
+                        </Text>
+                      </Pressable>
+                    </View>
+                    <Text style={styles.subMeta}>
+                      {t(copy.usdCnyRateHint)}
+                      {usdCnyRateUpdatedAt
+                        ? ` · ${t(copy.usdCnyRateUpdated, formatShortDate(usdCnyRateUpdatedAt))}`
+                        : ''}
+                    </Text>
+                  </View>
+                </>
+              ) : null}
               <View style={styles.divider} />
               <View style={styles.inlineControlRow}>
                 <IconBadge name="pricetag-outline" />

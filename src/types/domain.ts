@@ -13,6 +13,8 @@ export type ValuationPlatform = 'BUFF' | 'UUYP' | 'C5';
 
 export type ValuationMode = 'FLOOR' | 'LIQUIDATION';
 
+export type DisplayCurrency = 'CNY' | 'USD';
+
 export type AssetStatus =
   | 'IN_INVENTORY'
   | 'LISTED'

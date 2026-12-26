@@ -1,4 +1,5 @@
 import type { MarketSyncResult } from '@/adapters/market/marketService';
+import type { LiveUsdCnyRateResult } from '@/adapters/market/fxRate';
 import type {
   HistorySyncProgress,
   HistorySyncResult,
@@ -29,6 +30,7 @@ import type {
   AssetHoldingPurpose,
   AssetRecord,
   CashflowRecord,
+  DisplayCurrency,
   FeeConfig,
   ItemDictionaryRecord,
   PlatformAccountRecord,
@@ -64,6 +66,10 @@ export interface PortfolioStoreState {
   itemPriceHistory: Record<string, ItemPriceHistoryPoint[]>;
   feeConfig: FeeConfig;
   appLanguage: AppLanguage;
+  displayCurrency: DisplayCurrency;
+  usdCnyRate: number;
+  usdCnyRateUpdatedAt: number | null;
+  isRefreshingFxRate: boolean;
   valuationMode: ValuationMode;
   primaryValuationPlatform: ValuationPlatform;
   steamAccounts: SteamAccountEntry[];
@@ -87,6 +93,9 @@ export interface PortfolioStoreState {
   initialize: () => Promise<void>;
   refresh: () => void;
   setAppLanguage: (language: AppLanguage) => void;
+  setDisplayCurrency: (currency: DisplayCurrency) => void;
+  setUsdCnyRate: (rate: number) => void;
+  refreshUsdCnyRate: () => Promise<LiveUsdCnyRateResult>;
   setValuationMode: (mode: ValuationMode) => void;
   setPrimaryValuationPlatform: (platform: ValuationPlatform) => void;
   setSteamImportNewItems: (enabled: boolean) => void;

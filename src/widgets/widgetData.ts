@@ -1,7 +1,11 @@
 import { ensureDatabaseInitialized } from '@/db/client';
 import { loadFullPortfolioState } from '@/db/repositories/portfolioRepo';
 import type { ItemPriceHistoryPoint } from '@/db/repositories/priceHistoryRepo';
-import { computePortfolioSummary, formatCents } from '@/engine/finance';
+import {
+  computePortfolioSummary,
+  DEFAULT_USD_CNY_RATE,
+  formatCents,
+} from '@/engine/finance';
 import {
   buildHoldingMovers,
   sortHoldingMovers,
@@ -12,6 +16,7 @@ import {
 } from '@/engine/navHistory';
 import {
   type AssetRecord,
+  type DisplayCurrency,
   type FeeConfig,
   type ItemDictionaryRecord,
   type PlatformAccountRecord,
@@ -27,6 +32,8 @@ import { itemDisplayName } from '@/i18n/itemName';
 
 export interface PreloadedWidgetSource {
   appLanguage: AppLanguage;
+  displayCurrency?: DisplayCurrency;
+  usdCnyRate?: number;
   valuationMode: ValuationMode;
   primaryValuationPlatform: ValuationPlatform;
   dictionary: readonly ItemDictionaryRecord[];
@@ -74,6 +81,8 @@ export function buildWidgetSnapshotFromState(
 ): WidgetPortfolioSnapshot {
   const {
     appLanguage,
+    displayCurrency = 'CNY',
+    usdCnyRate = DEFAULT_USD_CNY_RATE,
     valuationMode,
     primaryValuationPlatform,
     dictionary,
@@ -162,6 +171,17 @@ export function buildWidgetSnapshotFromState(
     nameOf,
   ).slice(0, 60);
 
+  const fmtWidgetMoney = (
+    cents: number,
+    opts?: { showSign?: boolean },
+  ) =>
+    formatCents(cents, {
+      ...opts,
+      currency: displayCurrency,
+      usdCnyRate,
+      language: appLanguage,
+    });
+
   const holdings: WidgetHoldingRow[] = movers.map((row) => {
     const hasDelta = row.deltaCents !== null;
     const positive = (row.deltaCents ?? 0) >= 0;
@@ -172,10 +192,10 @@ export function buildWidgetSnapshotFromState(
     return {
       id: row.canonicalId,
       title: nameOf(row.canonicalId),
-      subtitle: `${row.count} · ${formatCents(row.unitValueCents)}`,
-      valueText: formatCents(row.totalValueCents),
+      subtitle: `${row.count} · ${fmtWidgetMoney(row.unitValueCents)}`,
+      valueText: fmtWidgetMoney(row.totalValueCents),
       pnlText: hasDelta
-        ? `${formatCents(row.deltaCents ?? 0, { showSign: true })}${rowPctStr}`
+        ? `${fmtWidgetMoney(row.deltaCents ?? 0, { showSign: true })}${rowPctStr}`
         : '--',
       isPositive: positive,
       pnlColor: !hasDelta ? '#71717A' : positive ? '#22C55E' : '#EF4444',
@@ -190,8 +210,8 @@ export function buildWidgetSnapshotFromState(
     language: appLanguage,
     headerLabel: t(['总持仓', 'Holdings']),
     periodLabel: hasCurveData ? t(['近30天', '1M']) : t(['综合盈亏', 'Open P/L']),
-    navText: formatCents(navCents),
-    pnlLineText: `${arrow} ${formatCents(Math.abs(displayDeltaCents))}${pctStr}`,
+    navText: fmtWidgetMoney(navCents),
+    pnlLineText: `${arrow} ${fmtWidgetMoney(Math.abs(displayDeltaCents))}${pctStr}`,
     isPositive,
     hasCurveData,
     updatedLabel: `${hh}:${mm}`,
@@ -240,6 +260,8 @@ export function buildWidgetSnapshotFromDb(): WidgetPortfolioSnapshot {
 
   return buildWidgetSnapshotFromState({
     appLanguage: snap.appLanguage,
+    displayCurrency: snap.displayCurrency,
+    usdCnyRate: snap.usdCnyRate,
     valuationMode: snap.valuationMode,
     primaryValuationPlatform: snap.primaryValuationPlatform,
     dictionary: snap.dictionary,

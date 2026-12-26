@@ -331,4 +331,17 @@ export const settingsMessages = {
     '确定删除 {0} 提现 {1} 的记录？这会同步更新组合 XIRR 与提现统计。',
     'Delete the {0} withdrawal of {1}? This updates portfolio XIRR and totals.',
   ],
+  displayCurrency: ['显示货币', 'Display currency'],
+  usdCnyRateLabel: ['参考汇率 (1 USD)', 'USD/CNY rate (1 USD)'],
+  usdCnyRateHint: [
+    '仅作展示折算 · 账本与导入导出仍以人民币存储',
+    'Display conversion only · Ledger records stay in CNY',
+  ],
+  usdCnyRateUpdated: ['更新于 {0}', 'Updated {0}'],
+  saveRate: ['保存', 'Save'],
+  refreshRate: ['刷新汇率', 'Refresh'],
+  refreshingRate: ['刷新中…', 'Updating…'],
+  fxRateSavedTitle: ['汇率已更新', 'Rate updated'],
+  fxRateSavedBody: ['当前显示折算汇率：1 USD = {0} CNY', 'Display conversion rate: 1 USD = {0} CNY'],
+  fxRateFailedTitle: ['汇率更新失败', 'Rate update failed'],
 } as const;
