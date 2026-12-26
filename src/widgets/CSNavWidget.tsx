@@ -8,13 +8,30 @@ import { buildSparklineSvg, WidgetPortfolioSnapshot } from './widgetData';
 
 interface CSNavWidgetProps {
   data: WidgetPortfolioSnapshot;
+  widgetWidth?: number;
+  widgetHeight?: number;
 }
 
-export function CSNavWidget({ data }: CSNavWidgetProps) {
+export function CSNavWidget({
+  data,
+  widgetWidth,
+  widgetHeight,
+}: CSNavWidgetProps) {
   const accentColor = data.isPositive ? '#22C55E' : '#EF4444';
   const trendGlyph = data.isPositive ? '↗' : '↘';
+  const safeWidth = Math.max(180, Math.round(widgetWidth ?? 340));
+  const chartHeight =
+    widgetHeight && widgetHeight > 0
+      ? Math.max(44, Math.min(84, Math.round(widgetHeight - 92)))
+      : 62;
+  // Generate 2x HiDPI SVG matching the exact live widget aspect ratio so ImageView fills edge-to-edge with zero side margins
   const sparkSvg = data.hasCurveData
-    ? buildSparklineSvg(data.sparklineValues, accentColor, 300, 56)
+    ? buildSparklineSvg(
+        data.sparklineValues,
+        accentColor,
+        safeWidth * 2,
+        chartHeight * 2,
+      )
     : null;
 
   return (
@@ -94,12 +111,12 @@ export function CSNavWidget({ data }: CSNavWidgetProps) {
         />
       </FlexWidget>
 
-      {/* Edge-to-edge 30-day gradient area curve (hidden when no real history exists) */}
+      {/* Edge-to-edge gradient area curve clipped flush to widget border */}
       {sparkSvg ? (
         <FlexWidget
           style={{
             width: 'match_parent',
-            height: 56,
+            height: chartHeight,
             marginTop: 4,
             justifyContent: 'flex-end',
           }}
@@ -108,7 +125,7 @@ export function CSNavWidget({ data }: CSNavWidgetProps) {
             svg={sparkSvg}
             style={{
               width: 'match_parent',
-              height: 56,
+              height: chartHeight,
             }}
           />
         </FlexWidget>

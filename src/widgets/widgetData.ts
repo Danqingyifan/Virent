@@ -12,8 +12,10 @@ import {
 } from '@/engine/holdingsMovers';
 import {
   buildPortfolioNavHistory,
+  type NavRangeKey,
   selectNavHistoryRange,
 } from '@/engine/navHistory';
+import { loadDashboardNavRange } from '@/engine/dashboardWidgets';
 import {
   type AssetRecord,
   type DisplayCurrency,
@@ -34,6 +36,7 @@ export interface PreloadedWidgetSource {
   displayCurrency?: DisplayCurrency;
   usdCnyRate?: number;
   primaryValuationPlatform: ValuationPlatform;
+  range?: NavRangeKey;
   dictionary: readonly ItemDictionaryRecord[];
   assets: readonly AssetRecord[];
   prices: Record<string, PriceSnapshotRecord>;
@@ -74,6 +77,26 @@ function shortAssetTitle(name: string): string {
   return name.replace(/\s*[（(][^）)]+[）)]\s*$/, '').trim();
 }
 
+function formatWidgetRangeLabel(
+  range: NavRangeKey,
+  t: ReturnType<typeof translatorFor>,
+): string {
+  switch (range) {
+    case '1W':
+      return t(['近7天', '1W']);
+    case '1M':
+      return t(['近30天', '1M']);
+    case '3M':
+      return t(['近3月', '3M']);
+    case 'YTD':
+      return t(['今年', 'YTD']);
+    case '1Y':
+      return t(['近1年', '1Y']);
+    case 'MAX':
+      return t(['全部', 'MAX']);
+  }
+}
+
 export function buildWidgetSnapshotFromState(
   source: PreloadedWidgetSource,
 ): WidgetPortfolioSnapshot {
@@ -81,6 +104,7 @@ export function buildWidgetSnapshotFromState(
     appLanguage,
     displayCurrency = 'CNY',
     usdCnyRate = DEFAULT_USD_CNY_RATE,
+    range = '1M',
     dictionary,
     assets,
     prices,
@@ -95,7 +119,7 @@ export function buildWidgetSnapshotFromState(
 
   const navCents = summary.navFloorCents;
 
-  // 1M (30-day) change & curve strictly from REAL daily snapshots or fetched item K-lines
+  // Selected period change & curve strictly from REAL daily snapshots or fetched item K-lines
   const navHistory = buildPortfolioNavHistory({
     assets,
     quotesByCanonical: prices,
@@ -108,19 +132,19 @@ export function buildWidgetSnapshotFromState(
     currentCashTotalCents: summary.buckets.cashTotalCents,
     currentCumNetRentCents: summary.cumNetRentCents,
   });
-  const period1M = selectNavHistoryRange(
+  const periodStats = selectNavHistoryRange(
     navHistory,
-    '1M',
+    range,
     nowSec,
   );
-  const hasCurveData = period1M.hasCurveData;
+  const hasCurveData = periodStats.hasCurveData;
   const openPnlCents = summary.totalComprehensivePnlCents;
   const openPnlPct =
     summary.activeCostCents > 0
       ? (openPnlCents / summary.activeCostCents) * 100
       : null;
-  const displayDeltaCents = hasCurveData ? period1M.deltaCents : openPnlCents;
-  const displayDeltaPct = hasCurveData ? period1M.deltaPct : openPnlPct;
+  const displayDeltaCents = hasCurveData ? periodStats.deltaCents : openPnlCents;
+  const displayDeltaPct = hasCurveData ? periodStats.deltaPct : openPnlPct;
   const isPositive = displayDeltaCents >= 0;
   const arrow = isPositive ? '↑' : '↓';
   const pctStr =
@@ -129,10 +153,10 @@ export function buildWidgetSnapshotFromState(
       : '';
 
   const sparklineValues = hasCurveData
-    ? period1M.points.map((n) => n.navFloorCents)
+    ? periodStats.points.map((n) => n.navFloorCents)
     : [];
 
-  // Top 60 holdings strictly using real 1M (30-day) K-line changes (no fake fallback to MAX P/L)
+  // Top 60 holdings strictly using real K-line changes for the synced period
   const nameOf = (canonicalId: string) =>
     shortAssetTitle(
       itemDisplayName(appLanguage, dictMap.get(canonicalId), canonicalId),
@@ -142,7 +166,7 @@ export function buildWidgetSnapshotFromState(
       assets,
       metricsByAssetId: summary.metricsByAssetId,
       itemPriceHistory,
-      range: '1M',
+      range,
       nowSec,
     }),
     'VALUE_DESC',
@@ -187,7 +211,9 @@ export function buildWidgetSnapshotFromState(
   return {
     language: appLanguage,
     headerLabel: t(['总持仓', 'Holdings']),
-    periodLabel: hasCurveData ? t(['近30天', '1M']) : t(['综合盈亏', 'Open P/L']),
+    periodLabel: hasCurveData
+      ? formatWidgetRangeLabel(range, t)
+      : t(['综合盈亏', 'Open P/L']),
     navText: fmtWidgetMoney(navCents),
     pnlLineText: `${arrow} ${fmtWidgetMoney(Math.abs(displayDeltaCents))}${pctStr}`,
     isPositive,
@@ -241,6 +267,7 @@ export function buildWidgetSnapshotFromDb(): WidgetPortfolioSnapshot {
     displayCurrency: snap.displayCurrency,
     usdCnyRate: snap.usdCnyRate,
     primaryValuationPlatform: snap.primaryValuationPlatform,
+    range: loadDashboardNavRange(),
     dictionary: snap.dictionary,
     assets: snap.assets,
     prices: snap.prices,
@@ -263,11 +290,13 @@ export function buildSparklineSvg(
   const min = Math.min(...safe);
   const max = Math.max(...safe);
   const range = max - min || 1;
+  const scale = Math.max(1, height / 60);
+  const strokeWidth = Number((2.2 * scale).toFixed(2));
   const padX = 0;
-  const padTop = 6;
-  const padBottom = 2;
+  const padTop = Math.round(6 * scale);
+  const padBottom = Math.max(2, Math.round(strokeWidth * 0.6));
   const plotW = width - padX * 2;
-  const plotH = height - padTop - padBottom;
+  const plotH = Math.max(1, height - padTop - padBottom);
 
   const points = safe.map((v, i) => {
     const x = padX + (i / (safe.length - 1)) * plotW;
@@ -275,18 +304,18 @@ export function buildSparklineSvg(
     return `${x.toFixed(1)},${y.toFixed(1)}`;
   });
 
-  const areaPoints = `${padX},${height} ${points.join(' ')} ${width - padX},${height}`;
+  const areaPoints = `0,${height} ${points.join(' ')} ${width},${height}`;
 
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none">`,
     `<defs>`,
     `<linearGradient id="sg" x1="0" y1="0" x2="0" y2="1">`,
-    `<stop offset="0%" stop-color="${strokeColor}" stop-opacity="0.35" />`,
-    `<stop offset="100%" stop-color="${strokeColor}" stop-opacity="0.02" />`,
+    `<stop offset="0%" stop-color="${strokeColor}" stop-opacity="0.42" />`,
+    `<stop offset="100%" stop-color="${strokeColor}" stop-opacity="0.03" />`,
     `</linearGradient>`,
     `</defs>`,
     `<polygon points="${areaPoints}" fill="url(#sg)" />`,
-    `<polyline fill="none" stroke="${strokeColor}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" points="${points.join(' ')}" />`,
+    `<polyline fill="none" stroke="${strokeColor}" stroke-width="${strokeWidth}" stroke-linecap="round" stroke-linejoin="round" points="${points.join(' ')}" />`,
     `</svg>`,
   ].join('');
 }

@@ -2,6 +2,7 @@ import type { Message } from '@/i18n/language';
 import { ensureDatabaseInitialized, getDb } from '@/db/client';
 import { appSettings } from '@/db/schema';
 import { saveAppSetting } from '@/db/repositories/portfolioRepo';
+import { NAV_RANGE_KEYS, type NavRangeKey } from '@/engine/navHistory';
 import { eq } from 'drizzle-orm';
 
 export type DashboardWidgetId =
@@ -58,6 +59,8 @@ export const DASHBOARD_WIDGET_CATALOG: DashboardWidgetMeta[] = [
 ];
 
 const SETTINGS_KEY = 'dashboard_widgets_v1';
+const NAV_RANGE_SETTINGS_KEY = 'dashboard_nav_range_v1';
+const DEFAULT_NAV_RANGE: NavRangeKey = '1M';
 
 export function getDefaultWidgetLayout(): DashboardWidgetConfigItem[] {
   return DASHBOARD_WIDGET_CATALOG.map((w) => ({
@@ -129,4 +132,26 @@ export function saveDashboardWidgetLayout(
   layout: DashboardWidgetConfigItem[],
 ): void {
   saveAppSetting(SETTINGS_KEY, JSON.stringify(layout));
+}
+
+export function loadDashboardNavRange(): NavRangeKey {
+  try {
+    ensureDatabaseInitialized();
+    const row = getDb()
+      .select()
+      .from(appSettings)
+      .where(eq(appSettings.key, NAV_RANGE_SETTINGS_KEY))
+      .get();
+    const raw = row?.value?.trim();
+    if (raw && (NAV_RANGE_KEYS as readonly string[]).includes(raw)) {
+      return raw as NavRangeKey;
+    }
+    return DEFAULT_NAV_RANGE;
+  } catch {
+    return DEFAULT_NAV_RANGE;
+  }
+}
+
+export function saveDashboardNavRange(range: NavRangeKey): void {
+  saveAppSetting(NAV_RANGE_SETTINGS_KEY, range);
 }

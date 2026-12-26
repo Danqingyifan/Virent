@@ -24,9 +24,12 @@ import { buildHoldingMovers } from '@/engine/holdingsMovers';
 import {
   DashboardWidgetConfigItem,
   DashboardWidgetId,
+  loadDashboardNavRange,
   loadDashboardWidgetLayout,
+  saveDashboardNavRange,
   saveDashboardWidgetLayout,
 } from '@/engine/dashboardWidgets';
+import { syncAndroidHomeWidgets } from '@/widgets/syncAndroidWidgets';
 import { DraggableWidgetList } from '@/components/dashboard/DraggableWidgetList';
 import {
   FormulaMethodologyModal,
@@ -124,12 +127,16 @@ export default function DashboardScreen() {
   const [widgetLayout, setWidgetLayout] = useState<DashboardWidgetConfigItem[]>(
     () => loadDashboardWidgetLayout(),
   );
+  const [navRange, setNavRange] = useState<NavRangeKey>(() =>
+    loadDashboardNavRange(),
+  );
   const layoutSyncKey = isReady ? lastRefreshedAt : -1;
   const [prevLayoutSyncKey, setPrevLayoutSyncKey] = useState(layoutSyncKey);
   if (prevLayoutSyncKey !== layoutSyncKey) {
     setPrevLayoutSyncKey(layoutSyncKey);
     if (isReady) {
       setWidgetLayout(loadDashboardWidgetLayout());
+      setNavRange(loadDashboardNavRange());
     }
   }
   const [isEditingLayout, setIsEditingLayout] = useState(false);
@@ -137,7 +144,11 @@ export default function DashboardScreen() {
   const [isScrubbingChart, setIsScrubbingChart] = useState(false);
   const [storeModalOpen, setStoreModalOpen] = useState(false);
   const [showFormulaInfo, setShowFormulaInfo] = useState(false);
-  const [navRange, setNavRange] = useState<NavRangeKey>('1M');
+  const handleChangeNavRange = useCallback((nextRange: NavRangeKey) => {
+    setNavRange(nextRange);
+    saveDashboardNavRange(nextRange);
+    syncAndroidHomeWidgets();
+  }, []);
   const [hasMarketApi, setHasMarketApi] = useState(false);
   const { isUpdateAvailable, isUpdatePending } = Updates.useUpdates();
   const [manualUpdateAvailable, setManualUpdateAvailable] = useState(false);
@@ -578,7 +589,7 @@ export default function DashboardScreen() {
             summary={summary}
             portfolioXirr={portfolioXirr}
             navRange={navRange}
-            onChangeNavRange={setNavRange}
+            onChangeNavRange={handleChangeNavRange}
             periodStats={periodStats}
             priceSourceBanner={priceSourceBanner}
             isEditingLayout={isEditingLayout}

@@ -43,26 +43,33 @@ function renderFallbackWidget() {
   );
 }
 
-function renderNavWidgetSafely() {
+function renderNavWidgetSafely(widgetWidth?: number, widgetHeight?: number) {
   try {
     const data = buildWidgetSnapshotFromDb();
-    return <CSNavWidget data={data} />;
+    return (
+      <CSNavWidget
+        data={data}
+        widgetWidth={widgetWidth}
+        widgetHeight={widgetHeight}
+      />
+    );
   } catch {
     return renderFallbackWidget();
   }
 }
 
 export async function widgetTaskHandler(props: WidgetTaskHandlerProps) {
+  const { width, height } = props.widgetInfo;
   switch (props.widgetAction) {
     case 'WIDGET_ADDED':
     case 'WIDGET_UPDATE':
     case 'WIDGET_RESIZED':
-      props.renderWidget(renderNavWidgetSafely());
+      props.renderWidget(renderNavWidgetSafely(width, height));
       break;
 
     case 'WIDGET_CLICK':
       if (props.clickAction === 'REFRESH_WIDGET') {
-        props.renderWidget(renderNavWidgetSafely());
+        props.renderWidget(renderNavWidgetSafely(width, height));
       }
       break;
 

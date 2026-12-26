@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { computePortfolioSummary } from '@/engine/finance';
 import { DEFAULT_FEE_CONFIG } from '@/engine/platformFees';
 import { toLocalDateKey } from '@/engine/navHistory';
-import { buildWidgetSnapshotFromState } from '@/widgets/widgetData';
+import {
+  buildSparklineSvg,
+  buildWidgetSnapshotFromState,
+} from '@/widgets/widgetData';
 import type {
   AssetRecord,
   ItemDictionaryRecord,
@@ -177,6 +180,38 @@ describe('Desktop holdings widget 1M data & native config plugin', () => {
     const c = snapshot.holdings.find((r) => r.id === 'no-kline-case')!;
     expect(c.pnlText).toBe('--');
     expect(c.pnlColor).toBe('#71717A');
+
+    // Synced 1W range changes both periodLabel and holdings delta cleanly
+    const snapshot1W = buildWidgetSnapshotFromState({
+      appLanguage: 'en',
+      primaryValuationPlatform: 'C5',
+      range: '1W',
+      dictionary,
+      assets,
+      prices,
+      accounts: [],
+      dailyNavs: [],
+      itemPriceHistory: {
+        'ak-bloodsport-fn': [
+          { priceDate: toLocalDateKey(nowSec - 30 * day), sellFloorCents: 76990 },
+          { priceDate: toLocalDateKey(nowSec - 7 * day), sellFloorCents: 100000 },
+          { priceDate: toLocalDateKey(nowSec - 1 * day), sellFloorCents: 102800 },
+        ],
+      },
+      feeConfig: DEFAULT_FEE_CONFIG,
+      summary,
+      nowSec,
+    });
+    expect(snapshot1W.periodLabel).toBe('1W');
+    const ak1W = snapshot1W.holdings.find((r) => r.id === 'ak-bloodsport-fn')!;
+    expect(ak1W.pnlText).toContain('+¥28.00');
+    expect(ak1W.pnlText).toContain('+2.8%');
+
+    // Edge-to-edge sparkline polygon spans exact 0..width and bottom height
+    const svg = buildSparklineSvg([100, 120, 140], '#22C55E', 720, 128);
+    expect(svg).toContain('viewBox="0 0 720 128"');
+    expect(svg).toContain('points="0,128 0.0,');
+    expect(svg).toContain(' 720,128"');
   });
 
   it('generates native CSHoldingsWidget Java receiver and provider XML pointing to virent_holdings_widget layout', () => {

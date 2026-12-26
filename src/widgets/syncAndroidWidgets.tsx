@@ -1,4 +1,5 @@
 import React from 'react';
+import { loadDashboardNavRange } from '@/engine/dashboardWidgets';
 import {
   buildWidgetSnapshotFromDb,
   buildWidgetSnapshotFromState,
@@ -49,7 +50,10 @@ export function syncAndroidHomeWidgets(source?: PreloadedWidgetSource): void {
         ]);
 
         const data = captured
-          ? buildWidgetSnapshotFromState(captured)
+          ? buildWidgetSnapshotFromState({
+              ...captured,
+              range: captured.range ?? loadDashboardNavRange(),
+            })
           : buildWidgetSnapshotFromDb();
 
         await Promise.all([
@@ -66,7 +70,13 @@ export function syncAndroidHomeWidgets(source?: PreloadedWidgetSource): void {
           }),
           requestWidgetUpdate({
             widgetName: NAV_WIDGET_NAME,
-            renderWidget: () => <CSNavWidget data={data} />,
+            renderWidget: (widgetInfo) => (
+              <CSNavWidget
+                data={data}
+                widgetWidth={widgetInfo.width}
+                widgetHeight={widgetInfo.height}
+              />
+            ),
             widgetNotFound: () => {},
           }),
         ]);
