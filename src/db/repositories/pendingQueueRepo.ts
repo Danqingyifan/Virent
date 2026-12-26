@@ -426,6 +426,7 @@ export function createAssetAndConfirmPendingOrder(params: {
       stickersJson: null,
       currentSteamAssetId: null,
       status: initialStatus,
+      holdingPurpose: 'APPRECIATION',
       costSource: 'UNLINKED',
       purchasePlatform: null,
       purchaseOrderId: null,

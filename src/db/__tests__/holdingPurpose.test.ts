@@ -36,7 +36,7 @@ describe('Asset Holding Purpose classification (RENTAL / APPRECIATION / PERSONAL
     resetDatabaseInitFlagForTests();
   });
 
-  it('defaults newly created assets to RENTAL and persists single & batch updates', () => {
+  it('defaults newly created assets to APPRECIATION (Holding) and persists single & batch updates', () => {
     const canonId = upsertDictionaryEntryIfMissing({
       canonicalId: 'ak47-test-mw',
       marketHashName: 'AK-47 | Test (Minimal Wear)',
@@ -59,7 +59,7 @@ describe('Asset Holding Purpose classification (RENTAL / APPRECIATION / PERSONAL
       purchaseCostCents: 120000,
       purchaseTime: NOW - 25 * DAY,
       initialStatus: 'IN_INVENTORY',
-      holdingPurpose: 'APPRECIATION',
+      holdingPurpose: 'RENTAL',
     });
     const a3 = createManualAsset({
       canonicalId: canonId,
@@ -71,25 +71,25 @@ describe('Asset Holding Purpose classification (RENTAL / APPRECIATION / PERSONAL
 
     let state = loadFullPortfolioState();
     const byId = new Map(state.assets.map((a) => [a.id, a]));
-    expect(getAssetHoldingPurpose(byId.get(a1)!)).toBe('RENTAL');
-    expect(getAssetHoldingPurpose(byId.get(a2)!)).toBe('APPRECIATION');
-    expect(getAssetHoldingPurpose(byId.get(a3)!)).toBe('RENTAL');
+    expect(getAssetHoldingPurpose(byId.get(a1)!)).toBe('APPRECIATION');
+    expect(getAssetHoldingPurpose(byId.get(a2)!)).toBe('RENTAL');
+    expect(getAssetHoldingPurpose(byId.get(a3)!)).toBe('APPRECIATION');
 
-    updateAssetHoldingPurpose(a1, 'APPRECIATION');
-    const updatedCount = batchUpdateAssetHoldingPurpose([a2, a3], 'APPRECIATION');
+    updateAssetHoldingPurpose(a1, 'RENTAL');
+    const updatedCount = batchUpdateAssetHoldingPurpose([a2, a3], 'RENTAL');
     expect(updatedCount).toBe(2);
 
     state = loadFullPortfolioState();
     for (const id of [a1, a2, a3]) {
       const hit = state.assets.find((a) => a.id === id);
-      expect(hit?.holdingPurpose).toBe('APPRECIATION');
+      expect(hit?.holdingPurpose).toBe('RENTAL');
     }
 
-    batchUpdateAssetHoldingPurpose([a1, a3], 'RENTAL');
+    batchUpdateAssetHoldingPurpose([a1, a3], 'APPRECIATION');
     state = loadFullPortfolioState();
-    expect(state.assets.find((a) => a.id === a1)?.holdingPurpose).toBe('RENTAL');
-    expect(state.assets.find((a) => a.id === a2)?.holdingPurpose).toBe('APPRECIATION');
-    expect(state.assets.find((a) => a.id === a3)?.holdingPurpose).toBe('RENTAL');
+    expect(state.assets.find((a) => a.id === a1)?.holdingPurpose).toBe('APPRECIATION');
+    expect(state.assets.find((a) => a.id === a2)?.holdingPurpose).toBe('RENTAL');
+    expect(state.assets.find((a) => a.id === a3)?.holdingPurpose).toBe('APPRECIATION');
   });
 
   it('migrates a simulated v2 assets table without holding_purpose cleanly and preserves rows', () => {
@@ -148,7 +148,7 @@ describe('Asset Holding Purpose classification (RENTAL / APPRECIATION / PERSONAL
     const row = sqlite.getFirstSync<{ id: string; holding_purpose: string }>(
       "SELECT id, holding_purpose FROM assets WHERE id = 'asset-v2-1';",
     );
-    expect(row).toEqual({ id: 'asset-v2-1', holding_purpose: 'RENTAL' });
+    expect(row).toEqual({ id: 'asset-v2-1', holding_purpose: 'APPRECIATION' });
   });
 
   it('records personal-use removal reason in Recycle Bin and deletes the asset', () => {
@@ -268,7 +268,7 @@ describe('Asset Holding Purpose classification (RENTAL / APPRECIATION / PERSONAL
     expect(summary.lowEfficiencyAlerts.map((m) => m.assetId)).not.toContain('hold-profit');
   });
 
-  it('restores legacy pre-v3 backup payloads without holdingPurpose defaulting to RENTAL', () => {
+  it('restores legacy pre-v3 backup payloads without holdingPurpose defaulting to APPRECIATION', () => {
     const canonId = upsertDictionaryEntryIfMissing({
       canonicalId: 'm4-legacy',
       marketHashName: 'M4A4 | Asiimov (Field-Tested)',
@@ -309,6 +309,6 @@ describe('Asset Holding Purpose classification (RENTAL / APPRECIATION / PERSONAL
     expect(report.assetsRestored).toBe(1);
 
     const restored = loadFullPortfolioState().assets.find((a) => a.id === assetId);
-    expect(restored?.holdingPurpose).toBe('RENTAL');
+    expect(restored?.holdingPurpose).toBe('APPRECIATION');
   });
 });

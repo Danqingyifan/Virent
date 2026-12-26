@@ -264,7 +264,7 @@ function ManualOrderModalBody({
   );
   const [buyInitStatus, setBuyInitStatus] =
     useState<Exclude<AssetStatus, 'SETTLED'>>('IN_INVENTORY');
-  const [buyPurpose, setBuyPurpose] = useState<AssetHoldingPurpose>('RENTAL');
+  const [buyPurpose, setBuyPurpose] = useState<AssetHoldingPurpose>('APPRECIATION');
   const [buyWearRaw, setBuyWearRaw] = useState('');
   const [buySeedStr, setBuySeedStr] = useState('');
   const [buyNotes, setBuyNotes] = useState('');

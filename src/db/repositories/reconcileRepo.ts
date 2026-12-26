@@ -332,6 +332,7 @@ function repairPollutedEcoRecords(nowSec: number): void {
             stickersJson: null,
             currentSteamAssetId: null,
             status: isInCooldown ? 'COOLDOWN' : 'IN_INVENTORY',
+            holdingPurpose: 'APPRECIATION',
             costSource: 'SYNCED',
             purchasePlatform: 'ECO',
             purchaseOrderId: order.id,

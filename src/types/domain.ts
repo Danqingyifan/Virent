@@ -27,7 +27,7 @@ export type AssetPurposeChoice = AssetHoldingPurpose | 'PERSONAL';
 export function getAssetHoldingPurpose(
   asset: Pick<AssetRecord, 'holdingPurpose'>,
 ): AssetHoldingPurpose {
-  return asset.holdingPurpose === 'APPRECIATION' ? 'APPRECIATION' : 'RENTAL';
+  return asset.holdingPurpose === 'RENTAL' ? 'RENTAL' : 'APPRECIATION';
 }
 
 export type CostSource = 'SYNCED' | 'MANUAL' | 'UNLINKED';

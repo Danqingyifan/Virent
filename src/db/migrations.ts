@@ -48,7 +48,7 @@ CREATE TABLE IF NOT EXISTS assets (
     stickers_json           TEXT,
     current_steam_asset_id  TEXT,
     status                  TEXT NOT NULL,
-    holding_purpose         TEXT NOT NULL DEFAULT 'RENTAL',
+    holding_purpose         TEXT NOT NULL DEFAULT 'APPRECIATION',
     cost_source             TEXT NOT NULL,
     purchase_platform       TEXT,
     purchase_order_id       TEXT,
@@ -402,7 +402,7 @@ export function runDatabaseMigrations(sqlite: SQLiteDatabase): void {
       const assetCols = sqlite.getAllSync<{ name: string }>('PRAGMA table_info(assets);');
       if (!assetCols.some((col) => col.name === 'holding_purpose')) {
         sqlite.execSync(
-          "ALTER TABLE assets ADD COLUMN holding_purpose TEXT NOT NULL DEFAULT 'RENTAL';",
+          "ALTER TABLE assets ADD COLUMN holding_purpose TEXT NOT NULL DEFAULT 'APPRECIATION';",
         );
       }
       const hasRentalsNow = Boolean(

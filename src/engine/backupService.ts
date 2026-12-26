@@ -221,7 +221,7 @@ function applyRestoredPayloadToDb(
     }
     for (const row of t.assets) {
       db.insert(assets)
-        .values({ ...row, holdingPurpose: row.holdingPurpose ?? 'RENTAL' })
+        .values({ ...row, holdingPurpose: row.holdingPurpose ?? 'APPRECIATION' })
         .run();
     }
     for (const row of t.tradeOrders) {

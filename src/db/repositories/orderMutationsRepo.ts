@@ -424,6 +424,7 @@ export function addManualHistoricalSellOrder(
         stickersJson: null,
         currentSteamAssetId: null,
         status: 'SETTLED',
+        holdingPurpose: 'APPRECIATION',
         costSource: buyCostCents > 0 ? 'MANUAL' : 'UNLINKED',
         purchasePlatform: input.platform,
         purchaseOrderId: buyCostCents > 0 ? buyOrderId : null,

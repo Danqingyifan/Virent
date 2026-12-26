@@ -210,7 +210,7 @@ export default function AssetsScreen() {
   const [filter, setFilter] = useState<FilterKey>('ALL_ACTIVE');
   const [purposeFilter, setPurposeFilter] = useState<PurposeFilterKey>('ALL');
   const [categoryFilter, setCategoryFilter] = useState<HoldingCategoryKey>('ALL');
-  const [sortBy, setSortBy] = useState<SortKey>('COMPREHENSIVE_APR');
+  const [sortBy, setSortBy] = useState<SortKey>('VALUE');
   const aprMode: 'COMPREHENSIVE' | 'RENTAL' =
     sortBy === 'APR' || sortBy === 'PAYBACK' ? 'RENTAL' : 'COMPREHENSIVE';
   const [searchQuery, setSearchQuery] = useState('');
@@ -379,11 +379,11 @@ export default function AssetsScreen() {
 
   const sortOptions = useMemo(
     () => [
+      { value: 'VALUE' as const, label: t(copy.marketValue) },
       { value: 'COMPREHENSIVE_APR' as const, label: t(copy.comprehensiveApr) },
       { value: 'APR' as const, label: t(copy.rentalApr) },
       { value: 'PAYBACK' as const, label: t(copy.payback) },
       { value: 'PNL' as const, label: t(copy.unrealizedPnl) },
-      { value: 'VALUE' as const, label: t(copy.marketValue) },
     ],
     [t],
   );
@@ -943,7 +943,7 @@ export default function AssetsScreen() {
             value={sortBy}
             options={sortOptions}
             onChange={setSortBy}
-            active={sortBy !== 'COMPREHENSIVE_APR'}
+            active={sortBy !== 'VALUE'}
           />
           <MinimalDropdown
             compact

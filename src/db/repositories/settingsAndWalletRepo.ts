@@ -210,7 +210,7 @@ export function loadFullPortfolioState(): FullPortfolioSnapshot {
       currentSteamAssetId: a.currentSteamAssetId,
       status: a.status as AssetStatus,
       holdingPurpose:
-        a.holdingPurpose === 'APPRECIATION' ? 'APPRECIATION' : 'RENTAL',
+        a.holdingPurpose === 'RENTAL' ? 'RENTAL' : 'APPRECIATION',
       costSource: a.costSource as AssetRecord['costSource'],
       purchasePlatform: (a.purchasePlatform as PlatformCode | null) ?? null,
       purchaseOrderId: a.purchaseOrderId,

@@ -64,7 +64,7 @@ export const assets = sqliteTable(
     stickersJson: text('stickers_json'),
     currentSteamAssetId: text('current_steam_asset_id'),
     status: text('status').notNull(),
-    holdingPurpose: text('holding_purpose').notNull().default('RENTAL'),
+    holdingPurpose: text('holding_purpose').notNull().default('APPRECIATION'),
     costSource: text('cost_source').notNull(),
     purchasePlatform: text('purchase_platform'),
     purchaseOrderId: text('purchase_order_id'),

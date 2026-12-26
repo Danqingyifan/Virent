@@ -525,6 +525,7 @@ export function seedDemoPortfolio(nowSec = Math.floor(Date.now() / 1000)): void 
           stickersJson: null,
           currentSteamAssetId: null,
           status: a.status,
+          holdingPurpose: a.targetRent !== null ? 'RENTAL' : 'APPRECIATION',
           costSource: a.costSource,
           purchasePlatform: a.buyPlatform,
           purchaseOrderId: a.costCents > 0 ? `ord-buy-${a.id}` : null,

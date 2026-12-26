@@ -576,7 +576,7 @@ export function batchRestoreIgnoredRecycleBinEntries(
             ...snap.asset,
             canonicalId: effectiveCanonicalId,
             fingerprintHash: safeFingerprint,
-            holdingPurpose: snap.asset.holdingPurpose ?? 'RENTAL',
+            holdingPurpose: snap.asset.holdingPurpose ?? 'APPRECIATION',
           })
           .onConflictDoNothing()
           .run();
