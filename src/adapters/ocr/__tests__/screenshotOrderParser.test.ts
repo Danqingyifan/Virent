@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildSyncBatchesFromTradeDrafts,
+  extractOrdersAutoFromScreenshot,
   extractRentalsFromScreenshot,
   matchRecognizedSkinToAsset,
+  parseVlmAutoJsonResponse,
   parseVlmRentalJsonResponse,
   parseVlmTradeJsonResponse,
 } from '@/adapters/ocr/screenshotOrderParser';
-import { testVlmEndpointConnection, VLM_PRESETS } from '@/infra/ai/vlmClient';
+import { testVlmEndpointConnection } from '@/infra/ai/vlmClient';
 import { AssetRecord, ItemDictionaryRecord } from '@/types/domain';
 
 const mockDict: Record<string, ItemDictionaryRecord> = {
@@ -116,12 +118,13 @@ describe('Vision LLM Screenshot Order Importer', () => {
       );
     };
 
+    const customCloudUrl = 'https://api.example-vlm.test/v1/chat/completions';
     const res = await extractRentalsFromScreenshot({
       imageBase64: 'ZmFrZS1pbWFnZQ==',
       config: {
-        preset: 'GEMINI',
-        baseUrl: VLM_PRESETS.GEMINI.baseUrl,
-        model: VLM_PRESETS.GEMINI.model,
+        preset: 'OPENAI_COMPAT',
+        baseUrl: customCloudUrl,
+        model: 'vision-model-v1',
       },
       apiKey: 'test-key',
       defaultPlatform: 'UUYP',
@@ -130,7 +133,7 @@ describe('Vision LLM Screenshot Order Importer', () => {
       fetchImpl: mockFetch,
     });
 
-    expect(capturedUrl).toBe(VLM_PRESETS.GEMINI.baseUrl);
+    expect(capturedUrl).toBe(customCloudUrl);
     expect(res).toHaveLength(1);
     expect(res[0].netRentCents).toBe(1600);
     expect(res[0].matchedAssetId).toBe('asset-1');
@@ -215,5 +218,68 @@ describe('Vision LLM Screenshot Order Importer', () => {
     expect(batches[0].platform).toBe('ECO');
     expect(batches[0].buyOrders).toHaveLength(1);
     expect(batches[0].buyOrders[0].netAmountCents).toBe(680);
+  });
+
+  it('auto-detects mixed BUY, SELL, and RENTAL orders across platforms in AI Vision auto mode', async () => {
+    const autoPayload = JSON.stringify([
+      {
+        orderType: 'BUY',
+        platform: 'BUFF',
+        skinName: 'AK-47 | 血腥运动 (略有磨损)',
+        priceYuan: 860,
+        date: '2026-08-01',
+        wearHint: '0.091234',
+      },
+      {
+        orderType: 'RENTAL',
+        platform: 'C5',
+        skinName: 'AK-47 | 血腥运动 (略有磨损)',
+        status: 'COMPLETED',
+        leaseDays: 8,
+        totalRentYuan: 12.8,
+        dailyRentYuan: 1.6,
+        date: '2026-08-10',
+        wearHint: '0.091234',
+      },
+      {
+        orderType: 'SELL',
+        platform: 'ECO',
+        skinName: '千瓦武器箱',
+        priceYuan: 6.5,
+        date: '2026-08-12',
+        wearHint: null,
+      },
+    ]);
+
+    const parsed = parseVlmAutoJsonResponse(autoPayload, 'UUYP', mockAssets, mockDict);
+    expect(parsed.rentals).toHaveLength(1);
+    expect(parsed.rentals[0].platform).toBe('C5');
+    expect(parsed.rentals[0].netRentCents).toBe(1280);
+    expect(parsed.trades).toHaveLength(2);
+    expect(parsed.trades.find((t) => t.direction === 'BUY')?.platform).toBe('BUFF');
+    expect(parsed.trades.find((t) => t.direction === 'SELL')?.platform).toBe('ECO');
+
+    const mockFetch: typeof fetch = async () =>
+      new Response(
+        JSON.stringify({
+          choices: [{ message: { content: autoPayload } }],
+        }),
+        { status: 200 },
+      );
+
+    const extracted = await extractOrdersAutoFromScreenshot({
+      imageBase64: 'ZmFrZQ==',
+      config: {
+        preset: 'LOCAL_PC',
+        baseUrl: 'http://192.168.1.50:11434/v1/chat/completions',
+        model: 'my-local-vlm',
+      },
+      apiKey: '',
+      assets: mockAssets,
+      dictionaryMap: mockDict,
+      fetchImpl: mockFetch,
+    });
+    expect(extracted.rentals).toHaveLength(1);
+    expect(extracted.trades).toHaveLength(2);
   });
 });

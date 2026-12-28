@@ -1,6 +1,6 @@
 import type { Message } from '@/i18n/language';
 
-export type VlmPresetKey = 'GEMINI' | 'QWEN' | 'LOCAL_PC' | 'OPENAI_COMPAT';
+export type VlmPresetKey = 'OPENAI_COMPAT' | 'LOCAL_PC';
 
 export interface VlmConfig {
   preset: VlmPresetKey;
@@ -19,39 +19,33 @@ export const VLM_PRESETS: Record<
     timeoutMs: number;
   }
 > = {
-  GEMINI: {
-    label: ['Gemini 2.5 Flash', 'Gemini 2.5 Flash'],
-    baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
-    model: 'gemini-2.5-flash',
-    hint: ['免费额度高，识别长截图排版最稳（Google AI Studio 申请 Key）', 'Get a key from Google AI Studio. Suitable for long screenshots.'],
+  OPENAI_COMPAT: {
+    label: ['云端 API', 'Cloud API'],
+    baseUrl: '',
+    model: '',
+    hint: [
+      '兼容任意 OpenAI Chat Completions 视觉接口，填写你的接口地址、模型名与 API Key 即可。',
+      'Works with any OpenAI-compatible vision API. Enter your endpoint URL, model name, and API key.',
+    ],
     requiresApiKey: true,
-    timeoutMs: 45000,
-  },
-  QWEN: {
-    label: ['通义千问 Qwen-VL', 'Qwen-VL'],
-    baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions',
-    model: 'qwen-vl-plus',
-    hint: ['国内直连无需梯子，阿里云百炼免费额度 / 几厘钱一张', 'Use an Alibaba Cloud Model Studio API key.'],
-    requiresApiKey: true,
-    timeoutMs: 45000,
+    timeoutMs: 60000,
   },
   LOCAL_PC: {
-    label: ['我的电脑 (显卡/OCR)', 'My computer (GPU / OCR)'],
-    baseUrl: 'http://192.168.1.100:11434/v1/chat/completions',
-    model: 'qwen2.5vl:7b',
-    hint: ['直连自己电脑的 Ollama / LM Studio / 自建显卡 OCR 服务（API Key 可留空；远程可填 Tailscale 或内网穿透地址）', 'Connect to Ollama, LM Studio, or another OCR service on your computer. A key is optional.'],
+    label: ['本地电脑', 'Local PC'],
+    baseUrl: '',
+    model: '',
+    hint: [
+      '直连你电脑上的 Ollama / LM Studio 或自建视觉服务（局域网或 Tailscale 地址，无鉴权时 API Key 可留空）。',
+      'Connect directly to Ollama, LM Studio, or a self-hosted service on your computer (LAN or Tailscale). API key is optional.',
+    ],
     requiresApiKey: false,
     timeoutMs: 120000,
   },
-  OPENAI_COMPAT: {
-    label: ['自定义 OpenAI 兼容', 'Custom OpenAI-compatible API'],
-    baseUrl: 'https://api.openai.com/v1/chat/completions',
-    model: 'gpt-4o-mini',
-    hint: ['支持豆包 / 火山引擎 / 硅基流动 / OpenRouter 或任意自建兼容接口（无鉴权服务 Key 可留空）', 'Works with OpenRouter, SiliconFlow, and other compatible APIs. A key is optional for unauthenticated services.'],
-    requiresApiKey: false,
-    timeoutMs: 60000,
-  },
 };
+
+export function normalizeVlmPreset(raw: unknown): VlmPresetKey {
+  return raw === 'LOCAL_PC' ? 'LOCAL_PC' : 'OPENAI_COMPAT';
+}
 
 export function extractContentFromResponseJson(json: unknown): string {
   if (Array.isArray(json)) {
@@ -75,7 +69,9 @@ export function extractContentFromResponseJson(json: unknown): string {
     if (Array.isArray(content)) {
       return content
         .map((part) =>
-          part && typeof part === 'object' && typeof (part as Record<string, unknown>).text === 'string'
+          part &&
+          typeof part === 'object' &&
+          typeof (part as Record<string, unknown>).text === 'string'
             ? String((part as Record<string, unknown>).text)
             : '',
         )
@@ -92,29 +88,23 @@ export function extractContentFromResponseJson(json: unknown): string {
   return '';
 }
 
-function isOfficialCloudUrl(baseUrl: string): boolean {
-  return (
-    baseUrl === VLM_PRESETS.GEMINI.baseUrl ||
-    baseUrl === VLM_PRESETS.QWEN.baseUrl
-  );
-}
-
 export async function testVlmEndpointConnection(params: {
   config: VlmConfig;
   apiKey: string;
   fetchImpl?: typeof fetch;
 }): Promise<{ ok: boolean; latencyMs: number; message: string }> {
   const fetchFn = params.fetchImpl ?? fetch;
-  const presetMeta = VLM_PRESETS[params.config.preset] ?? VLM_PRESETS.OPENAI_COMPAT;
+  const preset = normalizeVlmPreset(params.config.preset);
+  const presetMeta = VLM_PRESETS[preset];
   const apiKey = params.apiKey.trim();
   const baseUrl = params.config.baseUrl.trim();
   const model = params.config.model.trim();
 
-  if (presetMeta.requiresApiKey && isOfficialCloudUrl(baseUrl) && !apiKey) {
-    return { ok: false, latencyMs: 0, message: '请先填写 API Key' };
-  }
   if (!baseUrl || !model) {
     return { ok: false, latencyMs: 0, message: '请先填写接口地址与模型名称' };
+  }
+  if (presetMeta.requiresApiKey && !apiKey) {
+    return { ok: false, latencyMs: 0, message: '请先填写 API Key' };
   }
 
   const headers: Record<string, string> = {
@@ -199,16 +189,17 @@ export async function requestVlmVisionCompletion(params: {
   signal?: AbortSignal;
 }): Promise<string> {
   const fetchFn = params.fetchImpl ?? fetch;
-  const presetMeta = VLM_PRESETS[params.config.preset] ?? VLM_PRESETS.OPENAI_COMPAT;
+  const preset = normalizeVlmPreset(params.config.preset);
+  const presetMeta = VLM_PRESETS[preset];
   const apiKey = params.apiKey.trim();
   const baseUrl = params.config.baseUrl.trim();
   const model = params.config.model.trim();
 
-  if (presetMeta.requiresApiKey && isOfficialCloudUrl(baseUrl) && !apiKey) {
-    throw new Error('请先填写视觉大模型 API Key（如 Gemini 或通义千问）');
-  }
   if (!baseUrl || !model) {
     throw new Error('请先配置视觉模型接口地址与模型名称');
+  }
+  if (presetMeta.requiresApiKey && !apiKey) {
+    throw new Error('请先填写视觉模型 API Key');
   }
 
   const mime = params.mimeType || 'image/jpeg';
@@ -256,10 +247,8 @@ export async function requestVlmVisionCompletion(params: {
 
   // Scope non-standard thinking toggle strictly to endpoints that support it
   const isOllamaEndpoint =
-    params.config.preset === 'LOCAL_PC' ||
-    /:11434\b|\/api\/chat\b/i.test(baseUrl);
-  const isDashScopeEndpoint =
-    params.config.preset === 'QWEN' || /dashscope\.aliyuncs\.com/i.test(baseUrl);
+    preset === 'LOCAL_PC' || /:11434\b|\/api\/chat\b/i.test(baseUrl);
+  const isDashScopeEndpoint = /dashscope\.aliyuncs\.com/i.test(baseUrl);
   if (isOllamaEndpoint) {
     requestBody.think = false;
   } else if (isDashScopeEndpoint && /qwen3/i.test(model)) {
@@ -289,7 +278,12 @@ export async function requestVlmVisionCompletion(params: {
         `视觉模型返回了非 JSON 响应：${rawBody.slice(0, 160)}`,
       );
     }
-    if (json && typeof json === 'object' && !Array.isArray(json) && json.error?.message) {
+    if (
+      json &&
+      typeof json === 'object' &&
+      !Array.isArray(json) &&
+      json.error?.message
+    ) {
       throw new Error(`模型返回错误：${json.error.message}`);
     }
     const content = extractContentFromResponseJson(json);

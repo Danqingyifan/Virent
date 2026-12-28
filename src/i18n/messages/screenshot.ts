@@ -13,8 +13,8 @@ export const screenshotMessages = {
   connectionFailed: ["连接失败", "Connection failed"],
   missingKey: ["请先配置视觉模型 Key", "Vision API key required"],
   missingKeyHint: [
-    "请展开上方配置区，填入商业 API Key（或切换为「我的电脑 (显卡/OCR)」免 Key 直连）。",
-    "Open the settings above and enter an API key, or choose a local OCR service without a key.",
+    "请展开上方配置区，填入云端 API Key，或切换为「本地电脑」免 Key 直连。",
+    "Open AI Vision settings above and enter an API key, or switch to Local PC.",
   ],
   incompleteConfig: ["配置不完整", "Incomplete configuration"],
   configRequired: ["请先填写接口地址与模型名称。", "Enter the endpoint URL and model name."],
@@ -82,6 +82,10 @@ export const screenshotMessages = {
     "离线识别完成：新增 {0} 笔订单{1}",
     "Offline OCR done: +{0} order(s){1}",
   ],
+  vlmRecognizeSummary: [
+    "AI 视觉识别完成：新增 {0} 笔订单{1}",
+    "AI Vision done: +{0} order(s){1}",
+  ],
   localSkippedSuffix: [" · 已过滤 {0} 笔取消/重复", " · skipped {0} cancelled/duplicate"],
   noRecognizedAny: [
     "未在截图中识别到有效成交订单，请确认截图包含完整饰品名与金额（已取消订单会自动忽略）",
@@ -104,39 +108,46 @@ export const screenshotMessages = {
   tabRentals: ["租单 ({0})", "Rentals ({0})"],
   tabBuys: ["买单 ({0})", "Buys ({0})"],
   tabSells: ["卖单 ({0})", "Sells ({0})"],
-  configSection: ["AI 视觉接口配置（{0}）", "AI Vision settings ({0})"],
-  keySaved: ["API Key 已加密保存至手机安全区（点此展开修改）", "API key saved securely on this device. Tap to edit."],
-  keylessActive: ["当前使用免 Key 模式：{0}（点此展开修改）", "Using a keyless service: {0}. Tap to edit."],
+  vlmSettingsTitle: ["AI 视觉接口配置", "AI Vision settings"],
+  vlmStatusReady: ["已配置", "Ready"],
+  vlmStatusSetup: ["待配置", "Setup"],
   supportedServices: [
-    "支持商业大模型（Gemini/千问）及自己电脑 GPU 本地服务",
-    "Use a hosted model (Gemini or Qwen) or your own computer.",
+    "使用你自己的云端 API Key 或电脑本地视觉模型",
+    "Use your own cloud API key or a local model on your PC.",
   ],
-  requiredKey: ["API Key（必填，仅存本机加密区）", "API key (required, stored securely on device)"],
-  optionalKey: [
-    "API Key / 访问令牌（选填，连自己电脑无鉴权可留空）",
-    "API key or token (optional for local services)",
+  apiKeyLabel: ["API Key", "API key"],
+  tagRequired: ["必填", "Required"],
+  tagOptional: ["选填", "Optional"],
+  vaultNote: [
+    "仅加密保存在本机安全存储中，不会上传至任何第三方服务器",
+    "Stored encrypted on this device only",
   ],
-  hostedKeyExample: ["粘贴你的 Gemini / 通义千问 API Key", "Paste your Gemini or Qwen API key"],
+  hostedKeyExample: ["输入你的 API Key", "Paste your API key"],
   optionalKeyHint: [
-    "商业接口填 Key；连自己电脑 Ollama/自建 OCR 可留空",
-    "Leave blank for a local Ollama or custom OCR service without authentication",
+    "本地无鉴权服务可留空",
+    "Optional for unauthenticated local services",
   ],
-  endpoint: [
-    "接口地址（兼容 OpenAI Chat / Ollama / 自建 OCR JSON）",
-    "Endpoint URL (OpenAI Chat, Ollama, or custom OCR JSON)",
+  endpoint: ["接口地址", "Endpoint URL"],
+  endpointCloudPlaceholder: [
+    "https://your-provider/v1/chat/completions",
+    "https://your-provider/v1/chat/completions",
   ],
-  endpointExample: [
-    "http://192.168.x.x:11434/v1/chat/completions 或 https://...",
-    "http://192.168.x.x:11434/v1/chat/completions or https://...",
+  endpointLocalPlaceholder: [
+    "http://192.168.x.x:11434/v1/chat/completions",
+    "http://192.168.x.x:11434/v1/chat/completions",
   ],
-  model: ["视觉模型名称", "Vision model name"],
-  modelExample: [
-    "例如 gemini-2.5-flash / qwen2.5vl:7b / local-ocr",
-    "e.g. gemini-2.5-flash / qwen2.5vl:7b / local-ocr",
+  model: ["模型名称", "Model name"],
+  modelCloudPlaceholder: [
+    "填写支持视觉的模型名",
+    "Enter your vision model name",
+  ],
+  modelLocalPlaceholder: [
+    "填写电脑本地已部署的视觉模型名",
+    "Enter your local vision model name",
   ],
   testing: ["测试中...", "Testing…"],
   testConnection: ["测试连通性", "Test connection"],
-  saveConfig: ["保存配置", "Save configuration"],
+  saveConfig: ["保存配置", "Save"],
   chooseSectionLegacy: ["2. 选择悠悠/平台租单截图", "2. Choose rental screenshots"],
   screenshotHintLegacy: [
     "推荐在悠悠 App「历史出租记录」页用手机自带的「滚动长截图」截 1~3 张长图，再一次多选导入。",

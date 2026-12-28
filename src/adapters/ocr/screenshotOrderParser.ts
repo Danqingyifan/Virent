@@ -108,6 +108,37 @@ function buildTradeSystemPrompt(direction: 'BUY' | 'SELL'): string {
 3. 只返回 JSON 数组，例如：[{"skinName":"AK-47 | 火神 (略有磨损)","platform":"UUYP","priceYuan":2380.5,"tradeDate":"2026-05-10","wearHint":"0.0894"}]`;
 }
 
+const AUTO_ORDER_SYSTEM_PROMPT = `你是专业的 CS2 饰品订单截图视觉识别助手。
+用户会上传来自「网易BUFF / 悠悠有品 / C5GAME / ECOSteam」手机 App 的订单列表截图（可能是购买记录、出售记录或出租记录，支持滚动长截图）。
+
+请你【自动判断】截图中每一笔订单的所属平台（platform）和订单类型（orderType: "BUY" | "SELL" | "RENTAL"），严格提取【每一笔已成交/有效】订单，并以纯 JSON 数组返回，不要包含任何多余文字或解释。
+
+每个对象的字段定义如下：
+- 通用字段：
+  "orderType": "BUY" | "SELL" | "RENTAL"
+  "platform": "BUFF" | "UUYP" | "C5" | "ECO"
+  "skinName": "饰品完整名称（含外观，如 AK-47 | 血腥运动 (略有磨损)、短剑 (★)、千瓦武器箱）"
+  "date": "YYYY-MM-DD 格式的下单/成交/起租日期"
+  "wearHint": "若图中有显示磨损小数如 0.152345 则填字符串，否则填 null"
+- 当 orderType 为 "BUY" 或 "SELL" 时：
+  "priceYuan": 数字，本单成交金额（单位：元）
+- 当 orderType 为 "RENTAL" 时：
+  "status": "COMPLETED" | "ACTIVE" | "BOUGHT_OUT"
+  "leaseDays": 整数租期天数（如 8、15、30）
+  "totalRentYuan": 数字，本单总租金/收益（单位：元，绝对不要把押金当成租金！）
+  "dailyRentYuan": 数字，日租金（单位：元，未显示可填 0）
+  "depositYuan": 数字，押金（单位：元，未显示可填 0）
+
+重要规则：
+1. 必须忽略已取消、交易取消、出售失败、购买失败、已关闭、待付款的订单。
+2. 租单中绝对不要把「押金」误当成「租金」；「已归还/已完成/已结算」→ "COMPLETED"，「租赁中/出租中」→ "ACTIVE"，「被买断/已买断」→ "BOUGHT_OUT"。
+3. 平台识别线索：
+   - 顶部「购买记录/出售记录」+「购买成功/出售成功」+「磨损: 0.xxx」→ BUFF
+   - 顶部「购买记录/出售记录/出租记录」+「报价处理/处理报价」+「押金: ¥」/「下单时间」→ UUYP
+   - 顶部「我买到的/我卖出的/我出租的」+「出租X天，还剩X天」/「收益 ¥」→ C5
+   - 顶部「购买记录 转卖记录」/「饰品出租」+「ECO_xxx」/「¥x/天x8」/「交易成功」→ ECO
+4. 只返回 JSON 数组，不要输出 Markdown 说明或其他文字。`;
+
 function extractBalancedJsonArray(text: string): string | null {
   const start = text.indexOf('[');
   if (start < 0) return null;
@@ -548,6 +579,148 @@ export async function extractTradesFromScreenshot(params: {
     params.defaultPlatform,
     params.assets,
     params.dictionaryMap,
+  );
+}
+
+function normalizeAutoOrderType(raw: unknown, row: Record<string, unknown>): ScreenshotOrderKind {
+  const s = String(raw ?? '').trim().toUpperCase();
+  if (s === 'BUY' || s.includes('购') || s.includes('买单') || s.includes('PURCHASE')) {
+    return 'BUY';
+  }
+  if (s === 'SELL' || s.includes('卖') || s.includes('售') || s.includes('SALE')) {
+    return 'SELL';
+  }
+  if (s === 'RENTAL' || s === 'LEASE' || s.includes('租')) {
+    return 'RENTAL';
+  }
+  if (row.leaseDays !== undefined || row.totalRentYuan !== undefined || row.dailyRentYuan !== undefined) {
+    return 'RENTAL';
+  }
+  return 'BUY';
+}
+
+export function parseVlmAutoJsonResponse(
+  rawText: string,
+  defaultPlatform: TradingPlatformCode,
+  assets: AssetRecord[],
+  dictionaryMap: Record<string, ItemDictionaryRecord>,
+  platformOverride?: TradingPlatformCode | null,
+): {
+  rentals: RecognizedRentalDraft[];
+  trades: RecognizedTradeDraft[];
+} {
+  const parsed = safeParseVlmJson(rawText);
+  const arr = Array.isArray(parsed)
+    ? parsed
+    : parsed &&
+        typeof parsed === 'object' &&
+        Array.isArray((parsed as Record<string, unknown>).orders)
+      ? ((parsed as Record<string, unknown>).orders as unknown[])
+      : [];
+
+  const rentalRows: Record<string, unknown>[] = [];
+  const buyRows: Record<string, unknown>[] = [];
+  const sellRows: Record<string, unknown>[] = [];
+
+  for (const item of arr) {
+    if (!item || typeof item !== 'object') continue;
+    const row = item as Record<string, unknown>;
+    const normalizedRow: Record<string, unknown> = {
+      ...row,
+      ...(platformOverride ? { platform: platformOverride } : {}),
+      startDate: row.startDate ?? row.date ?? row.createTime,
+      tradeDate: row.tradeDate ?? row.date ?? row.createTime,
+    };
+    const kind = normalizeAutoOrderType(
+      row.orderType ?? row.kind ?? row.type ?? row.direction,
+      normalizedRow,
+    );
+    if (kind === 'RENTAL') {
+      rentalRows.push(normalizedRow);
+    } else if (kind === 'SELL') {
+      sellRows.push(normalizedRow);
+    } else {
+      buyRows.push(normalizedRow);
+    }
+  }
+
+  const effectiveDefault = platformOverride ?? defaultPlatform;
+  const rentals =
+    rentalRows.length > 0
+      ? parseVlmRentalJsonResponse(
+          JSON.stringify(rentalRows),
+          effectiveDefault,
+          assets,
+          dictionaryMap,
+        )
+      : [];
+  const buys =
+    buyRows.length > 0
+      ? parseVlmTradeJsonResponse(
+          JSON.stringify(buyRows),
+          'BUY',
+          effectiveDefault,
+          assets,
+          dictionaryMap,
+        )
+      : [];
+  const sells =
+    sellRows.length > 0
+      ? parseVlmTradeJsonResponse(
+          JSON.stringify(sellRows),
+          'SELL',
+          effectiveDefault,
+          assets,
+          dictionaryMap,
+        )
+      : [];
+
+  return {
+    rentals,
+    trades: [...buys, ...sells],
+  };
+}
+
+export async function extractOrdersAutoFromScreenshot(params: {
+  imageBase64: string;
+  mimeType?: string;
+  config: VlmConfig;
+  apiKey: string;
+  platformOverride?: TradingPlatformCode | null;
+  assets: AssetRecord[];
+  dictionaryMap: Record<string, ItemDictionaryRecord>;
+  fetchImpl?: typeof fetch;
+  signal?: AbortSignal;
+}): Promise<{
+  rentals: RecognizedRentalDraft[];
+  trades: RecognizedTradeDraft[];
+}> {
+  const knownNames = collectKnownSkinNames(params.assets, params.dictionaryMap);
+  const platformHint = params.platformOverride
+    ? `本次截图来自平台 ${params.platformOverride}。`
+    : '请自动识别截图所属平台（BUFF / UUYP / C5 / ECO）与订单类型（BUY / SELL / RENTAL）。';
+  const userPrompt =
+    knownNames.length > 0
+      ? `${platformHint}\n请提取截图中所有已成交订单并输出 JSON 数组。用户账本中已有以下饰品名供参考对齐：\n${knownNames.join('、')}`
+      : `${platformHint}\n请提取截图中所有已成交订单并输出 JSON 数组。`;
+
+  const content = await requestVlmVisionCompletion({
+    config: params.config,
+    apiKey: params.apiKey,
+    systemPrompt: AUTO_ORDER_SYSTEM_PROMPT,
+    userPrompt,
+    imageBase64: params.imageBase64,
+    mimeType: params.mimeType,
+    fetchImpl: params.fetchImpl,
+    signal: params.signal,
+  });
+
+  return parseVlmAutoJsonResponse(
+    content,
+    params.platformOverride ?? 'UUYP',
+    params.assets,
+    params.dictionaryMap,
+    params.platformOverride,
   );
 }
 

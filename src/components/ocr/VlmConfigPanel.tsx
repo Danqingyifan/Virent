@@ -1,7 +1,15 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import {
+  normalizeVlmPreset,
   VLM_PRESETS,
   type VlmConfig,
   type VlmPresetKey,
@@ -38,165 +46,284 @@ export function VlmConfigPanel({
   connStatus,
 }: VlmConfigPanelProps) {
   const { t } = useTranslation();
-  const presetMeta = VLM_PRESETS[config.preset];
+  const [showKey, setShowKey] = useState(false);
+
+  const activeMode = normalizeVlmPreset(config.preset);
+  const modeMeta = VLM_PRESETS[activeMode];
+  const isLocal = activeMode === 'LOCAL_PC';
+  const isConfigured =
+    Boolean(config.baseUrl.trim()) &&
+    Boolean(config.model.trim()) &&
+    (!modeMeta.requiresApiKey || Boolean(apiKey.trim()));
 
   return (
     <View style={styles.card}>
-      <Pressable style={styles.cardHeaderRow} onPress={onToggleExpanded}>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.cardTitle}>
-            {t(copy.configSection, t(presetMeta.label))}
-          </Text>
-          <Text style={styles.cardSub}>
-            {apiKey
-              ? t(copy.keySaved)
-              : !presetMeta.requiresApiKey
-                ? t(copy.keylessActive, config.baseUrl)
-                : t(copy.supportedServices)}
+      <Pressable style={styles.headerRow} onPress={onToggleExpanded}>
+        <View style={styles.headerIconBadge}>
+          <Ionicons
+            name={isLocal ? 'desktop-outline' : 'cloud-outline'}
+            size={18}
+            color={COLORS.accent}
+          />
+        </View>
+        <View style={styles.headerBody}>
+          <View style={styles.headerTitleLine}>
+            <Text style={styles.cardTitle}>{t(copy.vlmSettingsTitle)}</Text>
+            <View
+              style={[
+                styles.statusBadge,
+                isConfigured ? styles.statusBadgeReady : styles.statusBadgeIdle,
+              ]}
+            >
+              <View
+                style={[
+                  styles.statusDot,
+                  {
+                    backgroundColor: isConfigured
+                      ? COLORS.green
+                      : COLORS.textMuted,
+                  },
+                ]}
+              />
+              <Text
+                style={[
+                  styles.statusBadgeText,
+                  isConfigured && { color: COLORS.green },
+                ]}
+              >
+                {isConfigured ? t(copy.vlmStatusReady) : t(copy.vlmStatusSetup)}
+              </Text>
+            </View>
+          </View>
+          <Text style={styles.cardSub} numberOfLines={1}>
+            {isConfigured
+              ? `${t(modeMeta.label)} · ${config.model.trim()}`
+              : t(copy.supportedServices)}
           </Text>
         </View>
         <Ionicons
           name={configExpanded ? 'chevron-up' : 'chevron-down'}
           size={18}
-          color={COLORS.textSecondary}
+          color={COLORS.textMuted}
         />
       </Pressable>
 
       {configExpanded ? (
-        <View style={{ gap: 10, marginTop: 10 }}>
-          {/* Invariant: clicking any preset MUST keep configExpanded open */}
-          <View style={styles.chipRow}>
+        <View style={styles.body}>
+          <View style={styles.divider} />
+
+          {/* Clean 2-mode segmented toggle: Cloud API vs Local PC */}
+          <View style={styles.modeSegment}>
             {(
-              ['GEMINI', 'QWEN', 'LOCAL_PC', 'OPENAI_COMPAT'] as VlmPresetKey[]
-            ).map((key) => (
-              <Pressable
-                key={key}
-                onPress={() => onApplyPreset(key)}
-                style={[styles.chip, config.preset === key && styles.chipActive]}
-              >
-                <Text
+              [
+                {
+                  key: 'OPENAI_COMPAT' as VlmPresetKey,
+                  icon: 'cloud-outline' as const,
+                },
+                {
+                  key: 'LOCAL_PC' as VlmPresetKey,
+                  icon: 'desktop-outline' as const,
+                },
+              ]
+            ).map((item) => {
+              const selected = activeMode === item.key;
+              return (
+                <Pressable
+                  key={item.key}
+                  onPress={() => onApplyPreset(item.key)}
                   style={[
-                    styles.chipText,
-                    config.preset === key && styles.chipTextActive,
+                    styles.modePill,
+                    selected && styles.modePillActive,
                   ]}
                 >
-                  {t(VLM_PRESETS[key].label)}
-                </Text>
-              </Pressable>
-            ))}
+                  <Ionicons
+                    name={item.icon}
+                    size={14}
+                    color={selected ? COLORS.textPrimary : COLORS.textMuted}
+                  />
+                  <Text
+                    style={[
+                      styles.modePillText,
+                      selected && styles.modePillTextActive,
+                    ]}
+                  >
+                    {t(VLM_PRESETS[item.key].label)}
+                  </Text>
+                </Pressable>
+              );
+            })}
           </View>
-          <Text style={styles.hintText}>{t(presetMeta.hint)}</Text>
-          {config.preset === 'LOCAL_PC' ? (
-            <View style={styles.chipRow}>
-              <Pressable
-                style={styles.chip}
-                onPress={() =>
-                  setConfig((c) => ({
-                    ...c,
-                    baseUrl: 'http://192.168.1.100:11434/v1/chat/completions',
-                    model: c.model || 'qwen2.5vl:7b',
-                  }))
+
+          <View style={styles.helperBanner}>
+            <Ionicons
+              name="information-circle-outline"
+              size={15}
+              color={COLORS.textSecondary}
+              style={{ marginTop: 1 }}
+            />
+            <Text style={styles.helperText}>{t(modeMeta.hint)}</Text>
+          </View>
+
+          {/* Endpoint URL */}
+          <View style={styles.fieldGroup}>
+            <View style={styles.fieldLabelRow}>
+              <Text style={styles.label}>{t(copy.endpoint)}</Text>
+              <Text style={styles.fieldTagRequired}>{t(copy.tagRequired)}</Text>
+            </View>
+            <TextInput
+              value={config.baseUrl}
+              onChangeText={(v) => setConfig((c) => ({ ...c, baseUrl: v }))}
+              placeholder={
+                isLocal
+                  ? t(copy.endpointLocalPlaceholder)
+                  : t(copy.endpointCloudPlaceholder)
+              }
+              placeholderTextColor={COLORS.textMuted}
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="url"
+              style={styles.input}
+            />
+          </View>
+
+          {/* Model Name */}
+          <View style={styles.fieldGroup}>
+            <View style={styles.fieldLabelRow}>
+              <Text style={styles.label}>{t(copy.model)}</Text>
+              <Text style={styles.fieldTagRequired}>{t(copy.tagRequired)}</Text>
+            </View>
+            <TextInput
+              value={config.model}
+              onChangeText={(v) => setConfig((c) => ({ ...c, model: v }))}
+              placeholder={
+                isLocal
+                  ? t(copy.modelLocalPlaceholder)
+                  : t(copy.modelCloudPlaceholder)
+              }
+              placeholderTextColor={COLORS.textMuted}
+              autoCapitalize="none"
+              autoCorrect={false}
+              style={styles.input}
+            />
+          </View>
+
+          {/* API Key */}
+          <View style={styles.fieldGroup}>
+            <View style={styles.fieldLabelRow}>
+              <Text style={styles.label}>{t(copy.apiKeyLabel)}</Text>
+              <Text
+                style={
+                  modeMeta.requiresApiKey
+                    ? styles.fieldTagRequired
+                    : styles.fieldTagOptional
                 }
               >
-                <Text style={styles.chipText}>{t(copy.quickFillLocal)}</Text>
-              </Pressable>
-              <Pressable
-                style={styles.chip}
-                onPress={() =>
-                  setConfig((c) => ({
-                    ...c,
-                    baseUrl: 'http://100.x.y.z:11434/v1/chat/completions',
-                    model: c.model || 'qwen2.5vl:7b',
-                  }))
+                {modeMeta.requiresApiKey
+                  ? t(copy.tagRequired)
+                  : t(copy.tagOptional)}
+              </Text>
+            </View>
+            <View style={styles.secretInputWrap}>
+              <TextInput
+                value={apiKey}
+                onChangeText={onChangeApiKey}
+                placeholder={
+                  modeMeta.requiresApiKey
+                    ? t(copy.hostedKeyExample)
+                    : t(copy.optionalKeyHint)
                 }
+                placeholderTextColor={COLORS.textMuted}
+                secureTextEntry={!showKey}
+                autoCapitalize="none"
+                autoCorrect={false}
+                style={styles.secretInput}
+              />
+              <Pressable
+                onPress={() => setShowKey((v) => !v)}
+                hitSlop={10}
+                style={styles.eyeBtn}
+                accessibilityRole="button"
+                accessibilityLabel={showKey ? 'Hide API key' : 'Show API key'}
               >
-                <Text style={styles.chipText}>{t(copy.quickFillTailscale)}</Text>
+                <Ionicons
+                  name={showKey ? 'eye-off-outline' : 'eye-outline'}
+                  size={17}
+                  color={COLORS.textMuted}
+                />
               </Pressable>
             </View>
-          ) : null}
+            <Text style={styles.vaultNote}>
+              <Ionicons
+                name="lock-closed-outline"
+                size={11}
+                color={COLORS.textMuted}
+              />{' '}
+              {t(copy.vaultNote)}
+            </Text>
+          </View>
 
-          <Text style={styles.label}>
-            {presetMeta.requiresApiKey ? t(copy.requiredKey) : t(copy.optionalKey)}
-          </Text>
-          <TextInput
-            value={apiKey}
-            onChangeText={onChangeApiKey}
-            placeholder={
-              presetMeta.requiresApiKey
-                ? t(copy.hostedKeyExample)
-                : t(copy.optionalKeyHint)
-            }
-            placeholderTextColor={COLORS.textMuted}
-            secureTextEntry
-            style={styles.input}
-          />
-
-          <Text style={styles.label}>{t(copy.endpoint)}</Text>
-          <TextInput
-            value={config.baseUrl}
-            onChangeText={(v) =>
-              setConfig((c) => {
-                const trimmed = v.trim();
-                const isOfficialGemini = trimmed === VLM_PRESETS.GEMINI.baseUrl;
-                const isOfficialQwen = trimmed === VLM_PRESETS.QWEN.baseUrl;
-                const nextPreset: VlmPresetKey = isOfficialGemini
-                  ? 'GEMINI'
-                  : isOfficialQwen
-                    ? 'QWEN'
-                    : c.preset === 'GEMINI' || c.preset === 'QWEN'
-                      ? 'LOCAL_PC'
-                      : c.preset;
-                return { ...c, preset: nextPreset, baseUrl: v };
-              })
-            }
-            placeholder={t(copy.endpointExample)}
-            placeholderTextColor={COLORS.textMuted}
-            autoCapitalize="none"
-            autoCorrect={false}
-            style={styles.input}
-          />
-
-          <Text style={styles.label}>{t(copy.model)}</Text>
-          <TextInput
-            value={config.model}
-            onChangeText={(v) => setConfig((c) => ({ ...c, model: v }))}
-            placeholder={t(copy.modelExample)}
-            placeholderTextColor={COLORS.textMuted}
-            autoCapitalize="none"
-            autoCorrect={false}
-            style={styles.input}
-          />
-
-          <View style={{ flexDirection: 'row', gap: 8 }}>
+          {/* Action Buttons */}
+          <View style={styles.actionRow}>
             <Pressable
-              style={[styles.secondaryBtn, { flex: 1 }]}
+              style={({ pressed }) => [
+                styles.ghostBtn,
+                pressed && { opacity: 0.75 },
+                isTestingConn && { opacity: 0.65 },
+              ]}
               disabled={isTestingConn}
               onPress={onTestConnection}
             >
-              <Text style={styles.secondaryBtnText}>
+              {isTestingConn ? (
+                <ActivityIndicator size="small" color={COLORS.textPrimary} />
+              ) : (
+                <Ionicons
+                  name="pulse-outline"
+                  size={15}
+                  color={COLORS.textPrimary}
+                />
+              )}
+              <Text style={styles.ghostBtnText}>
                 {isTestingConn ? t(copy.testing) : t(copy.testConnection)}
               </Text>
             </Pressable>
+
             <Pressable
-              style={[styles.secondaryBtn, { flex: 1, borderColor: COLORS.accent }]}
+              style={({ pressed }) => [
+                styles.saveBtn,
+                pressed && { opacity: 0.85 },
+              ]}
               onPress={onSaveConfig}
             >
-              <Text style={[styles.secondaryBtnText, { color: COLORS.accent }]}>
-                {t(copy.saveConfig)}
-              </Text>
+              <Ionicons name="checkmark" size={16} color="#09090B" />
+              <Text style={styles.saveBtnText}>{t(copy.saveConfig)}</Text>
             </Pressable>
           </View>
 
           {connStatus ? (
-            <Text
+            <View
               style={[
-                styles.hintText,
-                { color: connStatus.ok ? COLORS.green : COLORS.red },
+                styles.connBanner,
+                connStatus.ok ? styles.connBannerOk : styles.connBannerErr,
               ]}
             >
-              {connStatus.ok ? '✓ ' : '✗ '}
-              {connStatus.text}
-            </Text>
+              <Ionicons
+                name={
+                  connStatus.ok
+                    ? 'checkmark-circle-outline'
+                    : 'alert-circle-outline'
+                }
+                size={15}
+                color={connStatus.ok ? COLORS.green : COLORS.red}
+              />
+              <Text
+                style={[
+                  styles.connBannerText,
+                  { color: connStatus.ok ? COLORS.green : COLORS.red },
+                ]}
+              >
+                {connStatus.text}
+              </Text>
+            </View>
           ) : null}
         </View>
       ) : null}
@@ -211,12 +338,30 @@ const styles = StyleSheet.create({
     padding: SPACING.md,
     borderWidth: 1,
     borderColor: COLORS.border,
-    gap: 10,
   },
-  cardHeaderRow: {
+  headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: 12,
+  },
+  headerIconBadge: {
+    width: 38,
+    height: 38,
+    borderRadius: 11,
+    backgroundColor: COLORS.accentSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  headerBody: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  headerTitleLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
     gap: 8,
   },
   cardTitle: {
@@ -224,58 +369,209 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '700',
   },
+  statusBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  statusBadgeReady: {
+    backgroundColor: 'rgba(16, 185, 129, 0.12)',
+    borderColor: 'rgba(16, 185, 129, 0.35)',
+  },
+  statusBadgeIdle: {
+    backgroundColor: COLORS.surfaceSoft,
+    borderColor: COLORS.border,
+  },
+  statusDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
+  statusBadgeText: {
+    color: COLORS.textMuted,
+    fontSize: 10.5,
+    fontWeight: '600',
+  },
   cardSub: {
     color: COLORS.textSecondary,
     fontSize: 12,
-    lineHeight: 17,
   },
-  hintText: {
-    color: COLORS.accent,
-    fontSize: 11,
-    lineHeight: 16,
+  body: {
+    gap: 12,
+    marginTop: 12,
+  },
+  divider: {
+    height: 1,
+    backgroundColor: COLORS.border,
+  },
+  modeSegment: {
+    flexDirection: 'row',
+    gap: 6,
+    padding: 4,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.bg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  modePill: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 9,
+    paddingHorizontal: 10,
+    borderRadius: RADIUS.sm,
+  },
+  modePillActive: {
+    backgroundColor: COLORS.surfaceElevated,
+    borderWidth: 1,
+    borderColor: COLORS.borderActive,
+  },
+  modePillText: {
+    color: COLORS.textMuted,
+    fontSize: 12.5,
+    fontWeight: '600',
+  },
+  modePillTextActive: {
+    color: COLORS.textPrimary,
+    fontWeight: '700',
+  },
+  helperBanner: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 7,
+    backgroundColor: COLORS.surfaceSoft,
+    borderRadius: RADIUS.sm,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  helperText: {
+    flex: 1,
+    color: COLORS.textSecondary,
+    fontSize: 11.5,
+    lineHeight: 16.5,
+  },
+  fieldGroup: {
+    gap: 6,
+  },
+  fieldLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
   },
   label: {
-    color: COLORS.textSecondary,
-    fontSize: 12,
-    marginTop: 2,
+    color: COLORS.textPrimary,
+    fontSize: 12.5,
+    fontWeight: '600',
+  },
+  fieldTagRequired: {
+    color: COLORS.textMuted,
+    fontSize: 10.5,
+    fontWeight: '600',
+  },
+  fieldTagOptional: {
+    color: COLORS.textMuted,
+    fontSize: 10.5,
+    fontWeight: '500',
   },
   input: {
-    backgroundColor: COLORS.surfaceSoft,
+    backgroundColor: COLORS.bg,
     borderWidth: 1,
     borderColor: COLORS.border,
     borderRadius: RADIUS.sm,
     paddingHorizontal: 12,
-    paddingVertical: 9,
+    paddingVertical: 10,
     color: COLORS.textPrimary,
     fontSize: 13,
   },
-  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: {
-    paddingHorizontal: 11,
-    paddingVertical: 6,
-    borderRadius: RADIUS.sm,
-    backgroundColor: COLORS.surfaceSoft,
+  secretInputWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: COLORS.bg,
     borderWidth: 1,
     borderColor: COLORS.border,
+    borderRadius: RADIUS.sm,
+    paddingLeft: 12,
+    paddingRight: 6,
   },
-  chipActive: {
-    backgroundColor: 'rgba(56, 189, 248, 0.16)',
-    borderColor: COLORS.accent,
+  secretInput: {
+    flex: 1,
+    paddingVertical: 10,
+    color: COLORS.textPrimary,
+    fontSize: 13,
   },
-  chipText: { color: COLORS.textSecondary, fontSize: 12, fontWeight: '600' },
-  chipTextActive: { color: COLORS.accent },
-  secondaryBtn: {
+  eyeBtn: {
+    padding: 6,
+  },
+  vaultNote: {
+    color: COLORS.textMuted,
+    fontSize: 11,
+  },
+  actionRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 2,
+  },
+  ghostBtn: {
+    flex: 1,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 6,
     backgroundColor: COLORS.surfaceElevated,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: RADIUS.sm,
-    paddingVertical: 10,
+    borderColor: COLORS.borderActive,
+    borderRadius: RADIUS.md,
+    paddingVertical: 11,
   },
-  secondaryBtnText: {
+  ghostBtnText: {
     color: COLORS.textPrimary,
     fontSize: 13,
     fontWeight: '600',
+  },
+  saveBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    backgroundColor: COLORS.accent,
+    borderRadius: RADIUS.md,
+    paddingVertical: 11,
+  },
+  saveBtnText: {
+    color: '#09090B',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  connBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: RADIUS.sm,
+    borderWidth: 1,
+  },
+  connBannerOk: {
+    backgroundColor: 'rgba(16, 185, 129, 0.1)',
+    borderColor: 'rgba(16, 185, 129, 0.35)',
+  },
+  connBannerErr: {
+    backgroundColor: 'rgba(239, 68, 68, 0.1)',
+    borderColor: 'rgba(239, 68, 68, 0.35)',
+  },
+  connBannerText: {
+    flex: 1,
+    fontSize: 12,
+    lineHeight: 17,
   },
 });

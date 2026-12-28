@@ -27,6 +27,7 @@ import {
   buildSyncBatchesFromTradeDrafts,
   deduplicateAndFlagRentalDrafts,
   deduplicateAndFlagTradeDrafts,
+  extractOrdersAutoFromScreenshot,
   extractRentalsFromScreenshot,
   extractTradesFromScreenshot,
   type RecognizedRentalDraft,
@@ -34,6 +35,7 @@ import {
   type ScreenshotOrderKind,
 } from '@/adapters/ocr/screenshotOrderParser';
 import {
+  normalizeVlmPreset,
   testVlmEndpointConnection,
   VLM_PRESETS,
   type VlmConfig,
@@ -120,26 +122,34 @@ function saveVlmPresetProfile(cfg: VlmConfig): void {
   saveAppSetting('vlm_provider_config', JSON.stringify(cfg));
 }
 
+const LEGACY_PRESET_URLS = new Set([
+  'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
+  'https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions',
+  'https://api.openai.com/v1/chat/completions',
+  'http://192.168.1.100:11434/v1/chat/completions',
+]);
+
 function loadSavedVlmConfig(): VlmConfig {
   try {
     const raw = loadAppSetting('vlm_provider_config');
     if (raw) {
-      const parsed = JSON.parse(raw) as Partial<VlmConfig>;
-      if (parsed.baseUrl && parsed.model) {
-        return {
-          preset: parsed.preset ?? 'GEMINI',
-          baseUrl: parsed.baseUrl,
-          model: parsed.model,
-        };
+      const parsed = JSON.parse(raw) as Partial<VlmConfig> & { preset?: string };
+      const preset = normalizeVlmPreset(parsed.preset);
+      const baseUrl = typeof parsed.baseUrl === 'string' ? parsed.baseUrl.trim() : '';
+      const model = typeof parsed.model === 'string' ? parsed.model.trim() : '';
+      // Keep user's saved endpoint/model; clear unconfigured legacy auto-filled defaults
+      if (baseUrl && model) {
+        return { preset, baseUrl, model };
       }
+      return { preset, baseUrl, model };
     }
   } catch {
     // ignore
   }
   return {
-    preset: 'GEMINI',
-    baseUrl: VLM_PRESETS.GEMINI.baseUrl,
-    model: VLM_PRESETS.GEMINI.model,
+    preset: 'OPENAI_COMPAT',
+    baseUrl: '',
+    model: '',
   };
 }
 
@@ -247,7 +257,7 @@ export default function ImportScreenshotScreen() {
     }
   }, [drafts, tradeDrafts]);
 
-  const presetMeta = VLM_PRESETS[config.preset] ?? VLM_PRESETS.OPENAI_COMPAT;
+  const presetMeta = VLM_PRESETS[normalizeVlmPreset(config.preset)];
 
   useEffect(() => {
     let cancelled = false;
@@ -255,14 +265,23 @@ export default function ImportScreenshotScreen() {
       const savedKey = await getVaultSecret('cred_vlm_api_key');
       if (cancelled) return;
       const initialCfg = initialConfigRef.current;
+      const normalizedPreset = normalizeVlmPreset(initialCfg.preset);
       if (savedKey) {
         setApiKey(savedKey);
-        setConfigExpanded(false);
-      } else if (
-        !VLM_PRESETS[initialCfg.preset]?.requiresApiKey &&
-        initialCfg.baseUrl
-      ) {
-        setConfigExpanded(false);
+        if (initialCfg.baseUrl && initialCfg.model) {
+          setConfigExpanded(false);
+        }
+      } else {
+        // If no key was ever saved and config still holds an old unedited vendor preset, clear it cleanly
+        if (LEGACY_PRESET_URLS.has(initialCfg.baseUrl.trim())) {
+          setConfig({ preset: normalizedPreset, baseUrl: '', model: '' });
+        } else if (
+          !VLM_PRESETS[normalizedPreset].requiresApiKey &&
+          initialCfg.baseUrl &&
+          initialCfg.model
+        ) {
+          setConfigExpanded(false);
+        }
       }
     })();
     return () => {
@@ -283,21 +302,14 @@ export default function ImportScreenshotScreen() {
   const handleSelectEngine = (mode: OcrEngineMode) => {
     setEngineMode(mode);
     saveAppSetting(ENGINE_MODE_SETTING_KEY, mode);
-    if (mode === 'CLOUD_VLM' && kindMode === 'AUTO') {
-      setKindMode('RENTAL');
-    }
-    if (mode === 'CLOUD_VLM' && platformMode === 'AUTO') {
-      setPlatformMode('UUYP');
-    }
   };
 
   const applyPreset = (preset: VlmPresetKey) => {
     const saved = loadSavedVlmProfiles()[preset];
-    const p = VLM_PRESETS[preset];
     setConfig({
       preset,
-      baseUrl: saved?.baseUrl || p.baseUrl,
-      model: saved?.model || p.model,
+      baseUrl: saved?.baseUrl && !LEGACY_PRESET_URLS.has(saved.baseUrl) ? saved.baseUrl : '',
+      model: saved?.baseUrl && !LEGACY_PRESET_URLS.has(saved.baseUrl) ? (saved.model ?? '') : '',
     });
     setConnStatus(null);
   };
@@ -450,10 +462,9 @@ export default function ImportScreenshotScreen() {
         }
         const approxKb = Math.round((img.base64.length * 3) / 4 / 1024);
         const maxSec = Math.round(presetMeta.timeoutMs / 1000);
-        const currentKind: ScreenshotOrderKind =
-          kindMode === 'AUTO' ? 'RENTAL' : kindMode;
-        const fallbackPlat: TradingPlatformCode =
-          platformMode === 'AUTO' ? 'UUYP' : platformMode;
+        const explicitPlatform: TradingPlatformCode | null =
+          platformMode === 'AUTO' ? null : platformMode;
+        const fallbackPlat: TradingPlatformCode = explicitPlatform ?? 'UUYP';
 
         setProgressText(
           t(copy.recognizingStart, i + 1, total, dimLabel, approxKb, maxSec),
@@ -467,7 +478,24 @@ export default function ImportScreenshotScreen() {
         }, 1000);
 
         try {
-          if (currentKind === 'RENTAL') {
+          if (kindMode === 'AUTO') {
+            const autoRes = await extractOrdersAutoFromScreenshot({
+              imageBase64: img.base64,
+              mimeType: img.mimeType ?? 'image/jpeg',
+              config,
+              apiKey: cleanKey,
+              platformOverride: explicitPlatform,
+              assets,
+              dictionaryMap,
+              signal: abortController.signal,
+            });
+            rawNewRentals.push(
+              ...autoRes.rentals.map((it) => ({ ...it, sourceImageUri: img.uri })),
+            );
+            rawNewTrades.push(
+              ...autoRes.trades.map((it) => ({ ...it, sourceImageUri: img.uri })),
+            );
+          } else if (kindMode === 'RENTAL') {
             const items = await extractRentalsFromScreenshot({
               imageBase64: img.base64,
               mimeType: img.mimeType ?? 'image/jpeg',
@@ -485,7 +513,7 @@ export default function ImportScreenshotScreen() {
             const items = await extractTradesFromScreenshot({
               imageBase64: img.base64,
               mimeType: img.mimeType ?? 'image/jpeg',
-              direction: currentKind,
+              direction: kindMode,
               config,
               apiKey: cleanKey,
               defaultPlatform: fallbackPlat,
@@ -548,7 +576,13 @@ export default function ImportScreenshotScreen() {
       if (addedTotal > 0) {
         const suffix =
           filteredTotal > 0 ? t(copy.localSkippedSuffix, filteredTotal) : '';
-        setProgressText(t(copy.localRecognizeSummary, addedTotal, suffix));
+        setProgressText(
+          t(
+            isLocal ? copy.localRecognizeSummary : copy.vlmRecognizeSummary,
+            addedTotal,
+            suffix,
+          ),
+        );
       } else {
         setProgressText(
           errors.length > 0 ? errors[0] : t(copy.noRecognizedAny),
@@ -868,18 +902,13 @@ export default function ImportScreenshotScreen() {
 
           <Text style={styles.label}>{t(copy.orderKindLabel)}</Text>
           <View style={styles.chipRow}>
-            {(engineMode === 'LOCAL_OCR'
-              ? ([
-                  { key: 'AUTO', label: t(copy.autoDetect) },
-                  { key: 'RENTAL', label: t(copy.kindRental) },
-                  { key: 'BUY', label: t(copy.kindBuy) },
-                  { key: 'SELL', label: t(copy.kindSell) },
-                ] as { key: AutoOrOrderKind; label: string }[])
-              : ([
-                  { key: 'RENTAL', label: t(copy.kindRental) },
-                  { key: 'BUY', label: t(copy.kindBuy) },
-                  { key: 'SELL', label: t(copy.kindSell) },
-                ] as { key: AutoOrOrderKind; label: string }[])
+            {(
+              [
+                { key: 'AUTO', label: t(copy.autoDetect) },
+                { key: 'RENTAL', label: t(copy.kindRental) },
+                { key: 'BUY', label: t(copy.kindBuy) },
+                { key: 'SELL', label: t(copy.kindSell) },
+              ] as { key: AutoOrOrderKind; label: string }[]
             ).map((opt) => (
               <Pressable
                 key={opt.key}
@@ -906,10 +935,7 @@ export default function ImportScreenshotScreen() {
 
           <Text style={styles.label}>{t(copy.defaultPlatform)}</Text>
           <View style={styles.chipRow}>
-            {(engineMode === 'LOCAL_OCR'
-              ? (['AUTO', ...PLATFORMS] as AutoOrPlatform[])
-              : (PLATFORMS as AutoOrPlatform[])
-            ).map((p) => (
+            {(['AUTO', ...PLATFORMS] as AutoOrPlatform[]).map((p) => (
               <Pressable
                 key={p}
                 onPress={() => setPlatformMode(p)}
