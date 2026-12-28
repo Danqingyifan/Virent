@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import {
   KeyboardAvoidingView,
@@ -10,6 +10,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { searchValveCatalog } from '@/adapters/steam/valveCatalog';
 import { formatCents } from '@/engine/finance';
 import { itemDisplayName } from '@/i18n/itemName';
 import { screenshotMessages as copy } from '@/i18n/messages/screenshot';
@@ -49,7 +50,7 @@ export function OcrAssetPickerModal({
         <View style={styles.modalCard}>
           <View style={styles.cardHeaderRow}>
             <Text style={styles.cardTitle}>{t(copy.chooseItem)}</Text>
-            <Pressable onPress={onClose}>
+            <Pressable onPress={onClose} hitSlop={8}>
               <Ionicons name="close" size={22} color={COLORS.textSecondary} />
             </Pressable>
           </View>
@@ -64,7 +65,7 @@ export function OcrAssetPickerModal({
             style={{ maxHeight: 340 }}
             keyboardShouldPersistTaps="handled"
           >
-            {filteredAssets.slice(0, 40).map((a) => {
+            {filteredAssets.slice(0, 50).map((a) => {
               const cn = itemDisplayName(
                 language,
                 dictionaryMap[a.canonicalId],
@@ -99,6 +100,144 @@ export function OcrAssetPickerModal({
   );
 }
 
+interface OcrCatalogPickerModalProps {
+  visible: boolean;
+  onClose: () => void;
+  query: string;
+  onChangeQuery: (value: string) => void;
+  dictionary: ItemDictionaryRecord[];
+  onSelectStandard: (choice: {
+    cnName: string;
+    marketHashName: string | null;
+  }) => void;
+}
+
+export function OcrCatalogPickerModal({
+  visible,
+  onClose,
+  query,
+  onChangeQuery,
+  dictionary,
+  onSelectStandard,
+}: OcrCatalogPickerModalProps) {
+  const { language, t } = useTranslation();
+
+  const matches = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const out: { key: string; cnName: string; marketHashName: string; fromLocal: boolean }[] = [];
+    const seen = new Set<string>();
+
+    for (let i = 0; i < dictionary.length; i++) {
+      const d = dictionary[i];
+      if (
+        q &&
+        !d.cnName.toLowerCase().includes(q) &&
+        !d.marketHashName.toLowerCase().includes(q)
+      ) {
+        continue;
+      }
+      if (seen.has(d.marketHashName)) continue;
+      seen.add(d.marketHashName);
+      out.push({
+        key: `loc-${d.canonicalId}`,
+        cnName: d.cnName,
+        marketHashName: d.marketHashName,
+        fromLocal: true,
+      });
+      if (out.length >= 20) break;
+    }
+
+    if (q.length >= 1) {
+      const valveHits = searchValveCatalog(q, 25);
+      for (let i = 0; i < valveHits.length; i++) {
+        const row = valveHits[i];
+        if (seen.has(row.nameEn)) continue;
+        seen.add(row.nameEn);
+        out.push({
+          key: `val-${row.nameEn}`,
+          cnName: row.nameZh,
+          marketHashName: row.nameEn,
+          fromLocal: false,
+        });
+      }
+    }
+
+    return out.slice(0, 40);
+  }, [dictionary, query]);
+
+  const trimmedQuery = query.trim();
+
+  return (
+    <Modal
+      visible={visible}
+      transparent
+      animationType="slide"
+      onRequestClose={onClose}
+    >
+      <KeyboardAvoidingView style={styles.modalBackdrop} behavior="padding">
+        <View style={styles.modalCard}>
+          <View style={styles.cardHeaderRow}>
+            <Text style={styles.cardTitle}>{t(copy.chooseCatalogItem)}</Text>
+            <Pressable onPress={onClose} hitSlop={8}>
+              <Ionicons name="close" size={22} color={COLORS.textSecondary} />
+            </Pressable>
+          </View>
+          <TextInput
+            value={query}
+            onChangeText={onChangeQuery}
+            placeholder={t(copy.searchCatalogHint)}
+            placeholderTextColor={COLORS.textMuted}
+            style={[styles.input, { marginVertical: 10 }]}
+          />
+          {trimmedQuery.length > 0 ? (
+            <Pressable
+              style={styles.customNameBtn}
+              onPress={() =>
+                onSelectStandard({
+                  cnName: trimmedQuery,
+                  marketHashName: null,
+                })
+              }
+            >
+              <Ionicons name="create-outline" size={15} color={COLORS.textSecondary} />
+              <Text style={styles.customNameText} numberOfLines={1}>
+                {t(copy.useCustomName, trimmedQuery)}
+              </Text>
+            </Pressable>
+          ) : null}
+          <ScrollView
+            style={{ maxHeight: 320 }}
+            keyboardShouldPersistTaps="handled"
+          >
+            {matches.map((m) => (
+              <Pressable
+                key={m.key}
+                style={styles.pickRow}
+                onPress={() =>
+                  onSelectStandard({
+                    cnName: m.cnName,
+                    marketHashName: m.marketHashName,
+                  })
+                }
+              >
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.pickTitle} numberOfLines={1}>
+                    {language === 'en' ? m.marketHashName : m.cnName}
+                  </Text>
+                  <Text style={styles.pickSub} numberOfLines={1}>
+                    {language === 'en' ? m.cnName : m.marketHashName}
+                  </Text>
+                </View>
+                <Text style={styles.pickAction}>{t(copy.select)}</Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
 const styles = StyleSheet.create({
   cardHeaderRow: {
     flexDirection: 'row',
@@ -120,6 +259,24 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
     color: COLORS.textPrimary,
     fontSize: 13,
+  },
+  customNameBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    marginBottom: 6,
+    borderRadius: RADIUS.sm,
+    backgroundColor: COLORS.surfaceSoft,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  customNameText: {
+    flex: 1,
+    color: COLORS.textSecondary,
+    fontSize: 12,
+    fontWeight: '600',
   },
   modalBackdrop: {
     flex: 1,

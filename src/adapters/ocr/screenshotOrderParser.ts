@@ -1,10 +1,19 @@
 import { requestVlmVisionCompletion, type VlmConfig } from '@/infra/ai/vlmClient';
+import { sha256Hex } from '@/infra/crypto/sha256';
 import type { PlatformSyncBatch } from '@/engine/syncIngestor';
 import type { UnifiedTradeOrderDTO } from '@/adapters/platforms/types';
+import { resolveValveCatalogName } from '@/adapters/steam/valveCatalog';
+import {
+  DEFAULT_FEE_CONFIG,
+  getSellFeeRateForPlatform,
+} from '@/engine/platformFees';
 import {
   AssetRecord,
+  FeeConfig,
   ItemDictionaryRecord,
+  RentalOrderRecord,
   RentalStatus,
+  TradeOrderRecord,
   TradingPlatformCode,
 } from '@/types/domain';
 import { yuanToCents } from '@/engine/finance';
@@ -16,26 +25,41 @@ export interface RecognizedTradeDraft {
   id: string;
   direction: 'BUY' | 'SELL';
   skinName: string;
+  canonicalMarketHashName?: string | null;
+  canonicalCnName?: string | null;
   platform: TradingPlatformCode;
   priceCents: number;
+  /** When true on SELL orders, automatically deducts configured platform sell fee */
+  applyPlatformFee?: boolean;
   tradeDateStr: string; // YYYY-MM-DD
   wearHint?: string | null;
   matchedAssetId: string | null;
+  sourceImageUri?: string | null;
+  possibleDuplicate?: boolean;
   selected: boolean;
 }
 
 export interface RecognizedRentalDraft {
   id: string;
   skinName: string;
+  canonicalMarketHashName?: string | null;
+  canonicalCnName?: string | null;
   platform: TradingPlatformCode;
   status: RentalStatus;
   leaseDays: number;
-  /** Net rent in cents (or gross if fee not shown separately) */
+  /** Displayed rent amount in cents (gross or net depending on `applyPlatformFee`) */
   netRentCents: number;
+  grossRentCents?: number;
   dailyRentCents: number;
+  depositCents?: number;
+  /** When true, deducts configured platform rental fee on commit */
+  applyPlatformFee?: boolean;
+  isSubleased?: boolean;
   startDateStr: string; // YYYY-MM-DD
   wearHint?: string | null;
   matchedAssetId: string | null;
+  sourceImageUri?: string | null;
+  possibleDuplicate?: boolean;
   selected: boolean;
 }
 
@@ -207,18 +231,58 @@ function collectKnownSkinNames(
   ).slice(0, 40);
 }
 
+function normalizeCompactKey(str: string): string {
+  return str
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[（()）|★™\-_·\s]+/g, '');
+}
+
+/**
+ * Resolves a recognized marketplace skin name to a canonical standard item
+ * from the user's local dictionary or the bundled 17,000+ Valve catalog.
+ */
+export function resolveStandardSkinName(
+  skinName: string,
+  dictionary?: readonly ItemDictionaryRecord[],
+): { marketHashName: string; cnName: string } | null {
+  const trimmed = skinName.trim();
+  if (!trimmed) return null;
+
+  // 1. Check local dictionary first (exact or normalized match)
+  if (dictionary && dictionary.length > 0) {
+    const target = normalizeCompactKey(trimmed);
+    for (let i = 0; i < dictionary.length; i++) {
+      const d = dictionary[i];
+      if (
+        (d.cnName && normalizeCompactKey(d.cnName) === target) ||
+        (d.marketHashName && normalizeCompactKey(d.marketHashName) === target)
+      ) {
+        return { marketHashName: d.marketHashName, cnName: d.cnName };
+      }
+    }
+  }
+
+  // 2. Check bundled Valve 17,000+ official item catalog
+  return resolveValveCatalogName(trimmed);
+}
+
 /**
  * Fuzzy-matches an OCR-recognized skin name (and optional wear hint) to the best
- * asset in the user's local ledger.
+ * asset in the user's local ledger. Exact float matches (< 0.0005) win decisively.
  */
 export function matchRecognizedSkinToAsset(
   skinName: string,
   wearHint: string | null | undefined,
   assets: AssetRecord[],
   dictionaryMap: Record<string, ItemDictionaryRecord>,
+  canonicalMarketHashName?: string | null,
 ): string | null {
   if (!skinName.trim() || assets.length === 0) return null;
-  const queryNorm = skinName.toLowerCase().replace(/\s+/g, '');
+  const queryNorm = normalizeCompactKey(skinName);
+  const canonHashNorm = canonicalMarketHashName
+    ? normalizeCompactKey(canonicalMarketHashName)
+    : '';
   const queryTokens = tokenizeName(skinName);
   const wearNum = wearHint ? Number(wearHint) : NaN;
 
@@ -229,14 +293,16 @@ export function matchRecognizedSkinToAsset(
     const dict = dictionaryMap[a.canonicalId];
     const cn = (dict?.cnName ?? '').toLowerCase();
     const en = (dict?.marketHashName ?? '').toLowerCase();
-    const cnNorm = cn.replace(/\s+/g, '');
-    const enNorm = en.replace(/\s+/g, '');
+    const cnNorm = normalizeCompactKey(dict?.cnName ?? '');
+    const enNorm = normalizeCompactKey(dict?.marketHashName ?? '');
 
     let score = 0;
-    if (cnNorm && cnNorm === queryNorm) {
-      score += 80;
+    if (canonHashNorm && enNorm && enNorm === canonHashNorm) {
+      score += 95;
+    } else if (cnNorm && cnNorm === queryNorm) {
+      score += 85;
     } else if (enNorm && enNorm === queryNorm) {
-      score += 80;
+      score += 85;
     } else if (cnNorm && (cnNorm.includes(queryNorm) || queryNorm.includes(cnNorm))) {
       score += 55;
     } else if (enNorm && (enNorm.includes(queryNorm) || queryNorm.includes(enNorm))) {
@@ -254,13 +320,14 @@ export function matchRecognizedSkinToAsset(
       }
     }
 
-    if (score === 0) continue;
-
     if (Number.isFinite(wearNum) && a.paintWear !== null) {
       const diff = Math.abs(a.paintWear - wearNum);
-      if (diff < 0.001) score += 30;
+      if (diff < 0.0001) score += 120;
+      else if (diff < 0.001) score += 45;
       else if (diff < 0.01) score += 15;
     }
+
+    if (score === 0) continue;
 
     if (a.status !== 'SETTLED') score += 5;
     if (a.purchaseCostCents > 0) score += 3;
@@ -315,22 +382,29 @@ export function parseVlmRentalJsonResponse(
         : Math.max(1, Math.round(netRentCents / leaseDays));
     const wearHint =
       typeof r.wearHint === 'string' && r.wearHint.trim() ? r.wearHint.trim() : null;
+    const platform = normalizePlatform(r.platform, defaultPlatform);
+    const std = resolveStandardSkinName(skinName, Object.values(dictionaryMap));
 
     out.push({
       id: `ocr-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 6)}`,
-      skinName,
-      platform: normalizePlatform(r.platform, defaultPlatform),
+      skinName: std?.cnName ?? skinName,
+      canonicalMarketHashName: std?.marketHashName ?? null,
+      canonicalCnName: std?.cnName ?? null,
+      platform,
       status: normalizeStatus(r.status),
       leaseDays,
       netRentCents,
+      grossRentCents: netRentCents,
       dailyRentCents,
+      applyPlatformFee: platform === 'UUYP',
       startDateStr: normalizeDateStr(r.startDate ?? r.date),
       wearHint,
       matchedAssetId: matchRecognizedSkinToAsset(
-        skinName,
+        std?.cnName ?? skinName,
         wearHint,
         assets,
         dictionaryMap,
+        std?.marketHashName,
       ),
       selected: true,
     });
@@ -409,18 +483,28 @@ export function parseVlmTradeJsonResponse(
       typeof r.wearHint === 'string' && r.wearHint.trim()
         ? r.wearHint.trim()
         : null;
+    const std = resolveStandardSkinName(skinName, Object.values(dictionaryMap));
 
     out.push({
       id: `ocr-trd-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 6)}`,
       direction,
-      skinName,
+      skinName: std?.cnName ?? skinName,
+      canonicalMarketHashName: std?.marketHashName ?? null,
+      canonicalCnName: std?.cnName ?? null,
       platform: normalizePlatform(r.platform, defaultPlatform),
       priceCents,
+      applyPlatformFee: direction === 'SELL',
       tradeDateStr: normalizeDateStr(r.tradeDate ?? r.date ?? r.createTime),
       wearHint,
       matchedAssetId:
         direction === 'SELL'
-          ? matchRecognizedSkinToAsset(skinName, wearHint, assets, dictionaryMap)
+          ? matchRecognizedSkinToAsset(
+              std?.cnName ?? skinName,
+              wearHint,
+              assets,
+              dictionaryMap,
+              std?.marketHashName,
+            )
           : null,
       selected: true,
     });
@@ -474,17 +558,145 @@ function dateStrToSec(dateStr: string): number {
   return Number.isFinite(ms) ? Math.floor(ms / 1000) : Math.floor(Date.now() / 1000);
 }
 
+function tradeDraftDedupKey(d: Pick<RecognizedTradeDraft, 'direction' | 'platform' | 'tradeDateStr' | 'priceCents' | 'wearHint' | 'skinName' | 'canonicalMarketHashName'>): string {
+  const itemKey = d.wearHint
+    ? d.wearHint.slice(0, 8)
+    : normalizeCompactKey(d.canonicalMarketHashName ?? d.skinName);
+  return `${d.direction}|${d.platform}|${d.tradeDateStr}|${d.priceCents}|${itemKey}`;
+}
+
+function rentalDraftDedupKey(d: Pick<RecognizedRentalDraft, 'platform' | 'startDateStr' | 'leaseDays' | 'netRentCents' | 'wearHint' | 'skinName' | 'canonicalMarketHashName'>): string {
+  const itemKey = d.wearHint
+    ? d.wearHint.slice(0, 8)
+    : normalizeCompactKey(d.canonicalMarketHashName ?? d.skinName);
+  return `${d.platform}|${d.startDateStr}|${d.leaseDays}|${d.netRentCents}|${itemKey}`;
+}
+
+function sameSkinOrAsset(
+  draft: { matchedAssetId: string | null; skinName: string; canonicalMarketHashName?: string | null },
+  order: { assetId: string | null; canonicalId: string },
+  dictionaryMap: Record<string, ItemDictionaryRecord>,
+): boolean {
+  if (draft.matchedAssetId && order.assetId && draft.matchedAssetId === order.assetId) {
+    return true;
+  }
+  const dict = dictionaryMap[order.canonicalId];
+  if (!dict) return false;
+  const targetA = normalizeCompactKey(draft.canonicalMarketHashName ?? draft.skinName);
+  const targetB = normalizeCompactKey(draft.skinName);
+  const cn = normalizeCompactKey(dict.cnName);
+  const en = normalizeCompactKey(dict.marketHashName);
+  return (
+    (Boolean(cn) && (cn === targetA || cn === targetB)) ||
+    (Boolean(en) && (en === targetA || en === targetB))
+  );
+}
+
+/**
+ * Removes overlapping duplicates from scrolling screenshots and flags drafts
+ * that appear to already exist in the user's local trade ledger (unchecking them by default).
+ */
+export function deduplicateAndFlagTradeDrafts(
+  incoming: RecognizedTradeDraft[],
+  existingDrafts: readonly RecognizedTradeDraft[],
+  ledgerTrades: readonly TradeOrderRecord[],
+  dictionaryMap: Record<string, ItemDictionaryRecord>,
+): { drafts: RecognizedTradeDraft[]; removedOverlapCount: number; flaggedDuplicateCount: number } {
+  const seen = new Set<string>(existingDrafts.map(tradeDraftDedupKey));
+  const out: RecognizedTradeDraft[] = [];
+  let removedOverlapCount = 0;
+  let flaggedDuplicateCount = 0;
+
+  for (const d of incoming) {
+    const key = tradeDraftDedupKey(d);
+    if (seen.has(key)) {
+      removedOverlapCount += 1;
+      continue;
+    }
+    seen.add(key);
+
+    const draftSec = dateStrToSec(d.tradeDateStr);
+    const existsInLedger = ledgerTrades.some((ord) => {
+      if (ord.matchConfidence === 'IGNORED') return false;
+      const ordDir = ord.direction === 'BUY' ? 'BUY' : 'SELL';
+      if (ordDir !== d.direction) return false;
+      if (Math.abs(ord.tradeTime - draftSec) > 36 * 3600) return false;
+      const amountMatch =
+        Math.abs(ord.grossAmountCents - d.priceCents) <= 5 ||
+        Math.abs(ord.netAmountCents - d.priceCents) <= 5;
+      if (!amountMatch) return false;
+      return sameSkinOrAsset(d, ord, dictionaryMap);
+    });
+
+    if (existsInLedger) {
+      flaggedDuplicateCount += 1;
+      out.push({ ...d, possibleDuplicate: true, selected: false });
+    } else {
+      out.push(d);
+    }
+  }
+  return { drafts: out, removedOverlapCount, flaggedDuplicateCount };
+}
+
+/**
+ * Removes overlapping rental duplicates from scrolling screenshots and flags drafts
+ * that appear to already exist in the user's local rental ledger (unchecking them by default).
+ */
+export function deduplicateAndFlagRentalDrafts(
+  incoming: RecognizedRentalDraft[],
+  existingDrafts: readonly RecognizedRentalDraft[],
+  ledgerRentals: readonly RentalOrderRecord[],
+  dictionaryMap: Record<string, ItemDictionaryRecord>,
+): { drafts: RecognizedRentalDraft[]; removedOverlapCount: number; flaggedDuplicateCount: number } {
+  const seen = new Set<string>(existingDrafts.map(rentalDraftDedupKey));
+  const out: RecognizedRentalDraft[] = [];
+  let removedOverlapCount = 0;
+  let flaggedDuplicateCount = 0;
+
+  for (const d of incoming) {
+    const key = rentalDraftDedupKey(d);
+    if (seen.has(key)) {
+      removedOverlapCount += 1;
+      continue;
+    }
+    seen.add(key);
+
+    const draftSec = dateStrToSec(d.startDateStr);
+    const existsInLedger = ledgerRentals.some((ord) => {
+      if (ord.matchConfidence === 'IGNORED') return false;
+      if (Math.abs(ord.startTime - draftSec) > 36 * 3600) return false;
+      if (Math.abs(ord.leaseDays - d.leaseDays) > 1) return false;
+      const rentMatch =
+        Math.abs(ord.grossRentCents - d.netRentCents) <= 20 ||
+        Math.abs(ord.netRentCents - d.netRentCents) <= 20;
+      if (!rentMatch) return false;
+      return sameSkinOrAsset(d, ord, dictionaryMap);
+    });
+
+    if (existsInLedger) {
+      flaggedDuplicateCount += 1;
+      out.push({ ...d, possibleDuplicate: true, selected: false });
+    } else {
+      out.push(d);
+    }
+  }
+  return { drafts: out, removedOverlapCount, flaggedDuplicateCount };
+}
+
 /**
  * Converts user-verified OCR BUY/SELL drafts into standard PlatformSyncBatch objects
  * grouped by platform so they go through the full matching + FIFO + cashflow pipeline.
+ * Uses deterministic externalOrderId hashes so re-importing the same screenshot is idempotent.
  */
 export function buildSyncBatchesFromTradeDrafts(
   drafts: RecognizedTradeDraft[],
   assets: AssetRecord[],
   dictionaryMap: Record<string, ItemDictionaryRecord>,
+  feeConfig: FeeConfig = DEFAULT_FEE_CONFIG,
 ): PlatformSyncBatch[] {
   const byPlatform = new Map<TradingPlatformCode, PlatformSyncBatch>();
   const claimedMatchedAssetIds = new Set<string>();
+  const keySeq = new Map<string, number>();
 
   for (let i = 0; i < drafts.length; i++) {
     const d = drafts[i];
@@ -516,17 +728,31 @@ export function buildSyncBatchesFromTradeDrafts(
       ? dictionaryMap[rawMatchedAsset.canonicalId]
       : undefined;
 
+    const dedupBase = tradeDraftDedupKey(d);
+    const seq = keySeq.get(dedupBase) ?? 0;
+    keySeq.set(dedupBase, seq + 1);
+    const stableHash = sha256Hex(`${dedupBase}|${seq}`).slice(0, 16);
+
+    const sellFeeRate =
+      d.direction === 'SELL' && d.applyPlatformFee
+        ? getSellFeeRateForPlatform(feeConfig, d.platform)
+        : 0;
+    const feeCents =
+      sellFeeRate > 0 ? Math.round(d.priceCents * sellFeeRate) : 0;
+    const netAmountCents = Math.max(0, d.priceCents - feeCents);
+
     const dto: UnifiedTradeOrderDTO = {
       platform: d.platform,
-      externalOrderId: `ocr-${d.direction.toLowerCase()}-${d.tradeDateStr}-${d.priceCents}-${i}-${Math.random().toString(36).slice(2, 6)}`,
+      externalOrderId: `ocr-${d.direction.toLowerCase()}-${stableHash}`,
       direction: d.direction,
-      marketHashName: matchedDict?.marketHashName ?? d.skinName,
-      cnName: matchedDict?.cnName ?? d.skinName,
+      marketHashName:
+        matchedDict?.marketHashName ?? d.canonicalMarketHashName ?? d.skinName,
+      cnName: matchedDict?.cnName ?? d.canonicalCnName ?? d.skinName,
       paintWearRaw: matchedAsset?.paintWearRaw ?? d.wearHint ?? null,
       paintSeed: matchedAsset?.paintSeed ?? null,
       grossAmountCents: d.priceCents,
-      feeCents: 0,
-      netAmountCents: d.priceCents,
+      feeCents,
+      netAmountCents,
       tradeTime: dateStrToSec(d.tradeDateStr),
       rawPayloadJson: JSON.stringify({ source: 'SCREENSHOT_OCR', draft: d }),
     };

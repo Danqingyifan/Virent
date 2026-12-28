@@ -256,6 +256,73 @@ export function searchValveCatalog(query: string, limit = 12): ValveCatalogRow[]
   return [...startsMatches, ...containsMatches].slice(0, limit);
 }
 
+const ZH_WEAPON_ALIASES: readonly [RegExp, string][] = [
+  [/USP\s*消音版/gi, 'USP 消音型'],
+  [/M4A1\s*消音版/gi, 'M4A1 消音型'],
+  [/PP[-－]野牛/gi, 'PP-野牛'],
+  [/CZ75\s*自动型/gi, 'CZ75 自动手枪'],
+  [/R8\s*左轮手枪/gi, 'R8 左轮手枪'],
+  [/格洛克\s*18\s*型/gi, '格洛克 18 型'],
+  [/FN57/gi, 'FN57'],
+];
+
+/**
+ * Resolves a Chinese/English marketplace skin name (from OCR or manual input)
+ * to its exact official Valve catalog `marketHashName` and `cnName`, including
+ * vanilla knives (`短剑 (★)`, `骷髅匕首 (★)`).
+ */
+export function resolveValveCatalogName(
+  rawName: string,
+): { marketHashName: string; cnName: string } | null {
+  const catalog = activeCatalog;
+  const trimmed = rawName.trim();
+  if (!catalog || !trimmed) return null;
+
+  const candidates = new Set<string>([trimmed]);
+  let aliased = trimmed;
+  for (const [pattern, replacement] of ZH_WEAPON_ALIASES) {
+    if (pattern.test(aliased)) {
+      aliased = aliased.replace(pattern, replacement);
+    }
+  }
+  candidates.add(aliased);
+
+  for (const candidate of candidates) {
+    const direct = findValvePresentation(
+      { marketHashName: '', cnName: candidate },
+      catalog.index,
+      catalog.id,
+    );
+    if (direct) {
+      return { marketHashName: direct.nameEn, cnName: direct.nameZh };
+    }
+  }
+
+  // Fallback for vanilla knives/gloves written in Chinese without a `|` finish (e.g. "短剑 (★)", "海豹短刀")
+  if (!trimmed.includes('|')) {
+    const normQuery = trimmed
+      .normalize('NFKC')
+      .replace(/[（()）★\s]/g, '')
+      .toLowerCase();
+    if (normQuery.length >= 2) {
+      for (const entry of catalog.searchEntries) {
+        if (!entry.row.nameEn.startsWith('★ ') || entry.row.nameEn.includes('|')) {
+          continue;
+        }
+        const normZh = entry.row.nameZh
+          .normalize('NFKC')
+          .replace(/[（()）★\s]/g, '')
+          .toLowerCase();
+        if (normZh === normQuery) {
+          return { marketHashName: entry.row.nameEn, cnName: entry.row.nameZh };
+        }
+      }
+    }
+  }
+
+  return null;
+}
+
 export function getValvePresentation(item: ItemDictionaryRecord): ValvePresentation | undefined {
   const catalog = activeCatalog;
   return catalog ? findValvePresentation(item, catalog.index, catalog.id) : undefined;
