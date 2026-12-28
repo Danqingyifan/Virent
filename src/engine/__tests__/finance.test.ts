@@ -813,7 +813,7 @@ describe('rental finance engine', () => {
         DEFAULT_FEE_CONFIG,
         NOW,
       );
-      const runSort = (sortBy: 'APR' | 'VALUE' | 'PNL' | 'PAYBACK') =>
+      const runSort = (sortBy: 'APR' | 'VALUE' | 'ROI' | 'PAYBACK') =>
         buildAssetPositionGroups({
           displayedAssets: allAssets,
           allAssets,
@@ -823,12 +823,12 @@ describe('rental finance engine', () => {
           sortBy,
         }).map((g) => g.canonicalId);
 
-      // AK merged: cost 200k, val 220k, pnl +20k, rent 20k (10% payback, higher APR)
-      // BS single: cost 150k, val 180k, pnl +30k, rent 12k (8% payback, lower APR)
+      // AK merged: cost 200k, val 220k, pnl +20k, rent 20k -> totalPnl 40k (ROI 20%, 10% payback, higher APR)
+      // BS single: cost 150k, val 180k, pnl +30k, rent 12k -> totalPnl 42k (ROI 28%, 8% payback, lower APR)
       expect(runSort('APR')).toEqual(['ak47-inheritance-mw', 'classic-blue-steel-mw']);
       expect(runSort('VALUE')).toEqual(['ak47-inheritance-mw', 'classic-blue-steel-mw']);
       expect(runSort('PAYBACK')).toEqual(['ak47-inheritance-mw', 'classic-blue-steel-mw']);
-      expect(runSort('PNL')).toEqual(['classic-blue-steel-mw', 'ak47-inheritance-mw']);
+      expect(runSort('ROI')).toEqual(['classic-blue-steel-mw', 'ak47-inheritance-mw']);
     });
 
     it('sorts holdings by COMPREHENSIVE_APR including appreciation with zero rent', () => {

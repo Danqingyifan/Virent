@@ -388,10 +388,10 @@ export default function AssetsScreen() {
   const sortOptions = useMemo(
     () => [
       { value: 'VALUE' as const, label: t(copy.marketValue) },
+      { value: 'ROI' as const, label: t(copy.roi) },
       { value: 'COMPREHENSIVE_APR' as const, label: t(copy.comprehensiveApr) },
       { value: 'APR' as const, label: t(copy.rentalApr) },
       { value: 'PAYBACK' as const, label: t(copy.payback) },
-      { value: 'PNL' as const, label: t(copy.unrealizedPnl) },
     ],
     [t],
   );

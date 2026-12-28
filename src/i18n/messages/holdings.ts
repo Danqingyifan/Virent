@@ -14,7 +14,7 @@ export const holdingsMessages = {
   comprehensiveApr: ["综合年化", "Total APR"],
   rentalApr: ["租赁年化", "Rental APR"],
   payback: ["回本进度", "Rent Payback"],
-  unrealizedPnl: ["本金浮盈", "Unrealized P&L"],
+  roi: ["总收益率", "ROI"],
   marketValue: ["当前市值", "Market Value"],
   sort: ["排序:", "Sort:"],
   noMatches: ["当前筛选条件下暂无饰品档案", "No holdings match these filters"],

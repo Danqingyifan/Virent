@@ -6,7 +6,12 @@ import type {
   ItemDictionaryRecord,
 } from '@/types/domain';
 
-export type HoldingSortKey = 'COMPREHENSIVE_APR' | 'APR' | 'PAYBACK' | 'PNL' | 'VALUE';
+export type HoldingSortKey =
+  | 'COMPREHENSIVE_APR'
+  | 'APR'
+  | 'PAYBACK'
+  | 'ROI'
+  | 'VALUE';
 
 function pickRepresentativeAsset(
   items: AssetRecord[],
@@ -243,6 +248,11 @@ export function buildAssetPositionGroups(params: {
     };
   });
 
+  const getPositionRoi = (p: AssetPositionMetrics): number | null =>
+    p.costedCount > 0 && p.totalCostCents > 0 && p.totalPnlCents !== null
+      ? p.totalPnlCents / p.totalCostCents
+      : null;
+
   return positions.sort((a, b) => {
     if (sortBy === 'COMPREHENSIVE_APR') {
       return (b.comprehensiveApr ?? -999) - (a.comprehensiveApr ?? -999);
@@ -253,8 +263,16 @@ export function buildAssetPositionGroups(params: {
     if (sortBy === 'PAYBACK') {
       return (b.paybackRatio ?? -1) - (a.paybackRatio ?? -1);
     }
-    if (sortBy === 'PNL') {
-      return (b.totalPrincipalPnlCents ?? -9e9) - (a.totalPrincipalPnlCents ?? -9e9);
+    if (sortBy === 'ROI') {
+      const aRoi = getPositionRoi(a);
+      const bRoi = getPositionRoi(b);
+      if (aRoi === null && bRoi === null) {
+        return b.totalValueCents - a.totalValueCents;
+      }
+      if (aRoi === null) return 1;
+      if (bRoi === null) return -1;
+      if (bRoi !== aRoi) return bRoi - aRoi;
+      return b.totalValueCents - a.totalValueCents;
     }
     return b.totalValueCents - a.totalValueCents;
   });
