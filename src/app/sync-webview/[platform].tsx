@@ -20,6 +20,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { PLATFORM_REGISTRY } from '@/adapters/platforms/registry';
 import {
   buildCollectCurrentPageScript,
   buildPassiveInterceptorScript,
@@ -30,10 +31,9 @@ import {
   ExplicitCaptureCategory,
   isAllowedSyncUrl,
   isConfirmedEmptyOrderResponse,
-  PLATFORM_HOME_URLS,
-  PLATFORM_SYNC_STEPS,
   urlsMatchSyncTarget,
   WebViewDomHint,
+  WebViewSessionAuth,
   WebViewSyncPlatform,
 } from '@/adapters/platforms/webviewBridge';
 import {
@@ -42,10 +42,6 @@ import {
   findBestPaginatableTarget,
 } from '@/adapters/platforms/autoPagination';
 import { logDiag } from '@/utils/diagLogger';
-import {
-  fetchUuypOrdersNatively,
-  UuypSessionAuth,
-} from '@/adapters/platforms/uuyp';
 import {
   UnifiedRentalOrderDTO,
   UnifiedTradeOrderDTO,
@@ -94,11 +90,12 @@ export default function PlatformWebViewSyncScreen() {
     subLabel?: string;
   }>();
   const platform: WebViewSyncPlatform = normalizePlatformParam(rawParam);
+  const platformSpec = PLATFORM_REGISTRY[platform];
   const effectiveAccountId = subAccountId || primarySyncAccountId(platform);
   const targetProfileName = getWebViewProfileName(platform, effectiveAccountId);
 
   const ingestSyncBatch = usePortfolioStore((s) => s.ingestSyncBatch);
-  const homeUrl = PLATFORM_HOME_URLS[platform];
+  const homeUrl = platformSpec.homeUrl;
   const platformName = t(PLATFORM_META[platform].name);
 
   const webViewRef = useRef<NativeWebViewHandle | null>(null);
@@ -110,7 +107,7 @@ export default function PlatformWebViewSyncScreen() {
   const [readyProfileKey, setReadyProfileKey] = useState<string | null>(null);
   const loggedProfileKeyRef = useRef<string | null>(null);
   const [selectedCategory, setSelectedCategory] =
-    useState<ExplicitCaptureCategory>(platform === 'UUYP' ? 'LEASE' : 'BUY');
+    useState<ExplicitCaptureCategory>(platformSpec.defaultCategory);
   const [interceptedCount, setInterceptedCount] = useState(0);
   const [recentUrls, setRecentUrls] = useState<string[]>([]);
   const [isAutoPaginating, setIsAutoPaginatingRaw] = useState(false);
@@ -156,7 +153,7 @@ export default function PlatformWebViewSyncScreen() {
     ) {
       return t(copy.multiProfileUnavailable);
     }
-    return platform === 'UUYP'
+    return platformSpec.captureSessionAuth
       ? t(copy.uuypHelp)
       : t(copy.platformHelp, platformName);
   });
@@ -260,7 +257,7 @@ export default function PlatformWebViewSyncScreen() {
   };
 
   const triggerStepCollect = (stepIdx: number, attempt = 0) => {
-    const steps = PLATFORM_SYNC_STEPS[platform];
+    const steps = platformSpec.syncSteps;
     const step = steps[stepIdx];
     if (!oneTapActiveRef.current || !step || !webViewRef.current) return;
     if (attempt === 0) {
@@ -306,7 +303,7 @@ export default function PlatformWebViewSyncScreen() {
   };
 
   const runOneTapStep = (stepIdx: number) => {
-    const steps = PLATFORM_SYNC_STEPS[platform];
+    const steps = platformSpec.syncSteps;
     if (!oneTapActiveRef.current) return;
     oneTapWaitingApiRef.current = false;
     oneTapCollectAttemptRef.current = 0;
@@ -336,7 +333,7 @@ export default function PlatformWebViewSyncScreen() {
     oneTapStepIdxRef.current = stepIdx;
     setSelectedCategory(step.category);
 
-    if (platform === 'UUYP' && step.category !== 'WALLET') {
+    if (step.skipNavigation) {
       oneTapWaitingLoadRef.current = false;
       oneTapExpectedUrlRef.current = null;
       oneTapNavObservedRef.current = false;
@@ -428,7 +425,7 @@ export default function PlatformWebViewSyncScreen() {
       error?: string;
       response?: CapturedHttpResponse;
       responses?: CapturedHttpResponse[];
-      uuypAuth?: UuypSessionAuth | null;
+      sessionAuth?: WebViewSessionAuth | null;
       domHint?: WebViewDomHint;
       text?: string;
     };
@@ -547,20 +544,24 @@ export default function PlatformWebViewSyncScreen() {
           'INFO',
           'WEBVIEW',
           `[${platform}][${cat}] 收到采集批次 (${msg.pageUrl ?? ''})，网页缓冲 ${msg.responses.length} 条${wantsAuto ? ' [自动翻页模式]' : ''}`,
-          platform === 'UUYP'
+          platformSpec.captureSessionAuth
             ? {
                 hasAuthHeader: Boolean(
-                  msg.uuypAuth?.headers?.Authorization ||
-                    msg.uuypAuth?.headers?.authorization,
+                  msg.sessionAuth?.headers?.Authorization ||
+                    msg.sessionAuth?.headers?.authorization,
                 ),
-                headerKeys: Object.keys(msg.uuypAuth?.headers ?? {}),
-                cookieLength: msg.uuypAuth?.cookie?.length ?? 0,
+                headerKeys: Object.keys(msg.sessionAuth?.headers ?? {}),
+                cookieLength: msg.sessionAuth?.cookie?.length ?? 0,
               }
             : undefined,
         );
 
-        // For UUYP on native, execute CORS-free BFF read-only queries using captured session auth
-        if (platform === 'UUYP' && Platform.OS !== 'web' && msg.uuypAuth) {
+        // Execute CORS-free native read-only queries when declared by the platform spec
+        if (
+          platformSpec.fetchOrdersNatively &&
+          Platform.OS !== 'web' &&
+          msg.sessionAuth
+        ) {
           if (wantsAuto) {
             autoStopRef.current = false;
             setIsAutoPaginating(true);
@@ -571,9 +572,9 @@ export default function PlatformWebViewSyncScreen() {
               : t(copy.uuypRequest, t(CATEGORY_LABEL[cat])),
           );
           try {
-            const nativeRes = await fetchUuypOrdersNatively(
+            const nativeRes = await platformSpec.fetchOrdersNatively(
               cat,
-              msg.uuypAuth,
+              msg.sessionAuth,
               fetch,
               wantsAuto
                 ? {
@@ -620,18 +621,11 @@ export default function PlatformWebViewSyncScreen() {
           (chunk.wallet ? 1 : 0);
         const added = mergeChunkIntoBuffer(chunk);
 
-        // Kick off in-WebView auto-pagination for BUFF / C5 / ECO after page 1 is captured
-        if (wantsAuto && platform !== 'UUYP' && webViewRef.current) {
+        // Kick off in-WebView auto-pagination for browser-paginated platforms after page 1 is captured
+        if (wantsAuto && !platformSpec.fetchOrdersNatively && webViewRef.current) {
           const target = findBestPaginatableTarget(platform, cat, allResponses);
           const targetUrl =
-            target?.url ??
-            (platform === 'BUFF'
-              ? cat === 'BUY'
-                ? '/api/market/buy_order/history?game=csgo&page_size=20&page_num=1'
-                : cat === 'SELL'
-                  ? '/api/market/sell_order/history?game=csgo&page_size=20&page_num=1'
-                  : ''
-              : '');
+            target?.url ?? platformSpec.directSameOriginApi?.[cat] ?? '';
 
           if (targetUrl) {
             autoStopRef.current = false;
@@ -689,21 +683,21 @@ export default function PlatformWebViewSyncScreen() {
           } else {
             const elapsedMs = Date.now() - oneTapCollectStartedAtRef.current;
             const attempt = oneTapCollectAttemptRef.current;
-            const hasUuypSession = Boolean(
-              msg.uuypAuth?.headers?.Authorization ||
-                msg.uuypAuth?.headers?.authorization ||
-                (msg.uuypAuth?.cookie && msg.uuypAuth.cookie.length > 0),
+            const hasSessionAuth = Boolean(
+              msg.sessionAuth?.headers?.Authorization ||
+                msg.sessionAuth?.headers?.authorization ||
+                (msg.sessionAuth?.cookie && msg.sessionAuth.cookie.length > 0),
             );
             const canRetryApi =
               oneTapActiveRef.current &&
               !oneTapLoginDetectedRef.current &&
               elapsedMs < 10000 &&
               attempt < 25 &&
-              (platform !== 'UUYP' || !hasUuypSession || cat === 'WALLET');
+              (!platformSpec.fetchOrdersNatively || !hasSessionAuth || cat === 'WALLET');
 
             if (canRetryApi) {
               const stepIdx = oneTapStepIdxRef.current;
-              const steps = PLATFORM_SYNC_STEPS[platform];
+              const steps = platformSpec.syncSteps;
               oneTapWaitingApiRef.current = true;
               setStatusText(
                 t(copy.oneTapWaitingApi, stepIdx + 1, steps.length, t(CATEGORY_LABEL[cat])),

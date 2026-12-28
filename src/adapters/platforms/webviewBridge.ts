@@ -1,35 +1,31 @@
-import {
-  EcoPreviewAssetTrait,
-  extractEcoPreviewAssetMap,
-  parseEcoLeaseOrders,
-} from '@/adapters/platforms/eco';
 import { PLATFORM_REGISTRY } from '@/adapters/platforms/registry';
 import {
+  CapturedCategory,
+  CapturedHttpResponse,
+  ExplicitCaptureCategory,
+  PlatformSyncStep,
   UnifiedRentalOrderDTO,
   UnifiedTradeOrderDTO,
   WalletBalanceDTO,
+  WebViewSessionAuth,
+  WebViewSyncPlatform,
 } from '@/adapters/platforms/types';
-import { TradingPlatformCode } from '@/types/domain';
 import { isStaleRentalSnapshot } from '@/engine/rentalSync';
 
-export type WebViewSyncPlatform = TradingPlatformCode;
-
-export type CapturedCategory = 'BUY' | 'SELL' | 'LEASE' | 'WALLET' | 'AUTO';
-export type ExplicitCaptureCategory = Exclude<CapturedCategory, 'AUTO'>;
+export type {
+  CapturedCategory,
+  CapturedHttpResponse,
+  ExplicitCaptureCategory,
+  PlatformSyncStep,
+  WebViewSessionAuth,
+  WebViewSyncPlatform,
+};
 
 export interface ParsedSyncChunk {
   buyOrders: UnifiedTradeOrderDTO[];
   sellOrders: UnifiedTradeOrderDTO[];
   rentalOrders: UnifiedRentalOrderDTO[];
   wallet: WalletBalanceDTO | null;
-}
-
-export interface CapturedHttpResponse {
-  url?: string;
-  method?: string;
-  status?: number;
-  ts?: number;
-  payload: unknown;
 }
 
 export interface WebViewDomHint {
@@ -45,96 +41,14 @@ export const PLATFORM_HOME_URLS: Record<WebViewSyncPlatform, string> = {
   ECO: PLATFORM_REGISTRY.ECO.homeUrl,
 };
 
-export interface PlatformSyncStep {
-  category: ExplicitCaptureCategory;
-  url: string;
-  autoPaginate: boolean;
-}
-
 export const PLATFORM_SYNC_STEPS: Record<
   WebViewSyncPlatform,
   readonly PlatformSyncStep[]
 > = {
-  BUFF: [
-    {
-      category: 'BUY',
-      url: 'https://buff.163.com/market/buy_order/history?game=csgo',
-      autoPaginate: true,
-    },
-    {
-      category: 'SELL',
-      url: 'https://buff.163.com/market/sell_order/history?game=csgo',
-      autoPaginate: true,
-    },
-    {
-      category: 'WALLET',
-      url: 'https://buff.163.com/user-center/asset/withdraw/',
-      autoPaginate: false,
-    },
-  ],
-  UUYP: [
-    { category: 'BUY', url: 'https://www.youpin898.com/', autoPaginate: true },
-    { category: 'SELL', url: 'https://www.youpin898.com/', autoPaginate: true },
-    { category: 'LEASE', url: 'https://www.youpin898.com/', autoPaginate: true },
-    {
-      category: 'WALLET',
-      url: 'https://www.youpin898.com/mine?menu=wallet',
-      autoPaginate: false,
-    },
-  ],
-  C5: [
-    {
-      category: 'BUY',
-      url: 'https://www.c5game.com/user/order/buy',
-      autoPaginate: true,
-    },
-    {
-      category: 'SELL',
-      url: 'https://www.c5game.com/user/sell?actag=2',
-      autoPaginate: true,
-    },
-    {
-      category: 'LEASE',
-      url: 'https://www.c5game.com/user/rent?actag=2',
-      autoPaginate: true,
-    },
-    {
-      category: 'WALLET',
-      url: 'https://www.c5game.com/user/user/',
-      autoPaginate: false,
-    },
-  ],
-  ECO: [
-    {
-      category: 'BUY',
-      url: 'https://www.ecosteam.cn/html/person/buyorder.html',
-      autoPaginate: true,
-    },
-    {
-      category: 'SELL',
-      url: 'https://www.ecosteam.cn/html/person/sellorder.html',
-      autoPaginate: true,
-    },
-    {
-      category: 'LEASE',
-      url: 'https://www.ecosteam.cn/html/person/rentrecordlist.html',
-      autoPaginate: true,
-    },
-    {
-      category: 'WALLET',
-      url: 'https://www.ecosteam.cn/html/person/person.html',
-      autoPaginate: false,
-    },
-  ],
-};
-
-const isC5LesseeUrl = (rawUrl?: string): boolean => {
-  if (!rawUrl) return false;
-  const low = rawUrl.toLowerCase();
-  return (
-    /[?&]renttype=1(?:&|$)/i.test(low) ||
-    low.includes('/rent/lessee/settle')
-  );
+  BUFF: PLATFORM_REGISTRY.BUFF.syncSteps,
+  UUYP: PLATFORM_REGISTRY.UUYP.syncSteps,
+  C5: PLATFORM_REGISTRY.C5.syncSteps,
+  ECO: PLATFORM_REGISTRY.ECO.syncSteps,
 };
 
 /**
@@ -163,7 +77,7 @@ export function isAllowedSyncUrl(
 
 /**
  * Strictly READ-ONLY universal XHR/fetch JSON ring-buffer observer.
- * Records the latest 25 JSON API responses on the user's current page without
+ * Records the latest 30 JSON API responses on the user's current page without
  * mutating requests or relying on fragile URL keyword guesses.
  */
 export function buildPassiveInterceptorScript(
@@ -359,15 +273,18 @@ export function buildPassiveInterceptorScript(
 }
 
 /**
- * Strictly READ-ONLY current-page collector script.
- * Sends the buffered JSON responses from the user's current page to React Native
- * tagged with the user's explicit category (BUY / SELL / LEASE / WALLET).
+ * Strictly READ-ONLY generic current-page collector script driven purely by
+ * the platform's declarative `PlatformWebViewSpec` in `PLATFORM_REGISTRY`.
  */
 export function buildCollectCurrentPageScript(
   platform: WebViewSyncPlatform,
   category: ExplicitCaptureCategory,
   autoPaginate = false,
 ): string {
+  const spec = PLATFORM_REGISTRY[platform];
+  const directUrlJson = JSON.stringify(spec.directSameOriginApi?.[category] ?? '');
+  const captureAuth = Boolean(spec.captureSessionAuth);
+
   return `(function(){
     var post = function(obj){
       if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
@@ -384,33 +301,27 @@ export function buildCollectCurrentPageScript(
         payload: item.payload
       };
     });
-    var PLATFORM = '${platform}';
-    var CAT = '${category}';
+    var PLATFORM = ${JSON.stringify(platform)};
+    var CAT = ${JSON.stringify(category)};
     var AUTO_PAGINATE = ${autoPaginate ? 'true' : 'false'};
+    var DIRECT_URL = ${directUrlJson};
+    var CAPTURE_AUTH = ${captureAuth ? 'true' : 'false'};
 
     async function collect(){
       try {
-        if (PLATFORM === 'BUFF') {
-          var apiMap = {
-            BUY: '/api/market/buy_order/history?game=csgo&page_size=20&page_num=1',
-            SELL: '/api/market/sell_order/history?game=csgo&page_size=20&page_num=1',
-            WALLET: '/api/asset/get_brief_asset'
-          };
-          var directUrl = apiMap[CAT];
-          if (directUrl) {
-            try {
-              var res = await fetch(directUrl, { credentials: 'include' });
-              if (res && res.ok) {
-                var json = await res.json();
-                if (json && typeof json === 'object') {
-                  buf.push({ url: directUrl, ts: Date.now(), payload: json });
-                }
+        if (DIRECT_URL) {
+          try {
+            var res = await fetch(DIRECT_URL, { credentials: 'include' });
+            if (res && res.ok) {
+              var json = await res.json();
+              if (json && typeof json === 'object') {
+                buf.push({ url: DIRECT_URL, ts: Date.now(), payload: json });
               }
-            } catch (e) {}
-          }
+            }
+          } catch (e) {}
         }
-        var uuypAuth = null;
-        if (PLATFORM === 'UUYP') {
+        var sessionAuth = null;
+        if (CAPTURE_AUTH) {
           var hdrs = Object.assign({}, window.__CS_CAPTURED_HEADERS__ || {});
           if (!hdrs.Authorization && !hdrs.authorization) {
             try {
@@ -428,7 +339,7 @@ export function buildCollectCurrentPageScript(
               if (lsTok) hdrs.Authorization = lsTok.indexOf('Bearer ') === 0 ? lsTok : ('Bearer ' + lsTok);
             } catch (e) {}
           }
-          uuypAuth = { headers: hdrs, cookie: document.cookie || '' };
+          sessionAuth = { headers: hdrs, cookie: document.cookie || '' };
         }
         var domHint = {
           title: document.title || '',
@@ -442,7 +353,7 @@ export function buildCollectCurrentPageScript(
           autoPaginate: AUTO_PAGINATE,
           pageUrl: window.location.href || '',
           responses: buf,
-          uuypAuth: uuypAuth,
+          sessionAuth: sessionAuth,
           domHint: domHint
         });
       } catch (err) {
@@ -469,42 +380,31 @@ export function classifyCapturedPayload(
 
   const spec = PLATFORM_REGISTRY[platform];
   const lowerUrl = (url ?? '').toLowerCase();
-  const isWalletUrl =
-    platform === 'BUFF'
-      ? lowerUrl.includes('get_brief_asset') || lowerUrl.includes('user/info')
-      : platform === 'UUYP'
-        ? lowerUrl.includes('wallet') || lowerUrl.includes('getuserinfo')
-        : lowerUrl.includes('wallet') || lowerUrl.includes('balance');
-  const isBuyUrl =
-    platform === 'BUFF'
-      ? lowerUrl.includes('buy_order')
-      : platform === 'UUYP'
-        ? lowerUrl.includes('buy') || lowerUrl.includes('purchase')
-        : lowerUrl.includes('buy');
-  const isSellUrl =
-    platform === 'BUFF'
-      ? lowerUrl.includes('sell_order')
-      : lowerUrl.includes('sell');
-  const isLeaseUrl = lowerUrl.includes('lease') || lowerUrl.includes('rent');
+  const detectedCategory =
+    category === 'AUTO' ? (spec.detectUrlCategory?.(lowerUrl) ?? null) : category;
 
-  if (category === 'WALLET' || (category === 'AUTO' && isWalletUrl)) {
+  if (detectedCategory && spec.shouldExcludeResponse?.(detectedCategory, url)) {
+    return empty;
+  }
+
+  if (detectedCategory === 'WALLET') {
     return { ...empty, wallet: spec.parseWallet(payload) };
   }
-  if (category === 'LEASE' || (category === 'AUTO' && isLeaseUrl)) {
+  if (detectedCategory === 'LEASE') {
     if (!spec.parseLeaseOrders) return empty;
-    if (platform === 'C5' && isC5LesseeUrl(url)) return empty;
     return { ...empty, rentalOrders: spec.parseLeaseOrders(payload) };
   }
-  if (category === 'SELL' || (category === 'AUTO' && isSellUrl)) {
+  if (detectedCategory === 'SELL') {
     return { ...empty, sellOrders: spec.parseSellOrders(payload) };
   }
-  if (category === 'BUY' || (category === 'AUTO' && isBuyUrl)) {
+  if (detectedCategory === 'BUY') {
     return { ...empty, buyOrders: spec.parseBuyOrders(payload) };
   }
 
+  // Fallback for category === 'AUTO' when URL gave no hint
   const wallet = spec.parseWallet(payload);
   if (wallet) return { ...empty, wallet };
-  if (spec.parseLeaseOrders && !(platform === 'C5' && isC5LesseeUrl(url))) {
+  if (spec.parseLeaseOrders && !spec.shouldExcludeResponse?.('LEASE', url)) {
     const leases = spec.parseLeaseOrders(payload);
     if (leases.length > 0) return { ...empty, rentalOrders: leases };
   }
@@ -521,35 +421,31 @@ export function collectFromCapturedResponses(
   category: ExplicitCaptureCategory,
   responses: CapturedHttpResponse[],
 ): { chunk: ParsedSyncChunk; matchedUrls: string[] } {
+  const spec = PLATFORM_REGISTRY[platform];
+  if (category === 'LEASE' && spec.parseLeaseBatch) {
+    const batch = spec.parseLeaseBatch(responses);
+    return {
+      chunk: {
+        buyOrders: [],
+        sellOrders: [],
+        rentalOrders: batch.rentalOrders,
+        wallet: null,
+      },
+      matchedUrls: batch.matchedUrls,
+    };
+  }
+
   const buyMap = new Map<string, UnifiedTradeOrderDTO>();
   const sellMap = new Map<string, UnifiedTradeOrderDTO>();
   const rentalMap = new Map<string, UnifiedRentalOrderDTO>();
   let wallet: WalletBalanceDTO | null = null;
   const matchedUrls: string[] = [];
 
-  // Build ECO PreviewAssets trait map (AssetId -> PaintWear / PaintSeed) when available
-  let ecoPreviewMap: Record<string, EcoPreviewAssetTrait> = {};
-  if (platform === 'ECO' && category === 'LEASE') {
-    for (const r of responses) {
-      if ((r.url ?? '').toLowerCase().includes('querypreviewassets')) {
-        ecoPreviewMap = { ...ecoPreviewMap, ...extractEcoPreviewAssetMap(r.payload) };
-      }
-    }
-  }
-
   // Process newest responses first so the user's current page wins
   for (let i = responses.length - 1; i >= 0; i--) {
     const entry = responses[i];
     if (!entry || entry.payload === undefined || entry.payload === null) continue;
-    const parsed =
-      platform === 'ECO' && category === 'LEASE'
-        ? {
-            buyOrders: [],
-            sellOrders: [],
-            rentalOrders: parseEcoLeaseOrders(entry.payload, ecoPreviewMap),
-            wallet: null,
-          }
-        : classifyCapturedPayload(platform, category, entry.url, entry.payload);
+    const parsed = classifyCapturedPayload(platform, category, entry.url, entry.payload);
 
     let matched = false;
     for (const o of parsed.buyOrders) {
@@ -629,7 +525,7 @@ export function urlsMatchSyncTarget(
 
 /**
  * Detects whether captured HTTP responses contain a confirmed successful empty order list
- * for the requested platform & category (distinguishing "0 orders" from "API still loading").
+ * for the requested platform & category by delegating to `PLATFORM_REGISTRY[platform]`.
  */
 export function isConfirmedEmptyOrderResponse(
   platform: WebViewSyncPlatform,
@@ -637,76 +533,19 @@ export function isConfirmedEmptyOrderResponse(
   responses: readonly { url?: string; status?: number; payload: unknown }[],
 ): boolean {
   if (category === 'WALLET') return false;
+  const spec = PLATFORM_REGISTRY[platform];
+  if (!spec.isConfirmedEmptyResponse) return false;
+
   return responses.some((r) => {
     if ((r.status ?? 200) !== 200 || !r.payload || typeof r.payload !== 'object') {
       return false;
     }
     const lowUrl = (r.url ?? '').toLowerCase();
     if (!lowUrl) return false;
-    const p = r.payload as Record<string, unknown>;
-
-    if (platform === 'BUFF') {
-      const urlOk =
-        (category === 'BUY' && lowUrl.includes('/market/buy_order/history')) ||
-        (category === 'SELL' && lowUrl.includes('/market/sell_order/history'));
-      if (!urlOk || String(p.code ?? '').toUpperCase() !== 'OK') return false;
-      const d = p.data as Record<string, unknown> | undefined;
-      return Boolean(d && Array.isArray(d.items) && d.items.length === 0);
-    }
-
-    if (platform === 'UUYP') {
-      const urlOk =
-        (category === 'BUY' && lowUrl.includes('/buy/list')) ||
-        (category === 'SELL' && lowUrl.includes('/sell/list')) ||
-        (category === 'LEASE' && lowUrl.includes('/lease/out/list'));
-      if (!urlOk || (p.code !== 0 && p.Code !== 0)) return false;
-      const d = (p.data ?? p.Data) as Record<string, unknown> | undefined;
-      if (!d || typeof d !== 'object') return false;
-      return (
-        (Array.isArray(d.orderDataList) && d.orderDataList.length === 0) ||
-        (Array.isArray(d.orderList) && d.orderList.length === 0)
-      );
-    }
-
-    if (platform === 'C5') {
-      // Strictly match the real C5 order-history endpoints so auxiliary empty lists
-      // (e.g. wait-deliver / on-sale / offer counts) never falsely abort a sync step.
-      const urlOk =
-        (category === 'BUY' && lowUrl.includes('/purchase/orders/list')) ||
-        (category === 'SELL' && lowUrl.includes('/sell/orders/list')) ||
-        (category === 'LEASE' &&
-          lowUrl.includes('/lessee/v1/list') &&
-          /[?&]renttype=2(?:&|$)/i.test(lowUrl));
-      if (!urlOk || p.success !== true) return false;
-      const d = p.data as Record<string, unknown> | undefined;
-      if (!d || typeof d !== 'object') return false;
-      return (
-        (Array.isArray(d.list) && d.list.length === 0) ||
-        (Array.isArray(d.items) && d.items.length === 0) ||
-        (Array.isArray(d.records) && d.records.length === 0)
-      );
-    }
-
-    if (platform === 'ECO') {
-      const urlOk =
-        ((category === 'BUY' || category === 'SELL') &&
-          lowUrl.includes('/order/getmyorderslist')) ||
-        (category === 'LEASE' && lowUrl.includes('/rent/queryorders'));
-      const codeVal = p.ResultCode ?? p.Code ?? p.code;
-      const nestedStatus = (p.StatusData as Record<string, unknown> | undefined)?.ResultCode;
-      if (!urlOk || (codeVal !== 0 && codeVal !== '0' && nestedStatus !== 0 && nestedStatus !== '0')) {
-        return false;
-      }
-      const rootData = (p.StatusData ?? p) as Record<string, unknown>;
-      const d = (rootData.ResultData ?? rootData.Data ?? rootData.data) as Record<string, unknown> | undefined;
-      if (!d || typeof d !== 'object') return false;
-      return (
-        (Array.isArray(d.List) && d.List.length === 0) ||
-        (Array.isArray(d.PageResult) && d.PageResult.length === 0) ||
-        (Array.isArray(d.list) && d.list.length === 0)
-      );
-    }
-
-    return false;
+    return spec.isConfirmedEmptyResponse!(
+      category,
+      lowUrl,
+      r.payload as Record<string, unknown>,
+    );
   });
 }

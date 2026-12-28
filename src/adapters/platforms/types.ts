@@ -12,6 +12,39 @@ export interface WebViewShortcut {
   url: string;
 }
 
+export type WebViewSyncPlatform = TradingPlatformCode;
+export type CapturedCategory = 'BUY' | 'SELL' | 'LEASE' | 'WALLET' | 'AUTO';
+export type ExplicitCaptureCategory = Exclude<CapturedCategory, 'AUTO'>;
+
+export interface CapturedHttpResponse {
+  url?: string;
+  method?: string;
+  status?: number;
+  ts?: number;
+  payload: unknown;
+}
+
+export interface WebViewSessionAuth {
+  headers?: Record<string, string>;
+  cookie?: string;
+}
+
+export interface PlatformSyncStep {
+  category: ExplicitCaptureCategory;
+  url: string;
+  autoPaginate: boolean;
+  /** When true, skips WebView navigation for this step (used when native session fetcher handles it). */
+  skipNavigation?: boolean;
+}
+
+export interface PlatformNativeFetchOptions {
+  maxPages?: number;
+  delayMs?: number;
+  onProgress?: (page: number, fetchedItems: number) => void;
+  shouldStop?: () => boolean;
+  onComplete?: () => void;
+}
+
 export interface UnifiedTradeOrderDTO {
   platform: TradingPlatformCode;
   externalOrderId: string;

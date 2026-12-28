@@ -1,3 +1,4 @@
+import { PLATFORM_REGISTRY } from '@/adapters/platforms/registry';
 import {
   CapturedHttpResponse,
   collectFromCapturedResponses,
@@ -150,11 +151,12 @@ export function buildNextPageRequest(params: {
     }
   }
 
-  // 4. Fallback: append standard page query param (for GET) or PageIndex/page in JSON body (for POST)
+  // 4. Fallback: append platform's default page query param (GET) or JSON body key (POST)
+  const pageDefaults = PLATFORM_REGISTRY[platform].paginationDefaults;
   if (method.toUpperCase() === 'POST' && reqBody && reqBody.trim().startsWith('{')) {
     try {
       const jsonObj = JSON.parse(reqBody) as Record<string, unknown>;
-      const fallbackKey = platform === 'ECO' ? 'PageIndex' : 'page';
+      const fallbackKey = pageDefaults?.jsonBodyKey ?? 'page';
       jsonObj[fallbackKey] = targetPage;
       return {
         url,
@@ -168,7 +170,7 @@ export function buildNextPageRequest(params: {
     }
   }
 
-  const fallbackParam = platform === 'BUFF' ? 'page_num' : 'page';
+  const fallbackParam = pageDefaults?.queryParam ?? 'page';
   const sep = url.includes('?') ? '&' : '?';
   return {
     url: `${url}${sep}${fallbackParam}=${targetPage}`,
@@ -193,14 +195,21 @@ export function buildAutoPaginateScript(params: {
 }): string {
   const maxPages = Math.min(100, Math.max(2, params.maxPages ?? 100));
   const delayMs = Math.max(300, params.delayMs ?? 500);
+  const spec = PLATFORM_REGISTRY[params.platform];
   const safeTargetUrl = JSON.stringify(params.targetUrl);
   const safePlatform = JSON.stringify(params.platform);
   const safeCategory = JSON.stringify(params.category);
+  const safeFallbackQueryKey = JSON.stringify(spec.paginationDefaults?.queryParam ?? 'page');
+  const safeFallbackJsonKey = JSON.stringify(spec.paginationDefaults?.jsonBodyKey ?? 'page');
+  const safeDirectFallbackUrl = JSON.stringify(spec.directSameOriginApi?.[params.category] ?? '');
 
   return `(function(){
     var PLATFORM = ${safePlatform};
     var CAT = ${safeCategory};
     var TARGET_URL = ${safeTargetUrl};
+    var FALLBACK_QUERY_KEY = ${safeFallbackQueryKey};
+    var FALLBACK_JSON_KEY = ${safeFallbackJsonKey};
+    var DIRECT_FALLBACK_URL = ${safeDirectFallbackUrl};
     var MAX_PAGES = ${maxPages};
     var DELAY_MS = ${delayMs};
     var RUN_ID = (window.__CS_AUTO_RUN_ID__ || 0) + 1;
@@ -336,7 +345,7 @@ export function buildAutoPaginateScript(params: {
           if (info) {
             return { url: baseUrl, body: JSON.stringify(parsed), currentPage: info.currentPage };
           }
-          parsed[PLATFORM === 'ECO' ? 'PageIndex' : 'page'] = nextPage;
+          parsed[FALLBACK_JSON_KEY] = nextPage;
           return { url: baseUrl, body: JSON.stringify(parsed), currentPage: 1 };
         } catch (e) {}
       }
@@ -360,8 +369,7 @@ export function buildAutoPaginateScript(params: {
       }
 
       var sep = baseUrl.indexOf('?') >= 0 ? '&' : '?';
-      var qKey = PLATFORM === 'BUFF' ? 'page_num' : 'page';
-      return { url: baseUrl + sep + qKey + '=' + nextPage, body: baseBody, currentPage: 1 };
+      return { url: baseUrl + sep + FALLBACK_QUERY_KEY + '=' + nextPage, body: baseBody, currentPage: 1 };
     };
 
     async function fetchWindowPages(winUrl, baseMethod, baseHeaders, winBody, startPage, initialPrevSig, initialTotal, pageSizeFallback, onChunk){
@@ -468,13 +476,8 @@ export function buildAutoPaginateScript(params: {
           }
         }
 
-        if (!baseEntry && PLATFORM === 'BUFF') {
-          var buffUrl = CAT === 'BUY'
-            ? '/api/market/buy_order/history?game=csgo&page_size=20&page_num=1'
-            : (CAT === 'SELL' ? '/api/market/sell_order/history?game=csgo&page_size=20&page_num=1' : '');
-          if (buffUrl) {
-            baseEntry = { url: buffUrl, method: 'GET', reqHeaders: {}, reqBody: null, payload: null };
-          }
+        if (!baseEntry && DIRECT_FALLBACK_URL) {
+          baseEntry = { url: DIRECT_FALLBACK_URL, method: 'GET', reqHeaders: {}, reqBody: null, payload: null };
         }
 
         if (!baseEntry) {
