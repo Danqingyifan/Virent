@@ -24,6 +24,7 @@ import {
 } from '@/utils/backupFilePicker';
 import { formatDateYmd } from '@/utils/dateInput';
 import {
+  saveAndShareBinaryFile,
   saveAndShareTextFile,
   saveBackupFileLocally,
   saveFileToPickedFolder,
@@ -37,11 +38,13 @@ export function SettingsBackupPage() {
     exportEncryptedBackupAsync,
     restoreEncryptedBackupAsync,
     generateCsvExport,
+    generateExcelExport,
   } = usePortfolioStore(
     useShallow((s) => ({
       exportEncryptedBackupAsync: s.exportEncryptedBackupAsync,
       restoreEncryptedBackupAsync: s.restoreEncryptedBackupAsync,
       generateCsvExport: s.generateCsvExport,
+      generateExcelExport: s.generateExcelExport,
     })),
   );
 
@@ -69,6 +72,25 @@ export function SettingsBackupPage() {
     useState<BackupRestoreProgress | null>(null);
   const [backupRestoreReport, setBackupRestoreReport] =
     useState<BackupRestoreReport | null>(null);
+
+  const handleExportExcel = async () => {
+    try {
+      const xlsxBytes = generateExcelExport();
+      const now = new Date();
+      const stamp = formatDateYmd(
+        now.getFullYear(),
+        now.getMonth() + 1,
+        now.getDate(),
+      );
+      await saveAndShareBinaryFile(
+        `virent-ledger-${stamp}.xlsx`,
+        xlsxBytes,
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      );
+    } catch (err) {
+      Alert.alert(t(copy.exportFailed), localizeErrorMessage(language, err));
+    }
+  };
 
   const handleExportCsv = async () => {
     try {
@@ -277,6 +299,13 @@ export function SettingsBackupPage() {
 
       <Text style={styles.groupLabel}>{t(copy.spreadsheetExportGroup)}</Text>
       <View style={styles.groupCard}>
+        <SettingsNavRow
+          icon="grid-outline"
+          title={t(copy.exportExcel)}
+          summary={t(copy.excelFile)}
+          onPress={() => void handleExportExcel()}
+        />
+        <View style={styles.divider} />
         <SettingsNavRow
           icon="document-text-outline"
           title={t(copy.exportCsv)}

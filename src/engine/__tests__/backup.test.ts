@@ -14,11 +14,13 @@ import {
   exportEncryptedBackupJson,
   exportEncryptedBackupJsonAsync,
   exportPortfolioCsv,
+  exportPortfolioXlsx,
   restoreEncryptedBackupJson,
   restoreEncryptedBackupJsonAsync,
   type BackupExportProgress,
   type BackupRestoreProgress,
 } from '@/engine/backupService';
+import { computeCrc32 } from '@/utils/xlsxWriter';
 import { utf8ToBytes } from '@/infra/crypto/sha256';
 import { ensureDatabaseInitialized, getDb } from '@/db/client';
 import { rentalOrders } from '@/db/schema';
@@ -294,5 +296,57 @@ describe('Milestone 4: Encrypted Backup Crypto & CSV Export', () => {
     const cols = (bfkRow as string).split(',');
     // Column index 9 is Cumulative Net Rent (CNY)
     expect(cols[9]).toBe((expectedBfkRentCents / 100).toFixed(2));
+  });
+
+  it('exports a valid multi-sheet .xlsx workbook (ZIP CRC32 + OOXML sheets) in both zh-CN and en', () => {
+    const unzipStore = (buf: Uint8Array): Map<string, string> => {
+      const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+      const decoder = new TextDecoder('utf-8');
+      const eocdOffset = buf.byteLength - 22;
+      expect(view.getUint32(eocdOffset, true)).toBe(0x06054b50);
+      const entryCount = view.getUint16(eocdOffset + 10, true);
+      const cdOffset = view.getUint32(eocdOffset + 16, true);
+
+      const files = new Map<string, string>();
+      let pos = cdOffset;
+      for (let i = 0; i < entryCount; i++) {
+        expect(view.getUint32(pos, true)).toBe(0x02014b50);
+        const crc = view.getUint32(pos + 16, true);
+        const size = view.getUint32(pos + 24, true);
+        const nameLen = view.getUint16(pos + 28, true);
+        const localOffset = view.getUint32(pos + 42, true);
+        const name = decoder.decode(buf.subarray(pos + 46, pos + 46 + nameLen));
+        pos += 46 + nameLen;
+
+        expect(view.getUint32(localOffset, true)).toBe(0x04034b50);
+        const localNameLen = view.getUint16(localOffset + 26, true);
+        const dataStart = localOffset + 30 + localNameLen;
+        const payload = buf.subarray(dataStart, dataStart + size);
+        expect(computeCrc32(payload)).toBe(crc);
+        files.set(name, decoder.decode(payload));
+      }
+      return files;
+    };
+
+    const nowSec = Math.floor(Date.now() / 1000);
+    const zhBytes = exportPortfolioXlsx(nowSec, 'zh-CN');
+    const zhFiles = unzipStore(zhBytes);
+    expect(zhFiles.has('[Content_Types].xml')).toBe(true);
+    expect(zhFiles.has('_rels/.rels')).toBe(true);
+    expect(zhFiles.has('xl/styles.xml')).toBe(true);
+    expect(zhFiles.get('xl/workbook.xml')).toContain('name="持仓明细"');
+    expect(zhFiles.get('xl/workbook.xml')).toContain('name="现金流台账"');
+    expect(zhFiles.get('xl/workbook.xml')).toContain('name="资产总览"');
+    expect(zhFiles.get('xl/worksheets/sheet1.xml')).toContain('Butterfly Knife | Doppler');
+    expect(zhFiles.get('xl/worksheets/sheet1.xml')).toContain('state="frozen"');
+
+    const enBytes = exportPortfolioXlsx(nowSec, 'en');
+    const enFiles = unzipStore(enBytes);
+    expect(enFiles.get('xl/workbook.xml')).toContain('name="Holdings"');
+    expect(enFiles.get('xl/workbook.xml')).toContain('name="Cashflows"');
+    expect(enFiles.get('xl/workbook.xml')).toContain('name="Summary"');
+    expect(/[\u4e00-\u9fff]/.test(enFiles.get('xl/worksheets/sheet1.xml') ?? '')).toBe(false);
+    expect(/[\u4e00-\u9fff]/.test(enFiles.get('xl/worksheets/sheet2.xml') ?? '')).toBe(false);
+    expect(/[\u4e00-\u9fff]/.test(enFiles.get('xl/worksheets/sheet3.xml') ?? '')).toBe(false);
   });
 });

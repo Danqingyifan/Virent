@@ -28,6 +28,11 @@ import { computeAssetMetrics } from '@/engine/finance';
 import { itemDisplayName } from '@/i18n/itemName';
 import type { AppLanguage } from '@/i18n/language';
 import { localizeStoredNote } from '@/i18n/storedText';
+import {
+  buildXlsxWorkbookBytes,
+  type XlsxCellInput,
+  type XlsxSheetSpec,
+} from '@/utils/xlsxWriter';
 
 export interface PortfolioBackupPayload {
   schemaVersion: 1;
@@ -480,4 +485,195 @@ export function exportPortfolioCsv(
   }
 
   return `\uFEFF${lines.join('\r\n')}\r\n`;
+}
+
+function centsToYuanNum(cents: number): number {
+  return Math.round(cents) / 100;
+}
+
+/**
+ * Generates a real multi-sheet `.xlsx` Excel workbook (`Holdings`, `Cashflows`, `Summary`)
+ * with styled frozen header rows, auto-fitted column widths, and native numeric cells.
+ */
+export function exportPortfolioXlsx(
+  nowSec: number = Math.floor(Date.now() / 1000),
+  language: AppLanguage = 'zh-CN',
+): Uint8Array {
+  const snap = loadFullPortfolioState();
+  const dictMap = new Map(snap.dictionary.map((d) => [d.canonicalId, d]));
+  const assetNameMap = new Map<string, string>();
+  const rentalsByAsset: Record<string, typeof snap.rentalOrders> = {};
+
+  for (const r of snap.rentalOrders) {
+    if (
+      !r.assetId ||
+      r.matchConfidence === 'IGNORED' ||
+      r.matchConfidence === 'PENDING_CONFIRM'
+    ) {
+      continue;
+    }
+    if (!rentalsByAsset[r.assetId]) rentalsByAsset[r.assetId] = [];
+    rentalsByAsset[r.assetId].push(r);
+  }
+
+  const isEn = language === 'en';
+  const holdingHeaders = isEn
+    ? [
+        'Name',
+        'Market Hash Name',
+        'Float',
+        'Pattern Seed',
+        'Status',
+        'Purchase Platform',
+        'Purchase Date',
+        'Purchase Cost (CNY)',
+        'Current Valuation (CNY)',
+        'Cumulative Net Rent (CNY)',
+        'Principal PnL (CNY)',
+        'Realized Rental APR (%)',
+        'Comprehensive APR (%)',
+        'Payback (%)',
+      ]
+    : [
+        '中文名称',
+        '英文标准名',
+        '磨损值',
+        '模板编号',
+        '当前状态',
+        '购入平台',
+        '购入日期',
+        '购入成本(元)',
+        '当前估值(元)',
+        '累计净租金(元)',
+        '本金浮盈亏(元)',
+        '纯租金真实年化(%)',
+        '综合年化(%)',
+        '回本进度(%)',
+      ];
+
+  const holdingRows: XlsxCellInput[][] = [];
+  let activeCount = 0;
+  let settledCount = 0;
+  let activeCostCents = 0;
+  let activeMarketValueCents = 0;
+  let totalNetRentCents = 0;
+
+  for (const asset of snap.assets) {
+    const dict = dictMap.get(asset.canonicalId);
+    const displayName = itemDisplayName(language, dict, asset.canonicalId);
+    assetNameMap.set(asset.id, displayName);
+
+    const metrics = computeAssetMetrics(
+      asset,
+      rentalsByAsset[asset.id] ?? [],
+      snap.prices[asset.canonicalId],
+      snap.feeConfig,
+      nowSec,
+      snap.primaryValuationPlatform,
+    );
+
+    totalNetRentCents += metrics.netRentEarnedCents;
+    if (asset.status === 'SETTLED') {
+      settledCount += 1;
+    } else {
+      activeCount += 1;
+      activeCostCents += asset.purchaseCostCents;
+      activeMarketValueCents += metrics.marketFloorValueCents;
+    }
+
+    holdingRows.push([
+      displayName,
+      dict?.marketHashName ?? asset.canonicalId,
+      asset.paintWearRaw ?? '',
+      asset.paintSeed !== null && asset.paintSeed !== undefined
+        ? { value: asset.paintSeed, style: 'integer' }
+        : '',
+      asset.status,
+      asset.purchasePlatform ?? 'UNLINKED',
+      formatIsoDate(asset.purchaseTime),
+      { value: centsToYuanNum(asset.purchaseCostCents), style: 'currency' },
+      { value: centsToYuanNum(metrics.marketFloorValueCents), style: 'currency' },
+      { value: centsToYuanNum(metrics.netRentEarnedCents), style: 'currency' },
+      metrics.principalPnlCents !== null
+        ? { value: centsToYuanNum(metrics.principalPnlCents), style: 'currency' }
+        : '',
+      metrics.realizedRentalApr !== null
+        ? { value: Number((metrics.realizedRentalApr * 100).toFixed(2)), style: 'percent2' }
+        : '',
+      metrics.comprehensiveApr !== null
+        ? { value: Number((metrics.comprehensiveApr * 100).toFixed(2)), style: 'percent2' }
+        : '',
+      metrics.paybackRatio !== null
+        ? { value: Number((metrics.paybackRatio * 100).toFixed(1)), style: 'percent1' }
+        : '',
+    ]);
+  }
+
+  const cashflowHeaders = isEn
+    ? ['Date', 'Type', 'Amount (CNY)', 'Item', 'Notes']
+    : ['日期', '流水类型', '金额(元)', '关联单品', '备注'];
+
+  const sortedCashflows = [...snap.cashflows].sort(
+    (a, b) => b.flowTime - a.flowTime,
+  );
+  const cashflowRows: XlsxCellInput[][] = sortedCashflows.map((cf) => [
+    formatIsoDate(cf.flowTime),
+    cf.flowType,
+    { value: centsToYuanNum(cf.amountCents), style: 'currency' },
+    cf.assetId ? (assetNameMap.get(cf.assetId) ?? cf.assetId) : '',
+    localizeStoredNote(language, cf.notes),
+  ]);
+
+  const summarySheet: XlsxSheetSpec = {
+    name: isEn ? 'Summary' : '资产总览',
+    headers: isEn ? ['Metric', 'Value'] : ['统计项', '数值'],
+    rows: [
+      [isEn ? 'Export Date' : '导出日期', formatIsoDate(nowSec)],
+      [
+        isEn ? 'Active Holdings' : '在持饰品数',
+        { value: activeCount, style: 'integer' },
+      ],
+      [
+        isEn ? 'Settled Positions' : '已平仓饰品数',
+        { value: settledCount, style: 'integer' },
+      ],
+      [
+        isEn ? 'Active Purchase Cost (CNY)' : '在持购入总成本(元)',
+        { value: centsToYuanNum(activeCostCents), style: 'currency' },
+      ],
+      [
+        isEn ? 'Active Market Valuation (CNY)' : '在持当前总估值(元)',
+        { value: centsToYuanNum(activeMarketValueCents), style: 'currency' },
+      ],
+      [
+        isEn ? 'Cumulative Net Rent (CNY)' : '累计净租金收益(元)',
+        { value: centsToYuanNum(totalNetRentCents), style: 'currency' },
+      ],
+      [
+        isEn ? 'Cashflow Records' : '现金流流水笔数',
+        { value: sortedCashflows.length, style: 'integer' },
+      ],
+    ],
+    freezeHeader: true,
+    minColWidth: 18,
+  };
+
+  return buildXlsxWorkbookBytes(
+    [
+      {
+        name: isEn ? 'Holdings' : '持仓明细',
+        headers: holdingHeaders,
+        rows: holdingRows,
+        freezeHeader: true,
+      },
+      {
+        name: isEn ? 'Cashflows' : '现金流台账',
+        headers: cashflowHeaders,
+        rows: cashflowRows,
+        freezeHeader: true,
+      },
+      summarySheet,
+    ],
+    nowSec * 1000,
+  );
 }

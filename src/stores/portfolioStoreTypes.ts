@@ -178,6 +178,7 @@ export interface PortfolioStoreState {
   ) => Promise<BackupRestoreReport>;
   rebuildCashflowLedger: () => CashflowRebuildResult;
   generateCsvExport: () => string;
+  generateExcelExport: () => Uint8Array;
   updateFeeConfig: (partial: Partial<FeeConfig>) => void;
   recalculateOrderFees: (params: {
     rentalFeeRates: Partial<Record<TradingPlatformCode, number>>;

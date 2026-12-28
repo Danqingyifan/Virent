@@ -15,6 +15,7 @@ import {
 import {
   exportEncryptedBackupJsonAsync,
   exportPortfolioCsv,
+  exportPortfolioXlsx,
   restoreEncryptedBackupJsonAsync,
 } from '@/engine/backupService';
 import type {
@@ -38,6 +39,7 @@ type PendingAndRecycleSlice = Pick<
   | 'restoreEncryptedBackupAsync'
   | 'rebuildCashflowLedger'
   | 'generateCsvExport'
+  | 'generateExcelExport'
 >;
 
 export function createPendingAndRecycleSlice(
@@ -126,6 +128,10 @@ export function createPendingAndRecycleSlice(
 
     generateCsvExport: () => {
       return exportPortfolioCsv(undefined, get().appLanguage);
+    },
+
+    generateExcelExport: () => {
+      return exportPortfolioXlsx(undefined, get().appLanguage);
     },
   };
 }

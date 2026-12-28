@@ -21,6 +21,7 @@ function sanitizeFilename(filename: string): string {
 }
 
 function getUtiForFilename(filename: string): string {
+  if (filename.endsWith('.xlsx')) return 'org.openxmlformats.spreadsheetml.sheet';
   if (filename.endsWith('.csv')) return 'public.comma-separated-values-text';
   if (filename.endsWith('.json')) return 'public.json';
   return 'public.plain-text';
@@ -258,4 +259,55 @@ export async function saveAndShareTextFile(
   } catch {
     return { delivered: 'PREVIEW_ONLY' };
   }
+}
+
+/**
+ * Cross-platform binary file delivery (e.g. `.xlsx` Excel workbooks):
+ * - Web: triggers native browser Blob `<a download>` file download.
+ * - Android / iOS: writes binary bytes to app cache via `expo-file-system` and
+ *   opens the native share/open-in sheet via `expo-sharing`.
+ */
+export async function saveAndShareBinaryFile(
+  filename: string,
+  bytes: Uint8Array,
+  mimeType: string,
+): Promise<FileExportResult> {
+  const safeName = sanitizeFilename(filename);
+  const cleanMime = mimeType.split(';')[0].trim() || 'application/octet-stream';
+
+  if (Platform.OS === 'web') {
+    try {
+      const copy = new Uint8Array(bytes.byteLength);
+      copy.set(bytes);
+      const blob = new Blob([copy], { type: cleanMime });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = safeName;
+      anchor.style.display = 'none';
+      document.body.appendChild(anchor);
+      anchor.click();
+      document.body.removeChild(anchor);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      return { delivered: 'DOWNLOAD' };
+    } catch {
+      return { delivered: 'PREVIEW_ONLY' };
+    }
+  }
+
+  const file = new File(Paths.cache, safeName);
+  file.create({ overwrite: true });
+  await file.write(bytes);
+
+  const canShare = await Sharing.isAvailableAsync();
+  if (canShare) {
+    await Sharing.shareAsync(file.uri, {
+      mimeType: cleanMime,
+      dialogTitle: safeName,
+      UTI: getUtiForFilename(safeName),
+    });
+    return { delivered: 'FILE_SHARE', fileUri: file.uri };
+  }
+
+  return { delivered: 'PREVIEW_ONLY', fileUri: file.uri };
 }
