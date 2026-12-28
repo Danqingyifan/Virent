@@ -164,4 +164,108 @@ describe('holdingsMovers engine', () => {
       'knife',
     ]);
   });
+
+  it('strictly enforces position perspective (Plan A): MAX uses purchase cost, mid-period buys clamp to purchase, and stacked lots blend accurately', () => {
+    // Reproduces the exact AK-47 Bloodsport scenario:
+    // 2022 K-line bottom was ¥400 ($57.58), user bought 6 months ago at ¥1700 ($244.63), now ¥960 ($137.83).
+    const bloodsportHistory = [
+      { priceDate: '2022-05-01', sellFloorCents: 40000 },
+      { priceDate: toLocalDateKey(nowSec - 180 * day), sellFloorCents: 170000 },
+      { priceDate: toLocalDateKey(nowSec - 90 * day), sellFloorCents: 110000 },
+      { priceDate: toLocalDateKey(nowSec - 30 * day), sellFloorCents: 90000 },
+      { priceDate: toLocalDateKey(nowSec - 1 * day), sellFloorCents: 96000 },
+    ];
+    const bloodsport = makeAsset({
+      id: 'bs-1',
+      canonicalId: 'bloodsport',
+      purchaseTime: nowSec - 180 * day,
+      purchaseCostCents: 170000,
+    });
+    // Newly bought 10 days ago at ¥1000, now ¥950 (while 1Y ago market was ¥500)
+    const freshBuy = makeAsset({
+      id: 'fresh-1',
+      canonicalId: 'fresh',
+      purchaseTime: nowSec - 10 * day,
+      purchaseCostCents: 100000,
+    });
+    const freshHistory = [
+      { priceDate: toLocalDateKey(nowSec - 365 * day), sellFloorCents: 50000 },
+      { priceDate: toLocalDateKey(nowSec - 10 * day), sellFloorCents: 100000 },
+      { priceDate: toLocalDateKey(nowSec - 5 * day), sellFloorCents: 98000 },
+      { priceDate: toLocalDateKey(nowSec - 1 * day), sellFloorCents: 95000 },
+    ];
+    // Stacked position: 1 old lot (owned >1M, 1M-ago price = 60000) + 1 new lot (bought 5d ago at 61000), now 62000 each
+    const lotOld = makeAsset({
+      id: 'stack-old',
+      canonicalId: 'oligarch',
+      purchaseTime: nowSec - 90 * day,
+      purchaseCostCents: 50000,
+    });
+    const lotNew = makeAsset({
+      id: 'stack-new',
+      canonicalId: 'oligarch',
+      purchaseTime: nowSec - 5 * day,
+      purchaseCostCents: 61000,
+    });
+    const oligarchHistory = [
+      { priceDate: toLocalDateKey(nowSec - 90 * day), sellFloorCents: 50000 },
+      { priceDate: toLocalDateKey(nowSec - 30 * day), sellFloorCents: 60000 },
+      { priceDate: toLocalDateKey(nowSec - 5 * day), sellFloorCents: 61000 },
+      { priceDate: toLocalDateKey(nowSec - 1 * day), sellFloorCents: 62000 },
+    ];
+
+    const metricsByAssetId: Record<string, AssetComputedMetrics> = {
+      'bs-1': makeMetrics('bs-1', 96000),
+      'fresh-1': makeMetrics('fresh-1', 95000),
+      'stack-old': makeMetrics('stack-old', 62000),
+      'stack-new': makeMetrics('stack-new', 62000),
+    };
+    const itemPriceHistory = {
+      bloodsport: bloodsportHistory,
+      fresh: freshHistory,
+      oligarch: oligarchHistory,
+    };
+
+    // 1. MAX: Bloodsport must show real Price P&L (-74000 / -43.5%), NEVER +56000 vs 2022 bottom!
+    const moversMax = buildHoldingMovers({
+      assets: [bloodsport, freshBuy, lotOld, lotNew],
+      metricsByAssetId,
+      itemPriceHistory,
+      range: 'MAX',
+      nowSec,
+    });
+    const bsMax = moversMax.find((r) => r.canonicalId === 'bloodsport')!;
+    expect(bsMax.deltaCents).toBe(-74000);
+    expect(bsMax.deltaPct).toBeCloseTo(-43.53, 1);
+    expect(bsMax.baselineValue).toBe(170000);
+    expect(bsMax.sparklineValues[0]).toBe(170000); // starts at purchase cost, NOT 2022's 40000!
+
+    const stackMax = moversMax.find((r) => r.canonicalId === 'oligarch')!;
+    // Total value 124000 - total cost (50000 + 61000 = 111000) = +13000
+    expect(stackMax.deltaCents).toBe(13000);
+
+    // 2. 1Y: freshBuy (bought 10d ago) clamps to purchase cost (-5000 / -5%), NOT +45000 vs 1Y-ago 50000!
+    const movers1Y = buildHoldingMovers({
+      assets: [freshBuy],
+      metricsByAssetId,
+      itemPriceHistory,
+      range: '1Y',
+      nowSec,
+    });
+    expect(movers1Y[0].deltaCents).toBe(-5000);
+    expect(movers1Y[0].deltaPct).toBeCloseTo(-5.0, 1);
+    expect(movers1Y[0].sparklineValues[0]).toBe(100000);
+
+    // 3. 1M: stacked oligarch blends 1M-ago market price (60000) for old lot + purchase cost (61000) for new lot
+    const movers1M = buildHoldingMovers({
+      assets: [lotOld, lotNew],
+      metricsByAssetId,
+      itemPriceHistory,
+      range: '1M',
+      nowSec,
+    });
+    // Start = 60000 + 61000 = 121000, End = 124000 -> +3000
+    expect(movers1M[0].deltaCents).toBe(3000);
+    expect(movers1M[0].deltaPct).toBeCloseTo((3000 / 121000) * 100, 2);
+  });
 });

@@ -37,12 +37,64 @@ export interface HoldingMoverRow {
 
 const MAX_SPARKLINE_POINTS = 24;
 const LOOKBACK_DAYS = 30;
+const LOOKAHEAD_DAYS = 7;
 
 function dateKeyToEpochDay(dateKey: string): number {
   const y = Number.parseInt(dateKey.slice(0, 4), 10);
   const m = Number.parseInt(dateKey.slice(5, 7), 10);
   const d = Number.parseInt(dateKey.slice(8, 10), 10);
   return Math.floor(Date.UTC(y, (m || 1) - 1, d || 1) / 86_400_000);
+}
+
+/**
+ * Looks up the daily K-line price on or immediately before `targetDateKey`
+ * (within LOOKBACK_DAYS), with an optional short lookahead fallback for purchase dates.
+ */
+function lookupDailyPriceAtOrBefore(
+  series: readonly ItemPriceHistoryPoint[] | undefined,
+  targetDateKey: string,
+  allowLookahead = false,
+): { priceCents: number; priceDate: string; idx: number } | null {
+  if (!series || series.length === 0) return null;
+  const targetEpoch = dateKeyToEpochDay(targetDateKey);
+  let lo = 0;
+  let hi = series.length - 1;
+  let beforeIdx = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (series[mid].priceDate <= targetDateKey) {
+      beforeIdx = mid;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  if (
+    beforeIdx >= 0 &&
+    targetEpoch - dateKeyToEpochDay(series[beforeIdx].priceDate) <= LOOKBACK_DAYS &&
+    series[beforeIdx].sellFloorCents > 0
+  ) {
+    return {
+      priceCents: series[beforeIdx].sellFloorCents,
+      priceDate: series[beforeIdx].priceDate,
+      idx: beforeIdx,
+    };
+  }
+  if (allowLookahead) {
+    const nextIdx = beforeIdx + 1;
+    if (
+      nextIdx < series.length &&
+      dateKeyToEpochDay(series[nextIdx].priceDate) - targetEpoch <= LOOKAHEAD_DAYS &&
+      series[nextIdx].sellFloorCents > 0
+    ) {
+      return {
+        priceCents: series[nextIdx].sellFloorCents,
+        priceDate: series[nextIdx].priceDate,
+        idx: nextIdx,
+      };
+    }
+  }
+  return null;
 }
 
 function addLocalDays(dateKey: string, days: number): string {
@@ -144,13 +196,21 @@ export function buildHoldingMovers(
     Math.min(1, (nowSec - todayStartSec) / dayDurationSec),
   );
   const cutoffKey = getCutoffDateKey(range, nowSec);
-  const cutoffEpochDay = cutoffKey ? dateKeyToEpochDay(cutoffKey) : null;
+
+  interface OwnedLot {
+    asset: AssetRecord;
+    valueCents: number;
+    startSec: number;
+    startDateKey: string | null;
+    hasRealCost: boolean;
+  }
 
   interface Bucket {
     canonicalId: string;
     representativeAssetId: string;
     count: number;
     totalValueCents: number;
+    lots: OwnedLot[];
   }
 
   const groups = new Map<string, Bucket>();
@@ -159,17 +219,33 @@ export function buildHoldingMovers(
     if (asset.status === 'SETTLED') continue;
     const m = metricsByAssetId[asset.id];
     const valueCents = Math.max(0, m?.marketFloorValueCents ?? asset.purchaseCostCents);
+    const startSec =
+      asset.purchaseTime > 0
+        ? asset.purchaseTime
+        : asset.createdAt > 0
+          ? asset.createdAt
+          : 0;
+    const lot: OwnedLot = {
+      asset,
+      valueCents,
+      startSec,
+      startDateKey: startSec > 0 ? toLocalDateKey(startSec) : null,
+      hasRealCost:
+        asset.costSource !== 'UNLINKED' && asset.purchaseCostCents > 0,
+    };
 
     const existing = groups.get(asset.canonicalId);
     if (existing) {
       existing.count += 1;
       existing.totalValueCents += valueCents;
+      existing.lots.push(lot);
     } else {
       groups.set(asset.canonicalId, {
         canonicalId: asset.canonicalId,
         representativeAssetId: asset.id,
         count: 1,
         totalValueCents: valueCents,
+        lots: [lot],
       });
     }
   }
@@ -179,10 +255,14 @@ export function buildHoldingMovers(
     const unitValueCents = Math.round(g.totalValueCents / g.count);
     const series = itemPriceHistory[g.canonicalId];
 
+    // ------------------------------------------------------------------
+    // Strictly Position-Scoped Holdings Performance (Plan A):
+    // Never attribute pre-purchase market swings to the user's holding.
+    // ------------------------------------------------------------------
     if (range === '1D') {
       const intraday = itemIntradayPrices?.[g.canonicalId];
       let openPriceCents: number | null = null;
-      const pts: { ts: number; price: number }[] = [];
+      const todayPts: { ts: number; price: number }[] = [];
 
       if (intraday && intraday.length > 0) {
         let lastBeforeMidnight: number | null = null;
@@ -193,7 +273,7 @@ export function buildHoldingMovers(
               lastBeforeMidnight = p.sellFloorCents;
             }
           } else if (p.timestampSec <= nowSec) {
-            pts.push({ ts: p.timestampSec, price: p.sellFloorCents });
+            todayPts.push({ ts: p.timestampSec, price: p.sellFloorCents });
           }
         }
         if (lastBeforeMidnight !== null) {
@@ -213,20 +293,79 @@ export function buildHoldingMovers(
         }
       }
 
+      let knownStartCents = 0;
+      let knownEndCents = 0;
+      let baselinedCount = 0;
+      let allBoughtToday = true;
+      let earliestTodayStartSec = Infinity;
+
+      for (let i = 0; i < g.lots.length; i++) {
+        const lot = g.lots[i];
+        if (lot.valueCents <= 0) continue;
+        const boughtToday = lot.startSec > todayStartSec;
+        if (!boughtToday) {
+          allBoughtToday = false;
+        } else if (lot.startSec < earliestTodayStartSec) {
+          earliestTodayStartSec = lot.startSec;
+        }
+
+        let lotStart: number | null = null;
+        if (boughtToday) {
+          if (lot.hasRealCost) {
+            lotStart = lot.asset.purchaseCostCents;
+          } else {
+            const tickAtBuy = todayPts.find((p) => p.ts >= lot.startSec);
+            lotStart = tickAtBuy ? tickAtBuy.price : openPriceCents;
+          }
+        } else {
+          lotStart = openPriceCents;
+        }
+
+        if (lotStart !== null && lotStart > 0) {
+          knownStartCents += lotStart;
+          knownEndCents += lot.valueCents;
+          baselinedCount += 1;
+        }
+      }
+
+      const avgBaselineUnit =
+        baselinedCount > 0 ? Math.round(knownStartCents / baselinedCount) : null;
+
       const rawVals: number[] = [];
       const rawXs: number[] = [];
-      if (openPriceCents !== null && openPriceCents > 0) {
-        rawVals.push(openPriceCents);
-        rawXs.push(0);
-      }
-      for (let i = 0; i < pts.length; i++) {
-        const frac = Math.max(
+      if (allBoughtToday && Number.isFinite(earliestTodayStartSec)) {
+        const startFrac = Math.max(
           0,
-          Math.min(nowFrac, (pts[i].ts - todayStartSec) / dayDurationSec),
+          Math.min(nowFrac, (earliestTodayStartSec - todayStartSec) / dayDurationSec),
         );
-        rawVals.push(pts[i].price);
-        rawXs.push(frac);
+        if (avgBaselineUnit !== null && avgBaselineUnit > 0) {
+          rawVals.push(avgBaselineUnit);
+          rawXs.push(startFrac);
+        }
+        for (let i = 0; i < todayPts.length; i++) {
+          if (todayPts[i].ts < earliestTodayStartSec) continue;
+          const frac = Math.max(
+            startFrac,
+            Math.min(nowFrac, (todayPts[i].ts - todayStartSec) / dayDurationSec),
+          );
+          rawVals.push(todayPts[i].price);
+          rawXs.push(frac);
+        }
+      } else {
+        if (openPriceCents !== null && openPriceCents > 0) {
+          rawVals.push(openPriceCents);
+          rawXs.push(0);
+        }
+        for (let i = 0; i < todayPts.length; i++) {
+          const frac = Math.max(
+            0,
+            Math.min(nowFrac, (todayPts[i].ts - todayStartSec) / dayDurationSec),
+          );
+          rawVals.push(todayPts[i].price);
+          rawXs.push(frac);
+        }
       }
+
       if (unitValueCents > 0 && rawVals.length > 0) {
         const lastX = rawXs[rawXs.length - 1];
         if (
@@ -239,12 +378,13 @@ export function buildHoldingMovers(
         }
       }
 
-      if (unitValueCents > 0 && rawVals.length >= 2 && rawVals[0] > 0) {
-        const startUnitCents = rawVals[0];
-        const unitDeltaCents = unitValueCents - startUnitCents;
-        const deltaCents = unitDeltaCents * g.count;
-        const deltaPct = (unitDeltaCents / startUnitCents) * 100;
-        const down = downsampleSeriesWithX(rawVals, MAX_SPARKLINE_POINTS, rawXs);
+      if (baselinedCount > 0 && knownStartCents > 0 && unitValueCents > 0) {
+        const deltaCents = knownEndCents - knownStartCents;
+        const deltaPct = (deltaCents / knownStartCents) * 100;
+        const down =
+          rawVals.length >= 2
+            ? downsampleSeriesWithX(rawVals, MAX_SPARKLINE_POINTS, rawXs)
+            : { values: [], xFractions: undefined };
         rows.push({
           canonicalId: g.canonicalId,
           representativeAssetId: g.representativeAssetId,
@@ -255,7 +395,7 @@ export function buildHoldingMovers(
           deltaPct,
           sparklineValues: down.values,
           sparklineXFractions: down.xFractions,
-          baselineValue: startUnitCents,
+          baselineValue: down.values.length >= 2 ? avgBaselineUnit : null,
         });
       } else {
         rows.push({
@@ -273,87 +413,68 @@ export function buildHoldingMovers(
       continue;
     }
 
-    let startRawCents: number | null = null;
-    let rawWindow: number[] = [];
-    let lastRawDate: string | null = null;
+    // Multi-day ranges: 'MAX' or '1W' | '1M' | '3M' | 'YTD' | '1Y'
+    const marketAtCutoff =
+      cutoffKey !== null ? lookupDailyPriceAtOrBefore(series, cutoffKey, true) : null;
+    const firstInWindow =
+      !marketAtCutoff && cutoffKey !== null && series && series.length > 0
+        ? series.find(
+            (pt) =>
+              pt.priceDate >= cutoffKey &&
+              pt.priceDate < todayKey &&
+              pt.sellFloorCents > 0,
+          ) ?? null
+        : null;
+    const periodMarketStartCents =
+      marketAtCutoff?.priceCents ?? firstInWindow?.sellFloorCents ?? null;
 
-    if (series && series.length > 0) {
-      if (cutoffKey === null) {
-        startRawCents = series[0].sellFloorCents;
-        rawWindow = series.map((p) => p.sellFloorCents);
-        lastRawDate = series[series.length - 1].priceDate;
+    let knownStartCents = 0;
+    let knownEndCents = 0;
+    let baselinedCount = 0;
+    let allClampedToPurchase = true;
+    let earliestPurchaseDateKey: string | null = null;
+
+    for (let i = 0; i < g.lots.length; i++) {
+      const lot = g.lots[i];
+      if (lot.valueCents <= 0) continue;
+      if (
+        lot.startDateKey &&
+        (earliestPurchaseDateKey === null || lot.startDateKey < earliestPurchaseDateKey)
+      ) {
+        earliestPurchaseDateKey = lot.startDateKey;
+      }
+
+      const boughtAfterCutoff =
+        range === 'MAX' ||
+        (cutoffKey !== null &&
+          lot.startDateKey !== null &&
+          lot.startDateKey > cutoffKey);
+
+      if (!boughtAfterCutoff) {
+        allClampedToPurchase = false;
+      }
+
+      let lotStart: number | null = null;
+      if (boughtAfterCutoff) {
+        if (lot.hasRealCost) {
+          lotStart = lot.asset.purchaseCostCents;
+        } else if (lot.startDateKey) {
+          lotStart =
+            lookupDailyPriceAtOrBefore(series, lot.startDateKey, true)
+              ?.priceCents ?? null;
+        }
       } else {
-        // Find latest point on or before cutoffKey (binary search)
-        let lo = 0;
-        let hi = series.length - 1;
-        let beforeIdx = -1;
-        while (lo <= hi) {
-          const mid = (lo + hi) >> 1;
-          if (series[mid].priceDate <= cutoffKey) {
-            beforeIdx = mid;
-            lo = mid + 1;
-          } else {
-            hi = mid - 1;
-          }
-        }
+        lotStart = periodMarketStartCents;
+      }
 
-        const sliceStart = beforeIdx + 1;
-        if (
-          beforeIdx >= 0 &&
-          cutoffEpochDay !== null &&
-          cutoffEpochDay - dateKeyToEpochDay(series[beforeIdx].priceDate) <= LOOKBACK_DAYS
-        ) {
-          startRawCents = series[beforeIdx].sellFloorCents;
-          rawWindow.push(startRawCents);
-          lastRawDate = series[beforeIdx].priceDate;
-        }
-
-        for (let idx = sliceStart; idx < series.length; idx++) {
-          rawWindow.push(series[idx].sellFloorCents);
-          lastRawDate = series[idx].priceDate;
-        }
-
-        if (startRawCents === null && rawWindow.length > 0) {
-          startRawCents = rawWindow[0];
-        }
+      if (lotStart !== null && lotStart > 0) {
+        knownStartCents += lotStart;
+        knownEndCents += lot.valueCents;
+        baselinedCount += 1;
       }
     }
 
-    if (unitValueCents > 0 && startRawCents !== null && startRawCents > 0 && rawWindow.length > 0) {
-      const startUnitCents = startRawCents;
-      const unitDeltaCents = unitValueCents - startUnitCents;
-      const deltaCents = unitDeltaCents * g.count;
-      const deltaPct =
-        startUnitCents > 0 ? (unitDeltaCents / startUnitCents) * 100 : null;
-
-      // Append current live unit value when it differs from the last historical close
-      // OR when the single historical point is from an earlier day (flat 0% change).
-      const scaledSeries = [...rawWindow];
-      if (
-        unitValueCents > 0 &&
-        (scaledSeries[scaledSeries.length - 1] !== unitValueCents ||
-          (scaledSeries.length === 1 && lastRawDate !== null && lastRawDate < todayKey))
-      ) {
-        scaledSeries.push(unitValueCents);
-      }
-
-      const sparklineValues =
-        scaledSeries.length >= 2
-          ? downsampleSeriesWithX(scaledSeries, MAX_SPARKLINE_POINTS).values
-          : [];
-
-      rows.push({
-        canonicalId: g.canonicalId,
-        representativeAssetId: g.representativeAssetId,
-        count: g.count,
-        unitValueCents,
-        totalValueCents: g.totalValueCents,
-        deltaCents: scaledSeries.length >= 2 ? deltaCents : null,
-        deltaPct: scaledSeries.length >= 2 ? deltaPct : null,
-        sparklineValues,
-        baselineValue: scaledSeries.length >= 2 ? startUnitCents : null,
-      });
-    } else {
+    if (baselinedCount === 0 || knownStartCents <= 0 || unitValueCents <= 0) {
       rows.push({
         canonicalId: g.canonicalId,
         representativeAssetId: g.representativeAssetId,
@@ -365,7 +486,71 @@ export function buildHoldingMovers(
         sparklineValues: [],
         baselineValue: null,
       });
+      continue;
     }
+
+    const deltaCents = knownEndCents - knownStartCents;
+    const deltaPct = (deltaCents / knownStartCents) * 100;
+    const avgBaselineUnit = Math.round(knownStartCents / baselinedCount);
+
+    // Build sparkline strictly from effective ownership start (never pre-purchase history)
+    const rawWindow: number[] = [];
+    let lastRawDate: string | null = null;
+
+    if (allClampedToPurchase) {
+      if (series && series.length > 0 && earliestPurchaseDateKey) {
+        rawWindow.push(avgBaselineUnit);
+        lastRawDate = earliestPurchaseDateKey;
+        for (let idx = 0; idx < series.length; idx++) {
+          const pt = series[idx];
+          if (pt.priceDate > earliestPurchaseDateKey && pt.sellFloorCents > 0) {
+            rawWindow.push(pt.sellFloorCents);
+            lastRawDate = pt.priceDate;
+          }
+        }
+      }
+    } else if (series && series.length > 0 && cutoffKey !== null) {
+      if (marketAtCutoff) {
+        rawWindow.push(marketAtCutoff.priceCents);
+        lastRawDate = marketAtCutoff.priceDate;
+        for (let idx = marketAtCutoff.idx + 1; idx < series.length; idx++) {
+          rawWindow.push(series[idx].sellFloorCents);
+          lastRawDate = series[idx].priceDate;
+        }
+      } else {
+        for (let idx = 0; idx < series.length; idx++) {
+          if (series[idx].priceDate >= cutoffKey) {
+            rawWindow.push(series[idx].sellFloorCents);
+            lastRawDate = series[idx].priceDate;
+          }
+        }
+      }
+    }
+
+    if (
+      rawWindow.length > 0 &&
+      (rawWindow[rawWindow.length - 1] !== unitValueCents ||
+        (rawWindow.length === 1 && lastRawDate !== null && lastRawDate < todayKey))
+    ) {
+      rawWindow.push(unitValueCents);
+    }
+
+    const sparklineValues =
+      rawWindow.length >= 2
+        ? downsampleSeriesWithX(rawWindow, MAX_SPARKLINE_POINTS).values
+        : [];
+
+    rows.push({
+      canonicalId: g.canonicalId,
+      representativeAssetId: g.representativeAssetId,
+      count: g.count,
+      unitValueCents,
+      totalValueCents: g.totalValueCents,
+      deltaCents,
+      deltaPct,
+      sparklineValues,
+      baselineValue: sparklineValues.length >= 2 ? avgBaselineUnit : null,
+    });
   }
 
   return rows;

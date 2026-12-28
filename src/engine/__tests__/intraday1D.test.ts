@@ -408,4 +408,106 @@ describe('v1.3.0 1D Intraday curve (00:00 -> now)', () => {
     });
     expect(getItemPriceHistoryCoverage()[akId].lastFetchedAt).toBe(klineFetchedAt);
   });
+
+  it('excludes pre-purchase intraday market swings for items bought mid-day in both 1D portfolio curve and 1D holdings movers', () => {
+    const nowSec = Math.floor(new Date(2026, 11, 28, 14, 0, 0).getTime() / 1000);
+    const { todayStartSec } = getLocalDayBounds(nowSec);
+    const boughtAtSec = todayStartSec + 10 * 3600; // bought at 10:00 today for ¥1,000
+
+    const assets: AssetRecord[] = [
+      {
+        id: 'bought-today',
+        canonicalId: 'ak-today',
+        fingerprintHash: null,
+        paintWearRaw: null,
+        paintWear: null,
+        paintSeed: null,
+        phaseTag: null,
+        stickersJson: null,
+        currentSteamAssetId: null,
+        status: 'IN_INVENTORY',
+        holdingPurpose: 'APPRECIATION',
+        costSource: 'MANUAL',
+        purchasePlatform: 'BUFF',
+        purchaseOrderId: null,
+        purchaseTime: boughtAtSec,
+        purchaseCostCents: 100000, // paid ¥1,000 at 10:00
+        targetDailyRentCents: null,
+        cooldownUntil: null,
+        settledType: null,
+        settledTime: null,
+        settledNetCents: null,
+        notes: null,
+        createdAt: boughtAtSec,
+        updatedAt: nowSec,
+      },
+    ];
+    const prices: Record<string, PriceSnapshotRecord> = {
+      'ak-today': {
+        canonicalId: 'ak-today',
+        primaryPlatform: 'BUFF',
+        sellFloorCents: 98000, // now ¥980 (-¥20 since purchase!)
+        buyBidCents: 0,
+        platformPrices: {
+          BUFF: {
+            platform: 'BUFF',
+            sellFloorCents: 98000,
+            buyBidCents: 0,
+            updatedAt: nowSec,
+          },
+        },
+        providerSource: 'STEAMDT',
+        fetchedAt: nowSec,
+      },
+    };
+    // Market was ¥800 at 00:00 and rallied to ¥1,000 BEFORE the user bought it at 10:00
+    const itemIntradayPrices = {
+      'ak-today': [
+        { timestampSec: todayStartSec, sellFloorCents: 80000 },
+        { timestampSec: todayStartSec + 6 * 3600, sellFloorCents: 90000 },
+        { timestampSec: boughtAtSec, sellFloorCents: 100000 },
+        { timestampSec: todayStartSec + 12 * 3600, sellFloorCents: 99000 },
+      ],
+    };
+
+    const summary = computePortfolioSummary(
+      assets,
+      {},
+      prices,
+      [],
+      DEFAULT_FEE_CONFIG,
+      nowSec,
+      'BUFF',
+    );
+
+    const stats = buildPortfolioIntradayStats({
+      assets,
+      quotesByCanonical: prices,
+      accounts: [],
+      dailyNavs: [],
+      itemIntradayPrices,
+      nowSec,
+      currentNavFloorCents: summary.navFloorCents,
+      currentActiveCostCents: summary.activeCostCents,
+      currentCashTotalCents: summary.buckets.cashTotalCents,
+      currentCumNetRentCents: summary.cumNetRentCents,
+      currentOpenPnlFloorCents: summary.totalComprehensivePnlCents,
+    });
+    // Before 10:00 the portfolio held ¥1,000 cash-equivalent -> 1D delta is -¥20, NOT +¥180!
+    expect(stats.startValueCents).toBe(100000);
+    expect(stats.endValueCents).toBe(98000);
+    expect(stats.deltaCents).toBe(-2000);
+
+    const movers = buildHoldingMovers({
+      assets,
+      metricsByAssetId: summary.metricsByAssetId,
+      itemPriceHistory: {},
+      itemIntradayPrices,
+      range: '1D',
+      nowSec,
+    });
+    expect(movers[0].deltaCents).toBe(-2000);
+    expect(movers[0].deltaPct).toBeCloseTo(-2.0, 2);
+    expect(movers[0].sparklineXFractions?.[0]).toBeCloseTo(10 / 24, 3);
+  });
 });

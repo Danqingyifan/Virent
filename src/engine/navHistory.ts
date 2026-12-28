@@ -684,31 +684,33 @@ export function buildPortfolioIntradayStats(
     Math.min(1, (nowSec - todayStartSec) / dayDurationSec),
   );
   const activeAssets = assets.filter((a) => a.status !== 'SETTLED');
-
-  // Group currently active holdings by canonicalId with exact count & live unit value
-  const countByCanonical = new Map<string, number>();
-  const liveUnitByCanonical = new Map<string, number>();
-  for (let i = 0; i < activeAssets.length; i++) {
-    const asset = activeAssets[i];
-    countByCanonical.set(
-      asset.canonicalId,
-      (countByCanonical.get(asset.canonicalId) ?? 0) + 1,
-    );
-    if (!liveUnitByCanonical.has(asset.canonicalId)) {
-      const liveQuote = quotesByCanonical[asset.canonicalId]?.sellFloorCents ?? 0;
-      liveUnitByCanonical.set(
-        asset.canonicalId,
-        liveQuote > 0 ? liveQuote : Math.max(0, asset.purchaseCostCents),
-      );
-    }
-  }
+  const activeLots = activeAssets.map((asset) => {
+    const liveQuote = quotesByCanonical[asset.canonicalId]?.sellFloorCents ?? 0;
+    const liveUnitCents =
+      liveQuote > 0 ? liveQuote : Math.max(0, asset.purchaseCostCents);
+    const startSec =
+      asset.purchaseTime > 0
+        ? asset.purchaseTime
+        : asset.createdAt > 0
+          ? asset.createdAt
+          : 0;
+    const hasRealCost =
+      asset.costSource !== 'UNLINKED' && asset.purchaseCostCents > 0;
+    return {
+      canonicalId: asset.canonicalId,
+      liveUnitCents,
+      startSec,
+      prePurchaseValueCents: hasRealCost ? asset.purchaseCostCents : liveUnitCents,
+    };
+  });
 
   // Collect all distinct intraday timestamps within (todayStartSec, nowSec]
   const tsSet = new Set<number>();
+  const uniqueCanonicalIds = new Set(activeLots.map((l) => l.canonicalId));
   let hasAnyMidnightBaseline = false;
   let hasAnyTodayIntradayTick = false;
 
-  for (const canonicalId of countByCanonical.keys()) {
+  for (const canonicalId of uniqueCanonicalIds) {
     const intraday = itemIntradayPrices?.[canonicalId];
     if (intraday && intraday.length > 0) {
       for (let i = 0; i < intraday.length; i++) {
@@ -735,29 +737,44 @@ export function buildPortfolioIntradayStats(
     }
   }
 
+  // Also include purchase timestamps of assets bought today so the curve transitions cleanly
+  for (let i = 0; i < activeLots.length; i++) {
+    const lot = activeLots[i];
+    if (lot.startSec > todayStartSec && lot.startSec < nowSec) {
+      tsSet.add(lot.startSec);
+      hasAnyMidnightBaseline = true;
+    }
+  }
+
   // Compute exact baseline offset so cash + any minor valuation rounding stays continuous with live NAV
   let liveItemsTotal = 0;
-  for (const [canonicalId, count] of countByCanonical.entries()) {
-    liveItemsTotal += (liveUnitByCanonical.get(canonicalId) ?? 0) * count;
+  for (let i = 0; i < activeLots.length; i++) {
+    liveItemsTotal += activeLots[i].liveUnitCents;
   }
   const cashResidualCents = currentNavFloorCents - liveItemsTotal;
 
   const evalPortfolioNavAt = (tsSec: number): number => {
     let itemsSum = 0;
-    for (const [canonicalId, count] of countByCanonical.entries()) {
-      const intraday = itemIntradayPrices?.[canonicalId];
+    for (let i = 0; i < activeLots.length; i++) {
+      const lot = activeLots[i];
+      // Strictly position-scoped: before today's purchase time, hold its cash-equivalent cost basis
+      if (lot.startSec > todayStartSec && tsSec < lot.startSec) {
+        itemsSum += lot.prePurchaseValueCents;
+        continue;
+      }
+      const intraday = itemIntradayPrices?.[lot.canonicalId];
       const intradayPrice = lookupIntradayFloorAt(intraday, tsSec);
       let unitPrice: number;
       if (intradayPrice !== null) {
         unitPrice = intradayPrice;
       } else {
         const priorDaily = lookupPriorDailyCloseCents(
-          itemPriceHistory?.[canonicalId],
+          itemPriceHistory?.[lot.canonicalId],
           todayKey,
         );
-        unitPrice = priorDaily ?? liveUnitByCanonical.get(canonicalId) ?? 0;
+        unitPrice = priorDaily ?? lot.liveUnitCents;
       }
-      itemsSum += unitPrice * count;
+      itemsSum += unitPrice;
     }
     return itemsSum + cashResidualCents;
   };
