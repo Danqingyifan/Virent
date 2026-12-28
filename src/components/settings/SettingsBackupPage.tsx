@@ -280,7 +280,6 @@ export function SettingsBackupPage() {
         <SettingsNavRow
           icon="shield-checkmark-outline"
           title={t(copy.exportBackup)}
-          summary={t(copy.backupPurpose)}
           onPress={() => {
             resetExportBackupState();
             setExportModalOpen(true);

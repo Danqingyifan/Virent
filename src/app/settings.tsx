@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, useLocalSearchParams } from 'expo-router';
@@ -11,26 +11,20 @@ import { SettingsRemindersPage } from '@/components/settings/SettingsRemindersPa
 import { SettingsSystemPage } from '@/components/settings/SettingsSystemPage';
 import { SettingsWithdrawalsPage } from '@/components/settings/SettingsWithdrawalsPage';
 import {
-  formatFeeRangeSummary,
   IconBadge,
   SettingsNavRow,
   settingsStyles as styles,
   VALUATION_PLATFORMS,
 } from '@/components/settings/settingsShared';
-import {
-  getSellFeeRateForPlatform,
-  getWithdrawFeeRateForPlatform,
-} from '@/engine/finance';
 import { auditLedgerIntegrity } from '@/engine/ledgerAudit';
 import { useFocusedBackHandler } from '@/hooks/useFocusedBackHandler';
 import { LANGUAGE_OPTIONS, type AppLanguage } from '@/i18n/language';
 import { settingsMessages as copy } from '@/i18n/messages/settings';
 import { localizeErrorMessage } from '@/i18n/storedText';
 import { useTranslation } from '@/i18n/useTranslation';
-import { getVaultSecret } from '@/infra/security/vault';
 import { usePortfolioStore } from '@/stores/usePortfolioStore';
 import { COLORS, formatShortDate, PLATFORM_META } from '@/theme/tokens';
-import type { DisplayCurrency, TradingPlatformCode } from '@/types/domain';
+import type { DisplayCurrency } from '@/types/domain';
 import {
   checkAndApplyOtaUpdate,
   getAppRuntimeVersionInfo,
@@ -56,14 +50,11 @@ export default function SettingsScreen() {
   const routeParams = useLocalSearchParams<{ section?: string }>();
   const {
     canSetLanguage,
-    valveCatalogInfo,
-    feeConfig,
     displayCurrency,
     usdCnyRate,
     usdCnyRateUpdatedAt,
     isRefreshingFxRate,
     primaryValuationPlatform,
-    steamAccounts,
     withdrawals,
     cashflows,
     assets,
@@ -73,7 +64,6 @@ export default function SettingsScreen() {
     pendingConfirmOrders,
     lastRefreshedAt,
     dictionaryMap,
-    ignoredEntries,
     setAppLanguage,
     setDisplayCurrency,
     setUsdCnyRate,
@@ -82,14 +72,11 @@ export default function SettingsScreen() {
   } = usePortfolioStore(
     useShallow((s) => ({
       canSetLanguage: s.isReady,
-      valveCatalogInfo: s.valveCatalogInfo,
-      feeConfig: s.feeConfig,
       displayCurrency: s.displayCurrency,
       usdCnyRate: s.usdCnyRate,
       usdCnyRateUpdatedAt: s.usdCnyRateUpdatedAt,
       isRefreshingFxRate: s.isRefreshingFxRate,
       primaryValuationPlatform: s.primaryValuationPlatform,
-      steamAccounts: s.steamAccounts,
       withdrawals: s.withdrawals,
       cashflows: s.cashflows,
       assets: s.assets,
@@ -99,7 +86,6 @@ export default function SettingsScreen() {
       pendingConfirmOrders: s.pendingConfirmOrders,
       lastRefreshedAt: s.lastRefreshedAt,
       dictionaryMap: s.dictionaryMap,
-      ignoredEntries: s.ignoredEntries,
       setAppLanguage: s.setAppLanguage,
       setDisplayCurrency: s.setDisplayCurrency,
       setUsdCnyRate: s.setUsdCnyRate,
@@ -114,7 +100,6 @@ export default function SettingsScreen() {
   const [isRecycleDragging, setIsRecycleDragging] = useState(false);
   const recycleBackRef = useRef<(() => boolean) | null>(null);
   const [isCheckingOta, setIsCheckingOta] = useState(false);
-  const [hasMarketApiKey, setHasMarketApiKey] = useState(false);
   const [fxRateInput, setFxRateInput] = useState(() => String(usdCnyRate));
   const [prevUsdCnyRate, setPrevUsdCnyRate] = useState(usdCnyRate);
   if (prevUsdCnyRate !== usdCnyRate) {
@@ -129,22 +114,6 @@ export default function SettingsScreen() {
     process.env.EXPO_OS === 'android' || process.env.EXPO_OS === 'ios';
   const showSystemAndAbout = isPreviewOrDevBuild();
   const versionInfo = getAppRuntimeVersionInfo(language);
-
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      const [sdt, qaq] = await Promise.all([
-        getVaultSecret('cred_steamdt_api_key'),
-        getVaultSecret('cred_csqaq_api_token'),
-      ]);
-      if (!cancelled) {
-        setHasMarketApiKey(Boolean(sdt?.trim() || qaq?.trim()));
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   useFocusedBackHandler(activePage !== 'HOME', () => {
     if (recycleBackRef.current?.()) {
@@ -180,26 +149,6 @@ export default function SettingsScreen() {
       lastRefreshedAt,
     ],
   );
-
-  const sellPctSummary = useMemo(() => {
-    const map: Record<TradingPlatformCode, number> = {
-      BUFF: getSellFeeRateForPlatform(feeConfig, 'BUFF') * 100,
-      UUYP: getSellFeeRateForPlatform(feeConfig, 'UUYP') * 100,
-      C5: getSellFeeRateForPlatform(feeConfig, 'C5') * 100,
-      ECO: getSellFeeRateForPlatform(feeConfig, 'ECO') * 100,
-    };
-    return formatFeeRangeSummary(map);
-  }, [feeConfig]);
-
-  const withdrawPctSummary = useMemo(() => {
-    const map: Record<TradingPlatformCode, number> = {
-      BUFF: getWithdrawFeeRateForPlatform(feeConfig, 'BUFF') * 100,
-      UUYP: getWithdrawFeeRateForPlatform(feeConfig, 'UUYP') * 100,
-      C5: getWithdrawFeeRateForPlatform(feeConfig, 'C5') * 100,
-      ECO: getWithdrawFeeRateForPlatform(feeConfig, 'ECO') * 100,
-    };
-    return formatFeeRangeSummary(map);
-  }, [feeConfig]);
 
   const selectLanguage = (nextLanguage: AppLanguage) => {
     try {
@@ -260,18 +209,14 @@ export default function SettingsScreen() {
                   ? t(copy.systemToolsHub)
                   : t(copy.title);
 
-  const integrityBadgeText = !integrityReport.cashflowDrift.isConsistent
+  const integrityAlertText = !integrityReport.cashflowDrift.isConsistent
     ? t(copy.integrityDriftBadge)
     : integrityReport.totalIssueCount > 0
       ? t(copy.integrityIssuesBadge, integrityReport.totalIssueCount)
-      : t(copy.integrityHealthy);
+      : undefined;
 
-  const integrityBadgeColor =
-    integrityReport.healthStatus === 'HEALTHY'
-      ? COLORS.green
-      : integrityReport.healthStatus === 'DRIFT'
-        ? COLORS.red
-        : COLORS.amber;
+  const integrityAlertColor =
+    integrityReport.healthStatus === 'DRIFT' ? COLORS.red : COLORS.amber;
 
   const headerLeftBack =
     activePage !== 'HOME'
@@ -499,25 +444,18 @@ export default function SettingsScreen() {
               <SettingsNavRow
                 icon="key-outline"
                 title={t(copy.accountsApisHub)}
-                summary={t(
-                  copy.accountsApisSummary,
-                  steamAccounts.length,
-                  hasMarketApiKey ? t(copy.configured) : t(copy.unconfigured),
-                )}
                 onPress={() => setActivePage('ACCOUNTS')}
               />
               <View style={styles.divider} />
               <SettingsNavRow
                 icon="calculator-outline"
                 title={t(copy.feesShortTitle)}
-                summary={t(copy.feeSummary, sellPctSummary, withdrawPctSummary)}
                 onPress={() => setActivePage('FEES')}
               />
               <View style={styles.divider} />
               <SettingsNavRow
                 icon="wallet-outline"
                 title={t(copy.withdrawalsHub)}
-                summary={t(copy.withdrawalsSummary, withdrawals.length)}
                 onPress={() => setActivePage('WITHDRAWALS')}
               />
             </View>
@@ -528,7 +466,6 @@ export default function SettingsScreen() {
               <SettingsNavRow
                 icon="shield-checkmark-outline"
                 title={t(copy.backupExportHub)}
-                summary={t(copy.backupExportSummary)}
                 onPress={() => setActivePage('BACKUP')}
               />
               <View style={styles.divider} />
@@ -541,12 +478,8 @@ export default function SettingsScreen() {
                       : 'alert-circle-outline'
                 }
                 title={t(copy.maintenanceHub)}
-                summary={t(
-                  copy.maintenanceSummary,
-                  integrityBadgeText,
-                  ignoredEntries.length,
-                )}
-                summaryColor={integrityBadgeColor}
+                summary={integrityAlertText}
+                summaryColor={integrityAlertText ? integrityAlertColor : undefined}
                 onPress={() => setActivePage('MAINTENANCE')}
               />
             </View>
@@ -559,11 +492,6 @@ export default function SettingsScreen() {
                   <SettingsNavRow
                     icon="terminal-outline"
                     title={t(copy.systemToolsHub)}
-                    summary={
-                      showValveCatalog && valveCatalogInfo
-                        ? t(copy.systemToolsSummary, valveCatalogInfo.itemCount)
-                        : t(copy.systemToolsLogsOnly)
-                    }
                     onPress={() => setActivePage('SYSTEM')}
                   />
                   <View style={styles.divider} />
@@ -610,9 +538,7 @@ export default function SettingsScreen() {
           </>
         ) : null}
 
-        {activePage === 'ACCOUNTS' ? (
-          <SettingsAccountsPage onApiKeysStatusChange={setHasMarketApiKey} />
-        ) : null}
+        {activePage === 'ACCOUNTS' ? <SettingsAccountsPage /> : null}
 
         {activePage === 'FEES' ? <SettingsFeesPage /> : null}
 

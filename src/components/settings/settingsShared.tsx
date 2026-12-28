@@ -7,21 +7,6 @@ import type { TradingPlatformCode, ValuationPlatform } from '@/types/domain';
 export const VALUATION_PLATFORMS: ValuationPlatform[] = ['BUFF', 'UUYP', 'C5'];
 export const TRADING_PLATFORMS: TradingPlatformCode[] = ['BUFF', 'UUYP', 'C5', 'ECO'];
 
-export function formatFeeRangeSummary(
-  rateMap: Record<TradingPlatformCode, number | string>,
-): string {
-  const nums = TRADING_PLATFORMS.map((code) => {
-    const raw = rateMap[code];
-    const n = typeof raw === 'number' ? raw : Number.parseFloat(raw);
-    return Number.isFinite(n) ? n : 0;
-  });
-  const min = Math.min(...nums);
-  const max = Math.max(...nums);
-  return Math.abs(max - min) < 0.05
-    ? min.toFixed(1)
-    : `${min.toFixed(1)}~${max.toFixed(1)}`;
-}
-
 export function IconBadge({
   name,
 }: {
