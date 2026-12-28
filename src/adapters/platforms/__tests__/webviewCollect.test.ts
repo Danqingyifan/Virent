@@ -901,6 +901,28 @@ describe('User-Driven Current-Page WebView Capture', () => {
         { url: 'https://www.c5game.com/api/v1/search/v2/purchase/orders/list', status: 200, payload: { success: true, data: { list: [] } } },
       ]),
     ).toBe(true);
+    // Auxiliary C5 endpoints on /user/sell?actag=2 (e.g. on-sale or wait-deliver) must NOT trigger early skip
+    expect(
+      isConfirmedEmptyOrderResponse('C5', 'SELL', [
+        { url: 'https://www.c5game.com/api/v1/sell/on-sale/list', status: 200, payload: { success: true, data: { list: [] } } },
+        { url: 'https://www.c5game.com/api/v1/trade/order/wait-deliver/list', status: 200, payload: { success: true, data: { list: [] } } },
+      ]),
+    ).toBe(false);
+    expect(
+      isConfirmedEmptyOrderResponse('C5', 'SELL', [
+        { url: 'https://www.c5game.com/api/v1/search/v2/sell/orders/list?page=1', status: 200, payload: { success: true, data: { list: [] } } },
+      ]),
+    ).toBe(true);
+    expect(
+      isConfirmedEmptyOrderResponse('C5', 'LEASE', [
+        { url: 'https://www.c5game.com/api/v1/trade/order/lessee/v1/list?rentType=1', status: 200, payload: { success: true, data: { list: [] } } },
+      ]),
+    ).toBe(false);
+    expect(
+      isConfirmedEmptyOrderResponse('C5', 'LEASE', [
+        { url: 'https://www.c5game.com/api/v1/trade/order/lessee/v1/list?rentType=2', status: 200, payload: { success: true, data: { list: [] } } },
+      ]),
+    ).toBe(true);
     expect(
       isConfirmedEmptyOrderResponse('ECO', 'LEASE', [
         { url: '/Api/Rent/QueryOrders', status: 200, payload: { ResultCode: 0, ResultData: { PageResult: [] } } },

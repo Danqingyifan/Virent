@@ -459,7 +459,7 @@ export default function PlatformWebViewSyncScreen() {
           oneTapTimerRef.current = setTimeout(() => {
             if (!oneTapActiveRef.current) return;
             triggerStepCollectRef.current(stepIdx, nextAttempt);
-          }, 250);
+          }, 400);
         }
         return;
       }
@@ -697,8 +697,8 @@ export default function PlatformWebViewSyncScreen() {
             const canRetryApi =
               oneTapActiveRef.current &&
               !oneTapLoginDetectedRef.current &&
-              elapsedMs < 9500 &&
-              attempt < 7 &&
+              elapsedMs < 10000 &&
+              attempt < 25 &&
               (platform !== 'UUYP' || !hasUuypSession || cat === 'WALLET');
 
             if (canRetryApi) {

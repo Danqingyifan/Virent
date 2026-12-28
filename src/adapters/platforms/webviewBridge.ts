@@ -642,19 +642,24 @@ export function isConfirmedEmptyOrderResponse(
       return false;
     }
     const lowUrl = (r.url ?? '').toLowerCase();
+    if (!lowUrl) return false;
     const p = r.payload as Record<string, unknown>;
 
     if (platform === 'BUFF') {
       const urlOk =
-        (category === 'BUY' && lowUrl.includes('buy_order')) ||
-        (category === 'SELL' && lowUrl.includes('sell_order'));
+        (category === 'BUY' && lowUrl.includes('/market/buy_order/history')) ||
+        (category === 'SELL' && lowUrl.includes('/market/sell_order/history'));
       if (!urlOk || String(p.code ?? '').toUpperCase() !== 'OK') return false;
       const d = p.data as Record<string, unknown> | undefined;
       return Boolean(d && Array.isArray(d.items) && d.items.length === 0);
     }
 
     if (platform === 'UUYP') {
-      if (p.code !== 0 && p.Code !== 0) return false;
+      const urlOk =
+        (category === 'BUY' && lowUrl.includes('/buy/list')) ||
+        (category === 'SELL' && lowUrl.includes('/sell/list')) ||
+        (category === 'LEASE' && lowUrl.includes('/lease/out/list'));
+      if (!urlOk || (p.code !== 0 && p.Code !== 0)) return false;
       const d = (p.data ?? p.Data) as Record<string, unknown> | undefined;
       if (!d || typeof d !== 'object') return false;
       return (
@@ -664,11 +669,14 @@ export function isConfirmedEmptyOrderResponse(
     }
 
     if (platform === 'C5') {
+      // Strictly match the real C5 order-history endpoints so auxiliary empty lists
+      // (e.g. wait-deliver / on-sale / offer counts) never falsely abort a sync step.
       const urlOk =
-        !lowUrl ||
-        (category === 'BUY' && (lowUrl.includes('buy') || lowUrl.includes('order'))) ||
-        (category === 'SELL' && (lowUrl.includes('sell') || lowUrl.includes('order'))) ||
-        (category === 'LEASE' && (lowUrl.includes('rent') || lowUrl.includes('lease')) && !lowUrl.includes('lessee'));
+        (category === 'BUY' && lowUrl.includes('/purchase/orders/list')) ||
+        (category === 'SELL' && lowUrl.includes('/sell/orders/list')) ||
+        (category === 'LEASE' &&
+          lowUrl.includes('/lessee/v1/list') &&
+          /[?&]renttype=2(?:&|$)/i.test(lowUrl));
       if (!urlOk || p.success !== true) return false;
       const d = p.data as Record<string, unknown> | undefined;
       if (!d || typeof d !== 'object') return false;
@@ -681,15 +689,16 @@ export function isConfirmedEmptyOrderResponse(
 
     if (platform === 'ECO') {
       const urlOk =
-        !lowUrl ||
-        lowUrl.includes('order') ||
-        lowUrl.includes('buy') ||
-        lowUrl.includes('sell') ||
-        lowUrl.includes('rent') ||
-        lowUrl.includes('lease');
+        ((category === 'BUY' || category === 'SELL') &&
+          lowUrl.includes('/order/getmyorderslist')) ||
+        (category === 'LEASE' && lowUrl.includes('/rent/queryorders'));
       const codeVal = p.ResultCode ?? p.Code ?? p.code;
-      if (!urlOk || (codeVal !== 0 && codeVal !== '0')) return false;
-      const d = (p.ResultData ?? p.Data ?? p.data) as Record<string, unknown> | undefined;
+      const nestedStatus = (p.StatusData as Record<string, unknown> | undefined)?.ResultCode;
+      if (!urlOk || (codeVal !== 0 && codeVal !== '0' && nestedStatus !== 0 && nestedStatus !== '0')) {
+        return false;
+      }
+      const rootData = (p.StatusData ?? p) as Record<string, unknown>;
+      const d = (rootData.ResultData ?? rootData.Data ?? rootData.data) as Record<string, unknown> | undefined;
       if (!d || typeof d !== 'object') return false;
       return (
         (Array.isArray(d.List) && d.List.length === 0) ||
