@@ -30,15 +30,28 @@ const EXACT_STORED_NOTES_EN: Record<string, string> = {
   '近期挂单偏贵空置较久，考虑降价或换仓':
     'Listed slightly high and sitting idle; consider repricing',
   '千元档高周转主战 AK': 'Mid-tier high-turnover main AK',
+  '分批加仓同款高周转主战 AK': 'Added second lot of high-turnover AK',
+  '刚结束冷却，待挂单续租': 'Trade hold cleared, ready to relist',
   '经典硬通货，待重新上架': 'Classic liquid skin, ready to relist',
   '百元档高年化手枪皮': 'Budget high-APR pistol skin',
   '早期线下交易购入，尚未补录买入成本':
     'Bought offline earlier; cost not recorded yet',
+  '绝版收藏品低磨损蓝磷，纯长线增值持有':
+    'Discontinued low-float Blue Phosphor held for long-term appreciation',
+  '分批定投屯箱，长线博弈停产溢价':
+    'Dollar-cost averaged cases held for rare-drop appreciation',
+  '无边框冠军全息印花，长线增值仓位':
+    'Borderless Major Holo stickers held for long-term upside',
   '租客长租后直接买断过户，租金+差价双吃':
     'Bought out by tenant after long lease; earned rent and spread',
+  '两轮收租后逢高主动卖出止盈落袋':
+    'Sold into strength after two rental cycles to lock in profit',
   购入饰品本金支出: 'Item purchase cost',
   租客买断平仓回款: 'Tenant buyout proceeds',
+  主动卖出止盈回款: 'Take-profit sale proceeds',
   '租客轻微磨损/贴纸补偿': 'Minor wear/sticker compensation',
+  租金收益分批提现: 'Periodic rental income withdrawal',
+  止盈回款部分提现: 'Partial withdrawal of realized profit',
 };
 
 const PATTERN_STORED_NOTES_EN: readonly [RegExp, string | ((...args: string[]) => string)][] = [
@@ -105,7 +118,10 @@ export function localizeAccountLabel(
   const accountMatch = /^账号\s*(\d+)$/.exec(trimmed);
   if (accountMatch) return `Account ${accountMatch[1]}`;
   const demoMatch = /^演示账号\s*\((.+)\)$/.exec(trimmed);
-  if (demoMatch) return `Demo (${demoMatch[1]})`;
+  if (demoMatch) {
+    const inner = demoMatch[1] === '悠悠' ? 'UUYP' : demoMatch[1];
+    return `Demo (${inner})`;
+  }
 
   return label;
 }

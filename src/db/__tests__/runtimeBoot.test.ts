@@ -25,15 +25,24 @@ describe('Full-Stack Real SQLite Runtime Boot & CRUD Integration', () => {
 
     expect(state.initError).toBeNull();
     expect(state.isReady).toBe(true);
-    expect(state.dictionary.length).toBe(20);
-    expect(state.assets.length).toBe(10);
+    expect(state.dictionary.length).toBe(23);
+    expect(state.assets.length).toBe(30);
     expect(state.summary).not.toBeNull();
-    expect(state.summary!.buckets.activeCount).toBe(9);
-    expect(state.summary!.buckets.settledCount).toBe(1);
-    expect(state.summary!.navFloorCents).toBeGreaterThan(2_000_000);
+    expect(state.summary!.buckets.activeCount).toBe(28);
+    expect(state.summary!.buckets.settledCount).toBe(2);
+    expect(state.summary!.navFloorCents).toBeGreaterThan(3_000_000);
     expect(state.portfolioXirr).not.toBeNull();
     expect(Number.isFinite(state.portfolioXirr!)).toBe(true);
-    expect(state.dailyNavs.length).toBeGreaterThanOrEqual(30);
+    expect(state.dailyNavs.length).toBeGreaterThanOrEqual(90);
+    // Showcase features: 1Y K-lines, 1D intraday, Hold pool, attached stickers, C5 sublease, withdrawals
+    expect(Object.keys(state.itemPriceHistory).length).toBeGreaterThanOrEqual(13);
+    expect(state.itemPriceHistory['bfk-doppler-fn']?.length).toBeGreaterThan(150);
+    expect(state.itemIntradayPrices['bfk-doppler-fn']?.length).toBeGreaterThanOrEqual(2);
+    expect(state.assets.some((a) => a.holdingPurpose === 'APPRECIATION')).toBe(true);
+    expect(state.assets.some((a) => a.holdingPurpose === 'RENTAL')).toBe(true);
+    expect(state.assets.some((a) => Boolean(a.stickersJson))).toBe(true);
+    expect(state.rentalOrders.some((r) => r.isSubleased)).toBe(true);
+    expect(state.withdrawals.length).toBeGreaterThanOrEqual(2);
   });
 
   it('self-heals a corrupted partial DB where user_version=1 exists but tables are missing', async () => {
@@ -42,7 +51,7 @@ describe('Full-Stack Real SQLite Runtime Boot & CRUD Integration', () => {
 
     const state = usePortfolioStore.getState();
     expect(state.initError).toBeNull();
-    expect(state.assets.length).toBe(10);
+    expect(state.assets.length).toBe(30);
   });
 
   it('persists the chosen language and falls back to Chinese for an unknown preference', async () => {
@@ -95,7 +104,7 @@ describe('Full-Stack Real SQLite Runtime Boot & CRUD Integration', () => {
       notes: '测试新建爪子刀',
     });
     expect(newId).toBeTruthy();
-    expect(usePortfolioStore.getState().assets.length).toBe(11);
+    expect(usePortfolioStore.getState().assets.length).toBe(31);
 
     expect(() =>
       usePortfolioStore.getState().addManualBuy({
@@ -162,6 +171,6 @@ describe('Full-Stack Real SQLite Runtime Boot & CRUD Integration', () => {
 
     // 8. Restore demo portfolio cleanly
     usePortfolioStore.getState().resetWithDemo();
-    expect(usePortfolioStore.getState().assets.length).toBe(10);
+    expect(usePortfolioStore.getState().assets.length).toBe(30);
   });
 });
