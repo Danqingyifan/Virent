@@ -34,6 +34,42 @@ interface SeedDictItem {
   ecoItemId: string;
 }
 
+const EXTRA_DEMO_DICT_ITEMS: SeedDictItem[] = [
+  {
+    canonicalId: 'case-kilowatt',
+    marketHashName: 'Kilowatt Case',
+    cnName: '千瓦武器箱',
+    weaponType: 'OTHER',
+    exterior: 'NONE',
+    buffGoodsId: '956372',
+    uuypTemplateId: '108390',
+    c5ItemId: '553620102',
+    ecoItemId: '30101',
+  },
+  {
+    canonicalId: 'sticker-navi-stockholm21-holo',
+    marketHashName: 'Sticker | Natus Vincere (Holo) | Stockholm 2021',
+    cnName: '印花 | Natus Vincere (全息) | 2021年斯德哥尔摩锦标赛',
+    weaponType: 'OTHER',
+    exterior: 'NONE',
+    buffGoodsId: '871950',
+    uuypTemplateId: '74810',
+    c5ItemId: '553561420',
+    ecoItemId: '30201',
+  },
+  {
+    canonicalId: 'sticker-c9-cologne14-holo',
+    marketHashName: 'Sticker | Cloud9 (Holo) | Cologne 2014',
+    cnName: '印花 | Cloud9 (全息) | 2014年科隆锦标赛',
+    weaponType: 'OTHER',
+    exterior: 'NONE',
+    buffGoodsId: '40225',
+    uuypTemplateId: '8912',
+    c5ItemId: '553420810',
+    ecoItemId: '30202',
+  },
+];
+
 const DEFAULT_PRICES_CENTS: Record<
   string,
   { buffFloor: number; buffBid: number; uuypFloor: number; c5Floor: number }
@@ -116,7 +152,10 @@ export function seedBaseReferenceData(nowSec = Math.floor(Date.now() / 1000)): v
   ensureDatabaseInitialized();
   const db = getDb();
   const sqliteDb = getSqliteDb();
-  const dictItems = dictionarySeed as SeedDictItem[];
+  const dictItems: SeedDictItem[] = [
+    ...(dictionarySeed as SeedDictItem[]),
+    ...EXTRA_DEMO_DICT_ITEMS,
+  ];
 
   sqliteDb.withTransactionSync(() => {
     for (const item of dictItems) {
