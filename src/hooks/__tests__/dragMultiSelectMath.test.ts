@@ -3,6 +3,7 @@ import {
   computeDragRangeSelection,
   computeEdgeAutoScrollDelta,
   findHitIndexFromLayouts,
+  reconcileScrollOffsetOnNativeScroll,
   type RowLayoutBox,
 } from '@/hooks/dragMultiSelectMath';
 
@@ -198,12 +199,39 @@ describe('dragMultiSelectMath', () => {
     expect(botSlow).toBeGreaterThan(0);
     expect(botFast).toBeGreaterThan(botSlow);
 
-    // dtMs scaling
+    // dtMs scaling (capped at 2x to avoid sudden lurches after frame drops)
     const doubleDt = computeEdgeAutoScrollDelta({
       localY: 5,
       viewportHeight: 600,
       dtMs: 33.34,
     });
     expect(Math.abs(doubleDt / topFast - 2)).toBeLessThan(0.05);
+
+    const hugeDt = computeEdgeAutoScrollDelta({
+      localY: 5,
+      viewportHeight: 600,
+      dtMs: 120,
+    });
+    expect(hugeDt).toBeCloseTo(doubleDt, 5);
+  });
+
+  it('ignores stale native onScroll offsets while dragging and syncs when idle', () => {
+    // Active auto-scroll moved JS offset to 490; delayed native event arrives with 436
+    expect(
+      reconcileScrollOffsetOnNativeScroll({
+        currentOffset: 490,
+        nativeOffset: 436,
+        isDragging: true,
+      }),
+    ).toBe(490);
+
+    // Once drag ends, native scroll offset is accepted again
+    expect(
+      reconcileScrollOffsetOnNativeScroll({
+        currentOffset: 490,
+        nativeOffset: 520,
+        isDragging: false,
+      }),
+    ).toBe(520);
   });
 });

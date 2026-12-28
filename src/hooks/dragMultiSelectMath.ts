@@ -100,7 +100,7 @@ export function computeEdgeAutoScrollDelta(params: {
 
   if (viewportHeight <= 0 || dtMs <= 0) return 0;
 
-  const scale = Math.min(3, Math.max(0.25, dtMs / 16.67));
+  const scale = Math.min(2, Math.max(0.25, dtMs / 16.67));
 
   if (localY < topZone) {
     const t = Math.max(0, Math.min(1, (topZone - localY) / topZone));
@@ -116,4 +116,18 @@ export function computeEdgeAutoScrollDelta(params: {
   }
 
   return 0;
+}
+
+/**
+ * While drag-selection auto-scroll is active, JS owns the authoritative scroll
+ * offset and pushes it imperatively via scrollToOffset. Accepting delayed
+ * asynchronous native onScroll callbacks during drag causes stale offsets to
+ * overwrite the JS offset and visibly snap the list backwards.
+ */
+export function reconcileScrollOffsetOnNativeScroll(params: {
+  currentOffset: number;
+  nativeOffset: number;
+  isDragging: boolean;
+}): number {
+  return params.isDragging ? params.currentOffset : params.nativeOffset;
 }

@@ -20,7 +20,7 @@ export const assetCardMessages = {
   noFloat: ["无磨损", "No float"],
   noQuote: ["无报价", "No quote"],
   missingPurchaseCost: ["缺买入价", "Cost missing"],
-  totalCost: ["总买", "Total cost"],
+  totalCost: ["买", "Cost"],
   purchaseCost: ["买", "Cost"],
   avgCost: ["均买 {0}", "Avg {0}"],
   avgCostChip: ["均价 {0}", "Avg cost {0}"],

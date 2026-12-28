@@ -994,7 +994,9 @@ export default function AssetsScreen() {
         <FlatList<HoldingsRowItem>
           ref={bindDragScroller}
           style={styles.listScroll}
-          contentContainerStyle={styles.listContent}
+          contentContainerStyle={
+            selectionMode ? styles.listContentSelecting : styles.listContent
+          }
           data={listRows}
           extraData={listExtraData}
           keyExtractor={keyExtractor}
@@ -1208,6 +1210,10 @@ const styles = StyleSheet.create({
     padding: SPACING.lg,
     paddingBottom: 90,
   },
+  listContentSelecting: {
+    padding: SPACING.lg,
+    paddingBottom: 116,
+  },
   emptyBox: {
     alignItems: 'center',
     justifyContent: 'center',
@@ -1301,7 +1307,11 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.surfaceElevated,
     borderWidth: 1,
     borderColor: COLORS.borderActive,
-    elevation: 6,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.45,
+    shadowRadius: 12,
+    elevation: 10,
   },
   batchBtn: {
     flex: 1,

@@ -12,6 +12,7 @@ import {
   computeDragRangeSelection,
   computeEdgeAutoScrollDelta,
   findHitIndexFromLayouts,
+  reconcileScrollOffsetOnNativeScroll,
   type RowLayoutBox,
 } from '@/hooks/dragMultiSelectMath';
 
@@ -264,7 +265,11 @@ function createDragMultiSelectController(
     },
     containerResponderProps,
     handleScroll: (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-      scrollOffset = e.nativeEvent.contentOffset.y;
+      scrollOffset = reconcileScrollOffsetOnNativeScroll({
+        currentOffset: scrollOffset,
+        nativeOffset: e.nativeEvent.contentOffset.y,
+        isDragging,
+      });
       viewportHeight = e.nativeEvent.layoutMeasurement.height;
       contentHeight = e.nativeEvent.contentSize.height;
     },

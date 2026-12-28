@@ -70,7 +70,7 @@ export const STATUS_META: Record<
     bg: COLORS.accentSoft,
   },
   IN_INVENTORY: {
-    label: ['在库闲置', 'In inventory'],
+    label: ['在库闲置', 'In Stock'],
     color: COLORS.purple,
     bg: COLORS.purpleSoft,
   },

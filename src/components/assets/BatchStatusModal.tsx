@@ -46,13 +46,15 @@ export function BatchStatusModal({
       onRequestClose={onClose}
     >
       <KeyboardAvoidingView style={styles.modalBackdrop} behavior="padding">
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
         <View style={styles.modalCard}>
+          <View style={styles.grabber} />
           <View style={styles.modalHeader}>
-            <Text style={styles.modalTitle}>
+            <Text style={styles.modalTitle} numberOfLines={1}>
               {t(copy.batchStatusModalTitle, selectedCount)}
             </Text>
-            <Pressable onPress={onClose}>
-              <Ionicons name="close" size={22} color={COLORS.textSecondary} />
+            <Pressable style={styles.closeBtn} hitSlop={8} onPress={onClose}>
+              <Ionicons name="close" size={18} color={COLORS.textSecondary} />
             </Pressable>
           </View>
           <View style={styles.batchModalBody}>
@@ -74,6 +76,7 @@ export function BatchStatusModal({
                   ]}
                 >
                   <Text
+                    numberOfLines={1}
                     style={[
                       styles.batchStatusChipText,
                       batchStatusValue === item.key &&
@@ -118,27 +121,50 @@ const styles = StyleSheet.create({
   },
   modalCard: {
     backgroundColor: COLORS.surface,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
     maxHeight: '88%',
     borderTopWidth: 1,
     borderColor: COLORS.border,
+    paddingTop: 10,
+  },
+  grabber: {
+    alignSelf: 'center',
+    width: 36,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: COLORS.borderActive,
+    marginBottom: 8,
   },
   modalHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    padding: SPACING.lg,
+    paddingHorizontal: SPACING.lg,
+    paddingBottom: SPACING.md,
     borderBottomWidth: 1,
     borderBottomColor: COLORS.border,
+    gap: 10,
   },
   modalTitle: {
+    flex: 1,
     color: COLORS.textPrimary,
     fontSize: 16,
     fontWeight: '700',
   },
+  closeBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.surfaceElevated,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   batchModalBody: {
     padding: SPACING.lg,
+    paddingBottom: 28,
     gap: 12,
   },
   batchModalHint: {

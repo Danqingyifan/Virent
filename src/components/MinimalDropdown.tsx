@@ -167,8 +167,8 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
   },
   triggerCompact: {
-    gap: 4,
-    paddingHorizontal: 9,
+    gap: 3,
+    paddingHorizontal: 8,
   },
   triggerAuto: {
     flexGrow: 0,

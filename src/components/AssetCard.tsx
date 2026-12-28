@@ -68,6 +68,7 @@ function resolvePurposeBadge(
 function formatPositionStatus(
   position: AssetPositionMetrics,
   t: ReturnType<typeof useTranslation>['t'],
+  options?: { omitSingleBucketCount?: boolean },
 ): { label: string; bg: string; color: string } {
   const buckets: {
     status: 'RENTING' | 'COOLDOWN' | 'IN_INVENTORY' | 'SETTLED';
@@ -101,7 +102,9 @@ function formatPositionStatus(
   if (buckets.length === 1) {
     const meta = STATUS_META[buckets[0].status];
     return {
-      label: t(copy.statusAllLabel, t(meta.label), position.quantity),
+      label: options?.omitSingleBucketCount
+        ? t(meta.label)
+        : t(copy.statusAllLabel, t(meta.label), position.quantity),
       bg: meta.bg,
       color: meta.color,
     };
@@ -156,7 +159,10 @@ export const AssetCard = React.memo(function AssetCard({
 
   const effectiveCount = position?.quantity ?? stackCount;
   const isStacked = effectiveCount > 1;
-  const posStatus = position && isStacked ? formatPositionStatus(position, t) : null;
+  const posStatus =
+    position && isStacked
+      ? formatPositionStatus(position, t, { omitSingleBucketCount: true })
+      : null;
   const purposeBadge = resolvePurposeBadge(position?.items ?? [asset], t);
 
   let statusRightText = '';
@@ -318,6 +324,7 @@ export const AssetCard = React.memo(function AssetCard({
               styles.statusText,
               { color: posStatus ? posStatus.color : statusInfo.color },
             ]}
+            numberOfLines={1}
           >
             {posStatus ? posStatus.label : t(statusInfo.label)}
             {!posStatus && statusRightText ? ` · ${statusRightText}` : ''}
@@ -523,13 +530,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
+    gap: SPACING.sm,
     marginBottom: SPACING.md,
   },
   metricCol: {
     flex: 1,
+    minWidth: 0,
   },
   metricColRight: {
     alignItems: 'flex-end',
+    flexShrink: 0,
   },
   metricLabel: {
     color: COLORS.textMuted,
@@ -650,9 +660,13 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 6,
     right: 6,
+    maxWidth: '62%',
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 6,
+  },
+  gridStatusBadgeCompact: {
+    maxWidth: '50%',
   },
   gridStatusText: {
     fontSize: 10,
@@ -662,6 +676,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: 6,
     left: 6,
+    maxWidth: '64%',
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 5,
@@ -703,8 +718,13 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   gridBody: {
+    flex: 1,
+    justifyContent: 'space-between',
     padding: 10,
     gap: 6,
+  },
+  gridFooter: {
+    gap: 4,
   },
   gridName: {
     color: COLORS.textPrimary,
@@ -717,33 +737,44 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'baseline',
     justifyContent: 'space-between',
-    gap: 4,
+    gap: 6,
   },
   gridPriceMain: {
     color: COLORS.textPrimary,
     fontSize: 15,
     fontWeight: '700',
     fontVariant: ['tabular-nums'],
+    flexShrink: 1,
   },
   gridNoQuoteTag: {
     color: COLORS.amber,
     fontSize: 10,
     fontWeight: '600',
+    flexShrink: 0,
   },
   gridMetaRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 6,
   },
   gridMetaText: {
     color: COLORS.textMuted,
     fontSize: 10,
     fontVariant: ['tabular-nums'],
+    flexShrink: 1,
+  },
+  gridPnlText: {
+    color: COLORS.textMuted,
+    fontSize: 10,
+    fontVariant: ['tabular-nums'],
+    flexShrink: 0,
   },
   gridAprText: {
-    fontSize: 11,
+    fontSize: 10.5,
     fontWeight: '700',
     fontVariant: ['tabular-nums'],
+    flexShrink: 0,
   },
   gridStackBadge: {
     position: 'absolute',
@@ -829,7 +860,10 @@ export const AssetGridCard = React.memo(function AssetGridCard({
   const statusInfo = STATUS_META[asset.status];
   const effectiveCount = position?.quantity ?? stackCount;
   const isStacked = effectiveCount > 1;
-  const posStatus = position && isStacked ? formatPositionStatus(position, t) : null;
+  const posStatus =
+    position && isStacked
+      ? formatPositionStatus(position, t, { omitSingleBucketCount: true })
+      : null;
   const gridPurposeBadge = resolvePurposeBadge(position?.items ?? [asset], t);
   const displayValueCents = position
     ? position.totalValueCents
@@ -938,6 +972,7 @@ export const AssetGridCard = React.memo(function AssetGridCard({
         <View
           style={[
             styles.gridStatusBadge,
+            selectionMode && isStacked && styles.gridStatusBadgeCompact,
             { backgroundColor: posStatus ? posStatus.bg : statusInfo.bg },
           ]}
         >
@@ -946,13 +981,14 @@ export const AssetGridCard = React.memo(function AssetGridCard({
               styles.gridStatusText,
               { color: posStatus ? posStatus.color : statusInfo.color },
             ]}
+            numberOfLines={1}
           >
             {posStatus ? posStatus.label : shortStatus}
           </Text>
         </View>
 
         <View style={styles.gridWearBadge}>
-          <Text style={styles.gridWearText}>
+          <Text style={styles.gridWearText} numberOfLines={1}>
             {isStacked
               ? position && position.costedCount > 0
                 ? t(copy.avgCost, formatCents(position.avgCostCents))
@@ -992,56 +1028,64 @@ export const AssetGridCard = React.memo(function AssetGridCard({
           {itemDisplayName(language, dict, asset.canonicalId)}
         </Text>
 
-        <View style={styles.gridPriceRow}>
-          <Text style={styles.gridPriceMain}>
-            {formatCents(displayValueCents)}
-          </Text>
-          {asset.status !== 'SETTLED' && !hasLiveQuote ? (
-            <Text style={styles.gridNoQuoteTag}>{t(copy.noQuote)}</Text>
-          ) : !isUnlinked ? (
-            <Text style={[styles.gridMetaText, { color: pnlColor }]}>
-              {formatCents(principalPnl, { showSign: true })}
+        <View style={styles.gridFooter}>
+          <View style={styles.gridPriceRow}>
+            <Text style={styles.gridPriceMain} numberOfLines={1}>
+              {formatCents(displayValueCents)}
             </Text>
-          ) : null}
-        </View>
+            {asset.status !== 'SETTLED' && !hasLiveQuote ? (
+              <Text style={styles.gridNoQuoteTag} numberOfLines={1}>
+                {t(copy.noQuote)}
+              </Text>
+            ) : !isUnlinked ? (
+              <Text
+                style={[styles.gridPnlText, { color: pnlColor }]}
+                numberOfLines={1}
+              >
+                {formatCents(principalPnl, { showSign: true })}
+              </Text>
+            ) : null}
+          </View>
 
-        <View style={styles.gridMetaRow}>
-          <Text style={styles.gridMetaText}>
-            {isUnlinked
-              ? t(copy.missingPurchaseCost)
-              : `${isStacked ? t(copy.totalCost) : t(copy.purchaseCost)} ${formatCents(displayCostCents)}`}
-          </Text>
-          <Text
-            style={[
-              styles.gridAprText,
-              {
-                color:
-                  displayGridMetric === null
-                    ? COLORS.textMuted
-                    : aprMode !== 'RENTAL'
-                      ? displayGridMetric >= 0
-                        ? COLORS.green
-                        : COLORS.red
-                      : displayGridMetric >= 0.15
-                        ? COLORS.green
-                        : displayGridMetric >= 0.08
-                          ? COLORS.accent
-                          : COLORS.amber,
-              },
-            ]}
-          >
-            {aprMode === 'ROI'
-              ? t(
-                  copy.roiShort,
-                  formatPercent(displayGridMetric, { showSign: true }),
-                )
-              : aprMode === 'COMPREHENSIVE'
+          <View style={styles.gridMetaRow}>
+            <Text style={styles.gridMetaText} numberOfLines={1}>
+              {isUnlinked
+                ? t(copy.missingPurchaseCost)
+                : `${isStacked ? t(copy.totalCost) : t(copy.purchaseCost)} ${formatCents(displayCostCents)}`}
+            </Text>
+            <Text
+              numberOfLines={1}
+              style={[
+                styles.gridAprText,
+                {
+                  color:
+                    displayGridMetric === null
+                      ? COLORS.textMuted
+                      : aprMode !== 'RENTAL'
+                        ? displayGridMetric >= 0
+                          ? COLORS.green
+                          : COLORS.red
+                        : displayGridMetric >= 0.15
+                          ? COLORS.green
+                          : displayGridMetric >= 0.08
+                            ? COLORS.accent
+                            : COLORS.amber,
+                },
+              ]}
+            >
+              {aprMode === 'ROI'
                 ? t(
-                    copy.comprehensiveAprShort,
+                    copy.roiShort,
                     formatPercent(displayGridMetric, { showSign: true }),
                   )
-                : t(copy.rentalAprShort, formatPercent(displayGridMetric))}
-          </Text>
+                : aprMode === 'COMPREHENSIVE'
+                  ? t(
+                      copy.comprehensiveAprShort,
+                      formatPercent(displayGridMetric, { showSign: true }),
+                    )
+                  : t(copy.rentalAprShort, formatPercent(displayGridMetric))}
+            </Text>
+          </View>
         </View>
       </View>
     </Pressable>
