@@ -150,6 +150,30 @@ describe('English mode localization completeness', () => {
     expect(
       localizeErrorMessage('zh-CN', new Error('未找到对应的平台账号')),
     ).toBe('未找到对应的平台账号');
+
+    const vlmAndDomainMessages = [
+      '请先填写接口地址与模型名称',
+      '请先填写 API Key',
+      '请先填写视觉模型 API Key',
+      '连接成功（128 ms），模型「gpt-4o」已就绪',
+      '鉴权失败（HTTP 401），请检查 API Key 是否正确',
+      '接口地址或模型名不存在（HTTP 404）：not found',
+      '接口返回 HTTP 500：server error',
+      '连接超时（12 秒），请检查网络或电脑端防火墙/内网穿透',
+      '无法连接到该地址（Network request failed）。若连接自己电脑，请确认手机与电脑在同一 Wi-Fi 或已开启 Tailscale/内网穿透',
+      '请选择饰品或输入饰品名称',
+      '买入金额必须大于 0 元',
+      'CSQAQ 接口拒绝访问，请检查 ApiToken 或在 CSQAQ 官网绑定当前公网 IP 白名单',
+      'CSQAQ IP 白名单受限（IP blocked），请先在 CSQAQ 官网绑定当前公网 IP',
+      'SteamDT 返回异常: invalid key',
+      'SteamDT 分时K线请求失败 (HTTP 503)',
+      'SteamDT 分时K线异常: rate limit',
+      '采集当前页失败: SyntaxError',
+    ];
+    for (const zhMsg of vlmAndDomainMessages) {
+      const translated = localizeErrorMessage('en', zhMsg);
+      expect(CJK_RE.test(translated), `English leak for: ${zhMsg} -> ${translated}`).toBe(false);
+    }
   });
 
   it('formats embedded runtime version badge and OTA status message in English', async () => {

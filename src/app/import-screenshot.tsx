@@ -63,6 +63,7 @@ import { VlmConfigPanel } from '@/components/ocr/VlmConfigPanel';
 import { COLORS, PLATFORM_META, RADIUS, SPACING } from '@/theme/tokens';
 import { screenshotMessages as copy } from '@/i18n/messages/screenshot';
 import { useTranslation } from '@/i18n/useTranslation';
+import { localizeErrorMessage } from '@/i18n/storedText';
 import { itemDisplayName } from '@/i18n/itemName';
 
 type OcrEngineMode = 'LOCAL_OCR' | 'CLOUD_VLM';
@@ -336,7 +337,10 @@ export default function ImportScreenshotScreen() {
     );
     try {
       const result = await testVlmEndpointConnection({ config, apiKey });
-      setConnStatus({ ok: result.ok, text: result.message });
+      setConnStatus({
+        ok: result.ok,
+        text: localizeErrorMessage(language, result.message),
+      });
       if (result.ok) {
         saveVlmPresetProfile(config);
       }
@@ -347,8 +351,7 @@ export default function ImportScreenshotScreen() {
         { url: targetUrl, model: config.model, preset: config.preset },
       );
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      setConnStatus({ ok: false, text: msg });
+      setConnStatus({ ok: false, text: localizeErrorMessage(language, err) });
     } finally {
       setIsTestingConn(false);
     }
@@ -448,9 +451,10 @@ export default function ImportScreenshotScreen() {
           } catch (err) {
             if (!mountedRef.current || abortController.signal.aborted) break;
             const elapsedSec = ((Date.now() - startedAt) / 1000).toFixed(1);
-            const msg = err instanceof Error ? err.message : String(err);
-            errors.push(t(copy.imageFailed, i + 1, elapsedSec, msg));
-            logDiag('ERROR', 'SYNC', `[LOCAL-OCR] #${i + 1} 失败: ${msg}`);
+            const rawMsg = err instanceof Error ? err.message : String(err);
+            const displayMsg = localizeErrorMessage(language, err);
+            errors.push(t(copy.imageFailed, i + 1, elapsedSec, displayMsg));
+            logDiag('ERROR', 'SYNC', `[LOCAL-OCR] #${i + 1} 失败: ${rawMsg}`);
           }
           continue;
         }
@@ -528,9 +532,10 @@ export default function ImportScreenshotScreen() {
         } catch (err) {
           if (!mountedRef.current || abortController.signal.aborted) break;
           const elapsedSec = ((Date.now() - startedAt) / 1000).toFixed(1);
-          const msg = err instanceof Error ? err.message : String(err);
-          errors.push(t(copy.imageFailed, i + 1, elapsedSec, msg));
-          logDiag('ERROR', 'SYNC', `[OCR-VLM] #${i + 1} 失败: ${msg}`);
+          const rawMsg = err instanceof Error ? err.message : String(err);
+          const displayMsg = localizeErrorMessage(language, err);
+          errors.push(t(copy.imageFailed, i + 1, elapsedSec, displayMsg));
+          logDiag('ERROR', 'SYNC', `[OCR-VLM] #${i + 1} 失败: ${rawMsg}`);
         } finally {
           clearInterval(ticker);
         }

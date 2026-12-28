@@ -171,14 +171,26 @@ const EXACT_ERRORS_EN: Record<string, string> = {
   '请先添加至少 1 个 17 位 Steam 64 位 ID':
     'Add at least one 17-digit SteamID64 first.',
   '请先填写视觉大模型 API Key（如 Gemini 或通义千问）':
-    'Enter a vision model API key first (e.g. Gemini or Qwen).',
+    'Enter a vision model API key first.',
+  '请先填写视觉模型 API Key':
+    'Enter your vision model API key first.',
+  '请先填写 API Key':
+    'Enter your API key first.',
+  '请先填写接口地址与模型名称':
+    'Enter the endpoint URL and model name first.',
   '请先配置视觉模型接口地址与模型名称':
     'Configure the vision model endpoint URL and model name first.',
+  '连接超时（12 秒），请检查网络或电脑端防火墙/内网穿透':
+    'Connection timed out (12s). Check your network, firewall, or LAN/Tailscale tunnel.',
   '模型未返回任何识别文本，请更换更清晰的截图重试':
     'The model returned no text. Retry with a clearer screenshot.',
   '视觉模型未返回合法的 JSON 数组，请重试或更换模型':
     'The vision model did not return a valid JSON array. Retry or switch models.',
   '已取消识别': 'Recognition cancelled.',
+  '请选择饰品或输入饰品名称': 'Select an item or enter an item name.',
+  '买入金额必须大于 0 元': 'Purchase amount must be greater than 0.',
+  'CSQAQ 接口拒绝访问，请检查 ApiToken 或在 CSQAQ 官网绑定当前公网 IP 白名单':
+    'CSQAQ access denied. Check your API token or bind your current public IP in CSQAQ.',
   '正在扫描 Steam 库存，请稍候完成后再试':
     'Steam inventory scan is already running. Please wait.',
   '备份文件过大（超过 50MB），请确认选择的是正确的加密备份文件':
@@ -204,6 +216,12 @@ const PATTERN_ERRORS_EN: readonly [RegExp, string][] = [
     /^SteamDT 批量行情失败\s*\(HTTP\s*(\d+)\)$/,
     'SteamDT batch quote failed (HTTP $1).',
   ],
+  [/^SteamDT 返回异常:\s*(.+)$/, 'SteamDT error: $1'],
+  [
+    /^SteamDT 分时K线请求失败\s*\(HTTP\s*(\d+)\)$/,
+    'SteamDT intraday K-line request failed (HTTP $1).',
+  ],
+  [/^SteamDT 分时K线异常:\s*(.+)$/, 'SteamDT intraday K-line error: $1'],
   [
     /^SteamDT K线请求失败\s*\(HTTP\s*(\d+)\)$/,
     'SteamDT history request failed (HTTP $1).',
@@ -212,6 +230,10 @@ const PATTERN_ERRORS_EN: readonly [RegExp, string][] = [
   [
     /^CSQAQ 行情请求失败\s*\(HTTP\s*(\d+)\)$/,
     'CSQAQ quote request failed (HTTP $1).',
+  ],
+  [
+    /^CSQAQ IP 白名单受限（(.+)），请先在 CSQAQ 官网绑定当前公网 IP$/,
+    'CSQAQ IP whitelist blocked ($1). Bind your current public IP first.',
   ],
   [
     /^CSQAQ 商品ID查询失败\s*\(HTTP\s*(\d+)\)$/,
@@ -248,6 +270,24 @@ const PATTERN_ERRORS_EN: readonly [RegExp, string][] = [
     'Vision recognition timed out ($1s). Check your network or split long screenshots.',
   ],
   [/^模型返回错误：(.+)$/, 'Model error: $1'],
+  [
+    /^连接成功（(\d+)\s*ms），模型「(.+)」已就绪$/,
+    'Connected ($1 ms). Model "$2" is ready.',
+  ],
+  [
+    /^鉴权失败（HTTP\s*(\d+)），请检查 API Key 是否正确$/,
+    'Authentication failed (HTTP $1). Check your API key.',
+  ],
+  [
+    /^接口地址或模型名不存在（HTTP\s*404）：(.*)$/,
+    'Endpoint URL or model not found (HTTP 404): $1',
+  ],
+  [/^接口返回 HTTP\s*(\d+)：(.*)$/, 'Endpoint returned HTTP $1: $2'],
+  [
+    /^无法连接到该地址（(.+)）。[\s\S]*$/,
+    'Could not connect ($1). For a local PC, verify both devices share Wi-Fi or a Tailscale tunnel.',
+  ],
+  [/^采集当前页失败:\s*(.+)$/, 'Failed to capture current page: $1'],
 ];
 
 function translateSingleErrorSegmentEn(segment: string): string {

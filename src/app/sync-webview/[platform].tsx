@@ -77,12 +77,13 @@ import {
 import { usePortfolioStore } from '@/stores/usePortfolioStore';
 import { COLORS, PLATFORM_META, RADIUS, SPACING } from '@/theme/tokens';
 import { webSyncMessages as copy } from '@/i18n/messages/webSync';
+import { localizeErrorMessage } from '@/i18n/storedText';
 import { useTranslation } from '@/i18n/useTranslation';
 
 const NativeWebView = getNativeWebViewComponent();
 
 export default function PlatformWebViewSyncScreen() {
-  const { t } = useTranslation();
+  const { language, t } = useTranslation();
   const {
     platform: rawParam,
     subAccountId,
@@ -465,7 +466,7 @@ export default function PlatformWebViewSyncScreen() {
 
       if (msg.type === 'SYNC_ERROR') {
         if (msg.text) {
-          setStatusText(msg.text);
+          setStatusText(localizeErrorMessage(language, msg.text));
           logDiag('ERROR', 'WEBVIEW', `[${platform}] ${msg.text}`);
         }
         return;
@@ -737,9 +738,10 @@ export default function PlatformWebViewSyncScreen() {
         }
       }
     } catch (err) {
-      const errMsg = err instanceof Error ? err.message : String(err);
-      setStatusText(t(copy.captureError, errMsg));
-      logDiag('ERROR', 'WEBVIEW', `[${platform}] 处理 WebView 消息异常: ${errMsg}`);
+      const rawMsg = err instanceof Error ? err.message : String(err);
+      const displayMsg = localizeErrorMessage(language, err);
+      setStatusText(t(copy.captureError, displayMsg));
+      logDiag('ERROR', 'WEBVIEW', `[${platform}] 处理 WebView 消息异常: ${rawMsg}`);
       if (oneTapActiveRef.current && !oneTapLoginDetectedRef.current) {
         scheduleNextOneTapStep(oneTapStepIdxRef.current + 1, 500);
       }
@@ -901,10 +903,11 @@ export default function PlatformWebViewSyncScreen() {
         [{ text: t(copy.backToSync), onPress: () => router.back() }],
       );
     } catch (err) {
-      const errMsg = err instanceof Error ? err.message : String(err);
-      logDiag('ERROR', 'SYNC', `[${platform}] 写入本地账本失败: ${errMsg}`);
-      setStatusText(t(copy.saveError, errMsg));
-      Alert.alert(t(copy.saveFailed), t(copy.saveErrorDetails, errMsg));
+      const rawMsg = err instanceof Error ? err.message : String(err);
+      const displayMsg = localizeErrorMessage(language, err);
+      logDiag('ERROR', 'SYNC', `[${platform}] 写入本地账本失败: ${rawMsg}`);
+      setStatusText(t(copy.saveError, displayMsg));
+      Alert.alert(t(copy.saveFailed), t(copy.saveErrorDetails, displayMsg));
     }
   };
 
