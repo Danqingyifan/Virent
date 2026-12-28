@@ -2,7 +2,7 @@
   "expo": {
     "name": "Virent",
     "slug": "cs-investment",
-    "version": "1.4.0",
+    "version": "1.4.1",
     "runtimeVersion": {
       "policy": "fingerprint"
     },

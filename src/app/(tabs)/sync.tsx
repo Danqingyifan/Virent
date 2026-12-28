@@ -441,7 +441,40 @@ export default function SyncScreen() {
           </Text>
         ) : null}
 
-        {/* 2. Trading Platform Web Sync (true peer-level accounts, starts empty) */}
+        {/* 2. On-Device Offline Screenshot OCR Import */}
+        <Text style={styles.sectionLabel}>
+          {t(copy.screenshotImportSection)}
+        </Text>
+        <View style={styles.card}>
+          <Pressable
+            style={({ pressed }) => [
+              styles.importEntryRow,
+              pressed && styles.subAccountRowPressed,
+            ]}
+            onPress={() => router.push('/import-screenshot')}
+            accessibilityRole="button"
+            accessibilityLabel={t(copy.screenshotImportTitle)}
+          >
+            <View style={styles.importEntryIcon}>
+              <Ionicons name="scan-outline" size={20} color={COLORS.accent} />
+            </View>
+            <View style={styles.importEntryBody}>
+              <Text style={styles.platformName}>
+                {t(copy.screenshotImportTitle)}
+              </Text>
+              <Text style={styles.platformSub}>
+                {t(copy.screenshotImportSub)}
+              </Text>
+            </View>
+            <View style={styles.solidPill}>
+              <Text style={styles.solidPillText}>
+                {t(copy.screenshotImportAction)}
+              </Text>
+            </View>
+          </Pressable>
+        </View>
+
+        {/* 3. Trading Platform Web Sync (true peer-level accounts, starts empty) */}
         <Text style={styles.sectionLabel}>{t(copy.marketplaces)}</Text>
         <View style={styles.card}>
           {TRADING_PLATFORMS.map((code, idx) => {
@@ -1074,6 +1107,26 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingHorizontal: SPACING.lg,
     paddingVertical: 13,
+  },
+  importEntryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: 14,
+  },
+  importEntryIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 11,
+    backgroundColor: COLORS.accentSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  importEntryBody: {
+    flex: 1,
+    minWidth: 0,
   },
   platformDot: {
     width: 8,

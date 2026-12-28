@@ -8,8 +8,10 @@ import { fetchUuypOrdersNatively } from '@/adapters/platforms/uuyp';
 import {
   collectFromCapturedResponses,
   isAllowedSyncUrl,
+  isConfirmedEmptyOrderResponse,
   PLATFORM_HOME_URLS,
   PLATFORM_SYNC_STEPS,
+  urlsMatchSyncTarget,
 } from '@/adapters/platforms/webviewBridge';
 
 describe('User-Driven Current-Page WebView Capture', () => {
@@ -848,5 +850,71 @@ describe('User-Driven Current-Page WebView Capture', () => {
     expect(script).toContain('obj.TotalRecord');
     expect(script).not.toContain('ECO_WINDOWS');
     expect(script).not.toContain('applyDateWindow');
+  });
+
+  it('matches target sync step URLs accurately and rejects stale homepage/previous-step URLs', () => {
+    expect(
+      urlsMatchSyncTarget(
+        'https://buff.163.com/',
+        'https://buff.163.com/market/buy_order/history?game=csgo',
+      ),
+    ).toBe(false);
+    expect(
+      urlsMatchSyncTarget(
+        'https://buff.163.com/market/buy_order/history?game=csgo&page_num=1',
+        'https://buff.163.com/market/buy_order/history?game=csgo',
+      ),
+    ).toBe(true);
+    expect(
+      urlsMatchSyncTarget(
+        'https://www.c5game.com/user/rent?actag=1',
+        'https://www.c5game.com/user/rent?actag=2',
+      ),
+    ).toBe(false);
+    expect(
+      urlsMatchSyncTarget(
+        'https://m.c5game.com/user/rent/?actag=2&tab=all',
+        'https://www.c5game.com/user/rent?actag=2',
+      ),
+    ).toBe(true);
+    expect(
+      urlsMatchSyncTarget(
+        'https://www.ecosteam.cn/html/person/buyorder.html',
+        'https://www.ecosteam.cn/html/person/sellorder.html',
+      ),
+    ).toBe(false);
+  });
+
+  it('distinguishes confirmed empty order lists from unrelated APIs across all 4 platforms', () => {
+    expect(
+      isConfirmedEmptyOrderResponse('BUFF', 'BUY', [
+        { url: '/api/market/buy_order/history?game=csgo', status: 200, payload: { code: 'OK', data: { items: [] } } },
+      ]),
+    ).toBe(true);
+    expect(
+      isConfirmedEmptyOrderResponse('BUFF', 'BUY', [
+        { url: '/api/message/notification', status: 200, payload: { code: 'OK', data: { items: [] } } },
+      ]),
+    ).toBe(false);
+    expect(
+      isConfirmedEmptyOrderResponse('C5', 'BUY', [
+        { url: 'https://www.c5game.com/api/v1/search/v2/purchase/orders/list', status: 200, payload: { success: true, data: { list: [] } } },
+      ]),
+    ).toBe(true);
+    expect(
+      isConfirmedEmptyOrderResponse('ECO', 'LEASE', [
+        { url: '/Api/Rent/QueryOrders', status: 200, payload: { ResultCode: 0, ResultData: { PageResult: [] } } },
+      ]),
+    ).toBe(true);
+    expect(
+      isConfirmedEmptyOrderResponse('UUYP', 'SELL', [
+        { url: 'https://api.youpin898.com/api/youpin/bff/trade/sale/v1/sell/list', status: 200, payload: { code: 0, data: { orderList: [] } } },
+      ]),
+    ).toBe(true);
+    expect(
+      isConfirmedEmptyOrderResponse('BUFF', 'WALLET', [
+        { url: '/api/asset/get_brief_asset', status: 200, payload: { code: 'OK', data: { items: [] } } },
+      ]),
+    ).toBe(false);
   });
 });

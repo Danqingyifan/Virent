@@ -18,6 +18,13 @@ export const syncMessages = {
   syncHistoryFailed: ["同步历史行情失败", "Could not sync price history"],
   stopHistoryBtn: ["暂停", "Stop"],
   scanSteam: ["扫 Steam 库存（{0}号）", "Scan Steam ({0})"],
+  screenshotImportSection: ["截图离线导入", "Screenshot import"],
+  screenshotImportTitle: ["识图导入订单", "Import order screenshots"],
+  screenshotImportSub: [
+    "离线识别 BUFF · 悠悠 · C5 · ECO 买单 / 卖单 / 租单截图",
+    "Offline OCR for BUFF, UUYP, C5 & ECO orders",
+  ],
+  screenshotImportAction: ["去识图", "Scan"],
   marketplaces: ["交易平台网页端同步", "Platform web sync"],
   addAccount: ["添加账号", "Add account"],
   notSynced: ["未同步", "Not synced"],

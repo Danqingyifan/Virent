@@ -29,8 +29,10 @@ import {
   collectFromCapturedResponses,
   ExplicitCaptureCategory,
   isAllowedSyncUrl,
+  isConfirmedEmptyOrderResponse,
   PLATFORM_HOME_URLS,
   PLATFORM_SYNC_STEPS,
+  urlsMatchSyncTarget,
   WebViewDomHint,
   WebViewSyncPlatform,
 } from '@/adapters/platforms/webviewBridge';
@@ -100,6 +102,8 @@ export default function PlatformWebViewSyncScreen() {
 
   const webViewRef = useRef<NativeWebViewHandle | null>(null);
   const canGoBackRef = useRef(false);
+  const currentUrlRef = useRef<string>('');
+  const isPageReadyRef = useRef(false);
 
   const [webViewKey, setWebViewKey] = useState(0);
   const [readyProfileKey, setReadyProfileKey] = useState<string | null>(null);
@@ -117,11 +121,18 @@ export default function PlatformWebViewSyncScreen() {
   const [isOneTapSyncing, setIsOneTapSyncing] = useState(false);
   const autoStopRef = useRef(false);
   const oneTapActiveRef = useRef(false);
+  const pendingOneTapStartRef = useRef(false);
   const oneTapStepIdxRef = useRef(0);
   const oneTapWaitingLoadRef = useRef(false);
+  const oneTapExpectedUrlRef = useRef<string | null>(null);
+  const oneTapNavObservedRef = useRef(false);
+  const oneTapWaitingApiRef = useRef(false);
+  const oneTapCollectStartedAtRef = useRef(0);
+  const oneTapCollectAttemptRef = useRef(0);
   const oneTapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const oneTapStepTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const runOneTapStepRef = useRef<(stepIdx: number) => void>(() => {});
+  const triggerStepCollectRef = useRef<(stepIdx: number, attempt?: number) => void>(() => {});
   const commitCapturedToLedgerRef = useRef<(isOneTap?: boolean) => void>(() => {});
   const oneTapLoginDetectedRef = useRef(false);
   const [showManualMode, setShowManualMode] = useState(Platform.OS === 'web');
@@ -198,6 +209,11 @@ export default function PlatformWebViewSyncScreen() {
       autoStopRef.current = true;
       isAutoPaginatingRef.current = false;
       oneTapActiveRef.current = false;
+      pendingOneTapStartRef.current = false;
+      oneTapWaitingLoadRef.current = false;
+      oneTapWaitingApiRef.current = false;
+      oneTapExpectedUrlRef.current = null;
+      oneTapNavObservedRef.current = false;
       clearOneTapTimers();
       clearPendingWebViewProfileIfMatches(targetProfileNameRef.current);
     };
@@ -242,17 +258,24 @@ export default function PlatformWebViewSyncScreen() {
     return merged.added;
   };
 
-  const triggerStepCollect = (stepIdx: number) => {
+  const triggerStepCollect = (stepIdx: number, attempt = 0) => {
     const steps = PLATFORM_SYNC_STEPS[platform];
     const step = steps[stepIdx];
     if (!oneTapActiveRef.current || !step || !webViewRef.current) return;
+    if (attempt === 0) {
+      oneTapCollectStartedAtRef.current = Date.now();
+    }
+    oneTapCollectAttemptRef.current = attempt;
+    oneTapWaitingApiRef.current = false;
     setStatusText(
-      t(copy.oneTapProgress, stepIdx + 1, steps.length, t(CATEGORY_LABEL[step.category])),
+      attempt > 0
+        ? t(copy.oneTapWaitingApi, stepIdx + 1, steps.length, t(CATEGORY_LABEL[step.category]))
+        : t(copy.oneTapProgress, stepIdx + 1, steps.length, t(CATEGORY_LABEL[step.category])),
     );
     logDiag(
       'INFO',
       'WEBVIEW',
-      `[${platform}][${step.category}] 一键同步触发采集 (${stepIdx + 1}/${steps.length})`,
+      `[${platform}][${step.category}] 一键同步触发采集 (${stepIdx + 1}/${steps.length}, attempt=${attempt})`,
     );
     webViewRef.current.injectJavaScript(
       buildCollectCurrentPageScript(platform, step.category, step.autoPaginate),
@@ -260,12 +283,20 @@ export default function PlatformWebViewSyncScreen() {
     if (oneTapStepTimeoutRef.current) clearTimeout(oneTapStepTimeoutRef.current);
     oneTapStepTimeoutRef.current = setTimeout(() => {
       if (!oneTapActiveRef.current) return;
+      oneTapWaitingApiRef.current = false;
       runOneTapStepRef.current(stepIdx + 1);
-    }, 12000);
+    }, 15000);
   };
+  useEffect(() => {
+    triggerStepCollectRef.current = triggerStepCollect;
+  });
 
   const scheduleNextOneTapStep = (nextIdx: number, delayMs = 400) => {
     if (!oneTapActiveRef.current) return;
+    oneTapWaitingApiRef.current = false;
+    oneTapWaitingLoadRef.current = false;
+    oneTapExpectedUrlRef.current = null;
+    oneTapNavObservedRef.current = false;
     if (oneTapTimerRef.current) clearTimeout(oneTapTimerRef.current);
     oneTapTimerRef.current = setTimeout(() => {
       if (!oneTapActiveRef.current) return;
@@ -276,10 +307,15 @@ export default function PlatformWebViewSyncScreen() {
   const runOneTapStep = (stepIdx: number) => {
     const steps = PLATFORM_SYNC_STEPS[platform];
     if (!oneTapActiveRef.current) return;
+    oneTapWaitingApiRef.current = false;
+    oneTapCollectAttemptRef.current = 0;
     if (stepIdx >= steps.length) {
       clearOneTapTimers();
       oneTapActiveRef.current = false;
+      pendingOneTapStartRef.current = false;
       oneTapWaitingLoadRef.current = false;
+      oneTapExpectedUrlRef.current = null;
+      oneTapNavObservedRef.current = false;
       setIsOneTapSyncing(false);
       const count =
         Object.keys(buyMapRef.current).length +
@@ -301,17 +337,21 @@ export default function PlatformWebViewSyncScreen() {
 
     if (platform === 'UUYP' && step.category !== 'WALLET') {
       oneTapWaitingLoadRef.current = false;
+      oneTapExpectedUrlRef.current = null;
+      oneTapNavObservedRef.current = false;
       setStatusText(
         t(copy.oneTapProgress, stepIdx + 1, steps.length, t(CATEGORY_LABEL[step.category])),
       );
       if (oneTapTimerRef.current) clearTimeout(oneTapTimerRef.current);
       oneTapTimerRef.current = setTimeout(() => {
-        triggerStepCollect(stepIdx);
+        triggerStepCollectRef.current(stepIdx, 0);
       }, 300);
       return;
     }
 
     oneTapWaitingLoadRef.current = true;
+    oneTapExpectedUrlRef.current = step.url;
+    oneTapNavObservedRef.current = false;
     setStatusText(
       t(copy.oneTapNavigating, stepIdx + 1, steps.length, t(CATEGORY_LABEL[step.category])),
     );
@@ -327,8 +367,8 @@ export default function PlatformWebViewSyncScreen() {
     oneTapTimerRef.current = setTimeout(() => {
       if (!oneTapActiveRef.current || !oneTapWaitingLoadRef.current) return;
       oneTapWaitingLoadRef.current = false;
-      triggerStepCollect(stepIdx);
-    }, 5500);
+      triggerStepCollectRef.current(stepIdx, 0);
+    }, 8500);
   };
   useEffect(() => {
     runOneTapStepRef.current = runOneTapStep;
@@ -343,10 +383,28 @@ export default function PlatformWebViewSyncScreen() {
     clearOneTapTimers();
     autoStopRef.current = false;
     oneTapLoginDetectedRef.current = false;
+    oneTapWaitingLoadRef.current = false;
+    oneTapWaitingApiRef.current = false;
+    oneTapExpectedUrlRef.current = null;
+    oneTapNavObservedRef.current = false;
     oneTapActiveRef.current = true;
     setIsOneTapSyncing(true);
     setShowManualMode(false);
-    logDiag('INFO', 'WEBVIEW', `[${platform}] 用户启动「一键同步全部」`);
+    logDiag('INFO', 'WEBVIEW', `[${platform}] 用户启动「一键同步全部」 (pageReady=${isPageReadyRef.current})`);
+
+    if (!isPageReadyRef.current) {
+      pendingOneTapStartRef.current = true;
+      setStatusText(t(copy.oneTapWaitingPageReady));
+      oneTapTimerRef.current = setTimeout(() => {
+        if (!oneTapActiveRef.current || !pendingOneTapStartRef.current) return;
+        pendingOneTapStartRef.current = false;
+        isPageReadyRef.current = true;
+        runOneTapStepRef.current(0);
+      }, 6000);
+      return;
+    }
+
+    pendingOneTapStartRef.current = false;
     runOneTapStep(0);
   };
 
@@ -391,6 +449,16 @@ export default function PlatformWebViewSyncScreen() {
             `[${platform}] 监听到接口 ${msg.method ?? 'GET'} ${hitUrl}`,
             { status: msg.status ?? 200, topKeys: msg.topKeys ?? [] },
           );
+        }
+        if (oneTapActiveRef.current && oneTapWaitingApiRef.current) {
+          const stepIdx = oneTapStepIdxRef.current;
+          const nextAttempt = oneTapCollectAttemptRef.current + 1;
+          oneTapWaitingApiRef.current = false;
+          if (oneTapTimerRef.current) clearTimeout(oneTapTimerRef.current);
+          oneTapTimerRef.current = setTimeout(() => {
+            if (!oneTapActiveRef.current) return;
+            triggerStepCollectRef.current(stepIdx, nextAttempt);
+          }, 250);
         }
         return;
       }
@@ -544,6 +612,11 @@ export default function PlatformWebViewSyncScreen() {
           cat,
           allResponses,
         );
+        const parsedCount =
+          chunk.buyOrders.length +
+          chunk.sellOrders.length +
+          chunk.rentalOrders.length +
+          (chunk.wallet ? 1 : 0);
         const added = mergeChunkIntoBuffer(chunk);
 
         // Kick off in-WebView auto-pagination for BUFF / C5 / ECO after page 1 is captured
@@ -561,6 +634,7 @@ export default function PlatformWebViewSyncScreen() {
 
           if (targetUrl) {
             autoStopRef.current = false;
+            oneTapWaitingApiRef.current = false;
             setIsAutoPaginating(true);
             setStatusText(
               t(copy.firstPage, added),
@@ -584,31 +658,25 @@ export default function PlatformWebViewSyncScreen() {
           setIsAutoPaginating(false);
         }
 
-        if (added > 0) {
+        if (added > 0 || parsedCount > 0) {
+          oneTapWaitingApiRef.current = false;
           setStatusText(
-            t(copy.collected, added, t(CATEGORY_LABEL[cat])),
+            t(copy.collected, added > 0 ? added : parsedCount, t(CATEGORY_LABEL[cat])),
           );
           logDiag(
             'INFO',
             'WEBVIEW',
-            `[${platform}][${cat}] 解析成功 +${added} 条`,
+            `[${platform}][${cat}] 解析成功 +${added} 条 (parsed=${parsedCount})`,
           );
         } else {
-          const hasConfirmedEmptyList = allResponses.some((r) => {
-            if ((r.status ?? 200) !== 200 || !r.payload || typeof r.payload !== 'object') {
-              return false;
-            }
-            const p = r.payload as Record<string, unknown>;
-            if (p.code !== 0 && p.Code !== 0) return false;
-            const d = (p.data ?? p.Data) as Record<string, unknown> | undefined;
-            if (!d || typeof d !== 'object') return false;
-            return (
-              (Array.isArray(d.orderDataList) && d.orderDataList.length === 0) ||
-              (Array.isArray(d.orderList) && d.orderList.length === 0)
-            );
-          });
+          const hasConfirmedEmptyList = isConfirmedEmptyOrderResponse(
+            platform,
+            cat,
+            allResponses,
+          );
 
           if (hasConfirmedEmptyList) {
+            oneTapWaitingApiRef.current = false;
             setStatusText(
               t(copy.noRecords, t(CATEGORY_LABEL[cat])),
             );
@@ -618,6 +686,41 @@ export default function PlatformWebViewSyncScreen() {
               `[${platform}][${cat}] 接口返回成功但列表为空（0 条）`,
             );
           } else {
+            const elapsedMs = Date.now() - oneTapCollectStartedAtRef.current;
+            const attempt = oneTapCollectAttemptRef.current;
+            const hasUuypSession = Boolean(
+              msg.uuypAuth?.headers?.Authorization ||
+                msg.uuypAuth?.headers?.authorization ||
+                (msg.uuypAuth?.cookie && msg.uuypAuth.cookie.length > 0),
+            );
+            const canRetryApi =
+              oneTapActiveRef.current &&
+              !oneTapLoginDetectedRef.current &&
+              elapsedMs < 9500 &&
+              attempt < 7 &&
+              (platform !== 'UUYP' || !hasUuypSession || cat === 'WALLET');
+
+            if (canRetryApi) {
+              const stepIdx = oneTapStepIdxRef.current;
+              const steps = PLATFORM_SYNC_STEPS[platform];
+              oneTapWaitingApiRef.current = true;
+              setStatusText(
+                t(copy.oneTapWaitingApi, stepIdx + 1, steps.length, t(CATEGORY_LABEL[cat])),
+              );
+              logDiag(
+                'INFO',
+                'WEBVIEW',
+                `[${platform}][${cat}] 订单接口尚未就绪，等待回包重试 (attempt=${attempt + 1}, elapsed=${elapsedMs}ms, buffered=${allResponses.length})`,
+              );
+              if (oneTapTimerRef.current) clearTimeout(oneTapTimerRef.current);
+              oneTapTimerRef.current = setTimeout(() => {
+                if (!oneTapActiveRef.current) return;
+                triggerStepCollectRef.current(stepIdx, attempt + 1);
+              }, 1200);
+              return;
+            }
+
+            oneTapWaitingApiRef.current = false;
             setStatusText(
               t(copy.noMatch, t(CATEGORY_LABEL[cat]), allResponses.length),
             );
@@ -669,7 +772,11 @@ export default function PlatformWebViewSyncScreen() {
   const handleStopAutoPaginate = () => {
     autoStopRef.current = true;
     oneTapActiveRef.current = false;
+    pendingOneTapStartRef.current = false;
     oneTapWaitingLoadRef.current = false;
+    oneTapWaitingApiRef.current = false;
+    oneTapExpectedUrlRef.current = null;
+    oneTapNavObservedRef.current = false;
     clearOneTapTimers();
     setIsAutoPaginating(false);
     setIsOneTapSyncing(false);
@@ -680,7 +787,13 @@ export default function PlatformWebViewSyncScreen() {
   const handleGoHome = () => {
     autoStopRef.current = true;
     oneTapActiveRef.current = false;
+    pendingOneTapStartRef.current = false;
     oneTapWaitingLoadRef.current = false;
+    oneTapWaitingApiRef.current = false;
+    oneTapExpectedUrlRef.current = null;
+    oneTapNavObservedRef.current = false;
+    isPageReadyRef.current = false;
+    currentUrlRef.current = '';
     clearOneTapTimers();
     setIsAutoPaginating(false);
     setIsOneTapSyncing(false);
@@ -945,18 +1058,30 @@ export default function PlatformWebViewSyncScreen() {
           onNavigationStateChange={(nav) => {
             canGoBackRef.current = Boolean(nav.canGoBack);
             if (nav.url) {
+              currentUrlRef.current = nav.url;
               logDiag(
                 'INFO',
                 'WEBVIEW',
                 `[${platform}] 页面导航 -> ${nav.url}`,
               );
               if (
+                oneTapWaitingLoadRef.current &&
+                oneTapExpectedUrlRef.current &&
+                urlsMatchSyncTarget(nav.url, oneTapExpectedUrlRef.current)
+              ) {
+                oneTapNavObservedRef.current = true;
+              }
+              if (
                 oneTapActiveRef.current &&
                 /\/(?:login|passport|signin|auth\/login)(?:\/|\?|$|#)/i.test(nav.url)
               ) {
                 oneTapLoginDetectedRef.current = true;
                 oneTapActiveRef.current = false;
+                pendingOneTapStartRef.current = false;
                 oneTapWaitingLoadRef.current = false;
+                oneTapWaitingApiRef.current = false;
+                oneTapExpectedUrlRef.current = null;
+                oneTapNavObservedRef.current = false;
                 clearOneTapTimers();
                 setIsOneTapSyncing(false);
                 setStatusText(t(copy.oneTapLoginRequired));
@@ -964,7 +1089,26 @@ export default function PlatformWebViewSyncScreen() {
               }
             }
           }}
-          onLoadEnd={() => {
+          onLoadStart={(ev) => {
+            const startUrl = ev?.nativeEvent?.url;
+            if (startUrl) {
+              currentUrlRef.current = startUrl;
+              if (
+                oneTapWaitingLoadRef.current &&
+                oneTapExpectedUrlRef.current &&
+                urlsMatchSyncTarget(startUrl, oneTapExpectedUrlRef.current)
+              ) {
+                oneTapNavObservedRef.current = true;
+              }
+            }
+          }}
+          onLoadEnd={(ev) => {
+            const loadedUrl = ev?.nativeEvent?.url || currentUrlRef.current;
+            if (loadedUrl) {
+              currentUrlRef.current = loadedUrl;
+            }
+            isPageReadyRef.current = true;
+
             const instanceKey = `${webViewKey}-${effectiveAccountId}`;
             if (loggedProfileKeyRef.current !== instanceKey) {
               loggedProfileKeyRef.current = instanceKey;
@@ -983,13 +1127,38 @@ export default function PlatformWebViewSyncScreen() {
                 setStatusText(t(copy.multiProfileUnavailable));
               }
             }
+
+            if (oneTapActiveRef.current && pendingOneTapStartRef.current) {
+              pendingOneTapStartRef.current = false;
+              if (oneTapTimerRef.current) clearTimeout(oneTapTimerRef.current);
+              oneTapTimerRef.current = setTimeout(() => {
+                if (!oneTapActiveRef.current) return;
+                runOneTapStepRef.current(0);
+              }, 250);
+              return;
+            }
+
             if (oneTapActiveRef.current && oneTapWaitingLoadRef.current) {
+              const expectedUrl = oneTapExpectedUrlRef.current;
+              const matchesExpected =
+                !expectedUrl ||
+                urlsMatchSyncTarget(loadedUrl, expectedUrl) ||
+                oneTapNavObservedRef.current;
+              if (!matchesExpected) {
+                logDiag(
+                  'INFO',
+                  'WEBVIEW',
+                  `[${platform}] 忽略旧页面 onLoadEnd (${loadedUrl || 'unknown'})，继续等待目标页 -> ${expectedUrl}`,
+                );
+                return;
+              }
               oneTapWaitingLoadRef.current = false;
+              oneTapNavObservedRef.current = false;
               const stepIdx = oneTapStepIdxRef.current;
               if (oneTapTimerRef.current) clearTimeout(oneTapTimerRef.current);
               oneTapTimerRef.current = setTimeout(() => {
-                triggerStepCollect(stepIdx);
-              }, 1500);
+                triggerStepCollectRef.current(stepIdx, 0);
+              }, 900);
             }
           }}
           onShouldStartLoadWithRequest={(req) => {

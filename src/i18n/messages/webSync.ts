@@ -139,6 +139,14 @@ export const webSyncMessages = {
   noBalance: ["未捕获", "Unavailable"],
   saveToLedger: ["写入本地账本 {0}", "Save to ledger {0}"],
   oneTapSync: ["一键同步全部", "Sync all"],
+  oneTapWaitingPageReady: [
+    "正在等待当前网页加载完成后自动开始同步...",
+    "Waiting for the page to finish loading before syncing…",
+  ],
+  oneTapWaitingApi: [
+    "一键同步 ({0}/{1})：等待「{2}」订单数据加载...",
+    "Syncing ({0}/{1}): waiting for {2} orders to load…",
+  ],
   oneTapProgress: ["一键同步 ({0}/{1})：正在采集「{2}」...", "Syncing ({0}/{1}): {2}…"],
   oneTapNavigating: ["一键同步 ({0}/{1})：正在打开「{2}」页面...", "Syncing ({0}/{1}): opening {2}…"],
   oneTapLoginRequired: [

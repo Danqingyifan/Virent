@@ -588,3 +588,116 @@ export function collectFromCapturedResponses(
     matchedUrls,
   };
 }
+
+function normalizeHost(host: string): string {
+  return host.toLowerCase().replace(/^(?:www|m)\./, '');
+}
+
+function normalizePath(pathname: string): string {
+  const trimmed = pathname.toLowerCase().replace(/\/+$/, '');
+  return trimmed || '/';
+}
+
+/**
+ * Checks whether a WebView's current/loaded URL matches an expected one-tap sync step URL.
+ * Prevents stale `onLoadEnd` events from the previous page from prematurely triggering capture.
+ */
+export function urlsMatchSyncTarget(
+  currentUrl: string | undefined | null,
+  targetUrl: string,
+): boolean {
+  if (!currentUrl || !targetUrl) return false;
+  try {
+    const cur = new URL(currentUrl);
+    const tgt = new URL(targetUrl);
+    if (normalizeHost(cur.hostname) !== normalizeHost(tgt.hostname)) {
+      return false;
+    }
+    if (normalizePath(cur.pathname) !== normalizePath(tgt.pathname)) {
+      return false;
+    }
+    for (const [k, v] of tgt.searchParams.entries()) {
+      if (cur.searchParams.get(k) !== v) {
+        return false;
+      }
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Detects whether captured HTTP responses contain a confirmed successful empty order list
+ * for the requested platform & category (distinguishing "0 orders" from "API still loading").
+ */
+export function isConfirmedEmptyOrderResponse(
+  platform: WebViewSyncPlatform,
+  category: ExplicitCaptureCategory,
+  responses: readonly { url?: string; status?: number; payload: unknown }[],
+): boolean {
+  if (category === 'WALLET') return false;
+  return responses.some((r) => {
+    if ((r.status ?? 200) !== 200 || !r.payload || typeof r.payload !== 'object') {
+      return false;
+    }
+    const lowUrl = (r.url ?? '').toLowerCase();
+    const p = r.payload as Record<string, unknown>;
+
+    if (platform === 'BUFF') {
+      const urlOk =
+        (category === 'BUY' && lowUrl.includes('buy_order')) ||
+        (category === 'SELL' && lowUrl.includes('sell_order'));
+      if (!urlOk || String(p.code ?? '').toUpperCase() !== 'OK') return false;
+      const d = p.data as Record<string, unknown> | undefined;
+      return Boolean(d && Array.isArray(d.items) && d.items.length === 0);
+    }
+
+    if (platform === 'UUYP') {
+      if (p.code !== 0 && p.Code !== 0) return false;
+      const d = (p.data ?? p.Data) as Record<string, unknown> | undefined;
+      if (!d || typeof d !== 'object') return false;
+      return (
+        (Array.isArray(d.orderDataList) && d.orderDataList.length === 0) ||
+        (Array.isArray(d.orderList) && d.orderList.length === 0)
+      );
+    }
+
+    if (platform === 'C5') {
+      const urlOk =
+        !lowUrl ||
+        (category === 'BUY' && (lowUrl.includes('buy') || lowUrl.includes('order'))) ||
+        (category === 'SELL' && (lowUrl.includes('sell') || lowUrl.includes('order'))) ||
+        (category === 'LEASE' && (lowUrl.includes('rent') || lowUrl.includes('lease')) && !lowUrl.includes('lessee'));
+      if (!urlOk || p.success !== true) return false;
+      const d = p.data as Record<string, unknown> | undefined;
+      if (!d || typeof d !== 'object') return false;
+      return (
+        (Array.isArray(d.list) && d.list.length === 0) ||
+        (Array.isArray(d.items) && d.items.length === 0) ||
+        (Array.isArray(d.records) && d.records.length === 0)
+      );
+    }
+
+    if (platform === 'ECO') {
+      const urlOk =
+        !lowUrl ||
+        lowUrl.includes('order') ||
+        lowUrl.includes('buy') ||
+        lowUrl.includes('sell') ||
+        lowUrl.includes('rent') ||
+        lowUrl.includes('lease');
+      const codeVal = p.ResultCode ?? p.Code ?? p.code;
+      if (!urlOk || (codeVal !== 0 && codeVal !== '0')) return false;
+      const d = (p.ResultData ?? p.Data ?? p.data) as Record<string, unknown> | undefined;
+      if (!d || typeof d !== 'object') return false;
+      return (
+        (Array.isArray(d.List) && d.List.length === 0) ||
+        (Array.isArray(d.PageResult) && d.PageResult.length === 0) ||
+        (Array.isArray(d.list) && d.list.length === 0)
+      );
+    }
+
+    return false;
+  });
+}

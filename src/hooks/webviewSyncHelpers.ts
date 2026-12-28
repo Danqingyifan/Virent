@@ -34,8 +34,10 @@ export interface NativeWebViewProps {
     url?: string;
     title?: string;
     canGoBack?: boolean;
+    loading?: boolean;
   }) => void;
-  onLoadEnd?: () => void;
+  onLoadStart?: (event: { nativeEvent?: { url?: string } }) => void;
+  onLoadEnd?: (event: { nativeEvent?: { url?: string } }) => void;
   onShouldStartLoadWithRequest?: (req: { url: string }) => boolean;
   onMessage?: (event: { nativeEvent: { data: string } }) => void;
 }
