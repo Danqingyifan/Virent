@@ -10,6 +10,8 @@ export const dashboardMessages = {
   referencePrice: ["参考价 ({0})", "Reference price ({0})"],
   justUpdated: ["刚更新", "Just updated"],
   minutesAgo: ["{0}分钟前", "{0} min ago"],
+  hoursAgo: ["{0}小时前", "{0} h ago"],
+  daysAgo: ["{0}天前", "{0} d ago"],
   databaseError: ["本地数据库初始化异常：{0}", "Local database failed to initialize: {0}"],
   retryInit: ["重试初始化", "Retry initialization"],
   loadingLedger: ["正在加载本地账本...", "Loading the local ledger…"],

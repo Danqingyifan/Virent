@@ -382,8 +382,34 @@ export default function DashboardScreen() {
   };
 
   const priceSourceBanner = useMemo(() => {
+    const activeCanonicalSet = new Set(
+      assets.filter((a) => a.status !== 'SETTLED').map((a) => a.canonicalId),
+    );
     const snapshots = Object.values(prices);
-    const liveSnap = snapshots.find((p) => p.providerSource !== 'SEED');
+    let latestActiveApiSnap: (typeof snapshots)[number] | null = null;
+    let latestActiveSnap: (typeof snapshots)[number] | null = null;
+    let latestAnySnap: (typeof snapshots)[number] | null = null;
+
+    for (let i = 0; i < snapshots.length; i++) {
+      const snap = snapshots[i];
+      if (snap.providerSource === 'SEED') continue;
+      if (!latestAnySnap || snap.fetchedAt > latestAnySnap.fetchedAt) {
+        latestAnySnap = snap;
+      }
+      if (activeCanonicalSet.has(snap.canonicalId)) {
+        if (!latestActiveSnap || snap.fetchedAt > latestActiveSnap.fetchedAt) {
+          latestActiveSnap = snap;
+        }
+        if (
+          snap.providerSource !== 'MANUAL' &&
+          (!latestActiveApiSnap || snap.fetchedAt > latestActiveApiSnap.fetchedAt)
+        ) {
+          latestActiveApiSnap = snap;
+        }
+      }
+    }
+
+    const liveSnap = latestActiveApiSnap ?? latestActiveSnap ?? latestAnySnap;
     if (!liveSnap) {
       return {
         isLive: false,
@@ -394,12 +420,19 @@ export default function DashboardScreen() {
       0,
       Math.floor((lastRefreshedAt - liveSnap.fetchedAt) / 60),
     );
-    const timeLabel = minsAgo < 1 ? t(copy.justUpdated) : t(copy.minutesAgo, minsAgo);
+    const timeLabel =
+      minsAgo < 1
+        ? t(copy.justUpdated)
+        : minsAgo < 60
+          ? t(copy.minutesAgo, minsAgo)
+          : minsAgo < 24 * 60
+            ? t(copy.hoursAgo, Math.floor(minsAgo / 60))
+            : t(copy.daysAgo, Math.floor(minsAgo / (24 * 60)));
     return {
       isLive: true,
       text: `${liveSnap.providerSource} · ${t(PLATFORM_META[primaryValuationPlatform].short)} · ${timeLabel}`,
     };
-  }, [prices, primaryValuationPlatform, lastRefreshedAt, t]);
+  }, [assets, prices, primaryValuationPlatform, lastRefreshedAt, t]);
 
   // Ledger reconciliation audit stats (gated behind LEDGER_AUDIT widget)
   const auditEnabled = enabledWidgetSet.has('LEDGER_AUDIT');
