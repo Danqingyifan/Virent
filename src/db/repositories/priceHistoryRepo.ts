@@ -95,7 +95,11 @@ export function getItemPriceHistoryCoverage(): Record<
     max_date: string;
     last_fetched_at: number;
   }>(
-    `SELECT canonical_id, COUNT(*) AS cnt, MIN(price_date) AS min_date, MAX(price_date) AS max_date, MAX(fetched_at) AS last_fetched_at
+    `SELECT canonical_id,
+            COUNT(*) AS cnt,
+            MIN(price_date) AS min_date,
+            MAX(price_date) AS max_date,
+            MAX(CASE WHEN provider_source IN ('STEAMDT', 'CSQAQ') THEN fetched_at ELSE 0 END) AS last_fetched_at
      FROM item_price_history
      GROUP BY canonical_id;`,
   );
@@ -175,6 +179,62 @@ export function upsertItemPriceHistory(
       .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
       .map(([priceDate, sellFloorCents]) => ({ priceDate, sellFloorCents }));
     cachedAllHistory = { ...cachedAllHistory, [canonicalId]: merged };
+  }
+  return written;
+}
+
+function formatLocalDateFromSec(unixSec: number): string {
+  const d = new Date(unixSec * 1000);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+/**
+ * Updates today's daily close in `item_price_history` whenever live batch quotes
+ * arrive. New rows use `provider_source = 'LIVE_QUOTE'` and existing K-line rows
+ * keep their original `provider_source` / `fetched_at` so live ticks never mask
+ * the 24h full historical K-line refresh TTL.
+ */
+export function recordLiveDailyHistoryPoints(
+  entries: readonly {
+    canonicalId: string;
+    sellFloorCents: number;
+    fetchedAt: number;
+  }[],
+): number {
+  if (entries.length === 0) return 0;
+  ensureDatabaseInitialized();
+  const sqlite = getSqliteDb();
+  let written = 0;
+
+  sqlite.withTransactionSync(() => {
+    const stmt = sqlite.prepareSync(
+      `INSERT INTO item_price_history (canonical_id, price_date, sell_floor_cents, provider_source, fetched_at)
+       VALUES (?, ?, ?, 'LIVE_QUOTE', ?)
+       ON CONFLICT(canonical_id, price_date) DO UPDATE SET
+         sell_floor_cents = excluded.sell_floor_cents;`,
+    );
+    try {
+      for (let i = 0; i < entries.length; i++) {
+        const e = entries[i];
+        if (!e.canonicalId || e.sellFloorCents <= 0 || e.fetchedAt <= 0) continue;
+        stmt.executeSync([
+          e.canonicalId,
+          formatLocalDateFromSec(e.fetchedAt),
+          Math.round(e.sellFloorCents),
+          Math.floor(e.fetchedAt),
+        ]);
+        written += 1;
+      }
+    } finally {
+      stmt.finalizeSync();
+    }
+  });
+
+  if (written > 0) {
+    cachedAllHistory = null;
   }
   return written;
 }

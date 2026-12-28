@@ -3,6 +3,7 @@ import type { WalletBalanceDTO } from '@/adapters/platforms/types';
 import {
   loadAllItemIntradayPrices,
   loadAllItemPriceHistory,
+  recordLiveDailyHistoryPoints,
   recordLiveIntradayBatchPoints,
   type ItemIntradayPricePoint,
   type ItemPriceHistoryPoint,
@@ -467,6 +468,11 @@ export function upsertPriceSnapshots(
   if (intradayBatch.length > 0 && providerSource !== 'MANUAL') {
     try {
       recordLiveIntradayBatchPoints(intradayBatch, providerSource);
+    } catch {
+      // Non-fatal: live snapshot persistence already succeeded
+    }
+    try {
+      recordLiveDailyHistoryPoints(intradayBatch);
     } catch {
       // Non-fatal: live snapshot persistence already succeeded
     }

@@ -71,6 +71,7 @@ export function createSettingsSlice(
         accounts: state.accounts,
         dailyNavs: state.dailyNavs,
         itemPriceHistory: state.itemPriceHistory,
+        itemIntradayPrices: state.itemIntradayPrices,
         feeConfig: state.feeConfig,
         summary: state.summary,
         nowSec: state.lastRefreshedAt,

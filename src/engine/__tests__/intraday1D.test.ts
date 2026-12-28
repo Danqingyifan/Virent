@@ -9,8 +9,11 @@ import {
 } from '@/db/client';
 import {
   createManualAsset,
+  getItemPriceHistoryCoverage,
   loadAllItemIntradayPrices,
+  loadAllItemPriceHistory,
   upsertDictionaryEntryIfMissing,
+  upsertItemPriceHistory,
   upsertPriceSnapshots,
 } from '@/db/repositories/portfolioRepo';
 import { parseSteamDtHourlyKlinePayload } from '@/adapters/market/historyProviders';
@@ -326,5 +329,83 @@ describe('v1.3.0 1D Intraday curve (00:00 -> now)', () => {
     );
     expect(svg).toContain('points="0.0,128 0.0,');
     expect(svg).toContain(' 360.0,128"');
+  });
+
+  it('records today live quote into item_price_history without masking the 24h full K-line TTL', () => {
+    const nowSec = Math.floor(new Date(2026, 11, 28, 12, 0, 0).getTime() / 1000);
+    const todayKey = toLocalDateKey(nowSec);
+    const akId = upsertDictionaryEntryIfMissing({
+      canonicalId: 'ak47-live-daily-test',
+      marketHashName: 'AK-47 | Redline (Field-Tested)',
+      cnName: 'AK-47 | 红线 (久经沙场)',
+      weaponType: 'RIFLE',
+      exterior: 'FT',
+      iconUrl: null,
+    });
+
+    // Live batch quote immediately populates today's row in item_price_history
+    upsertPriceSnapshots(
+      [
+        {
+          canonicalId: akId,
+          fetchedAt: nowSec,
+          quotes: {
+            BUFF: {
+              platform: 'BUFF',
+              sellFloorCents: 18500,
+              buyBidCents: 0,
+              updatedAt: nowSec,
+            },
+          },
+        },
+      ],
+      'BUFF',
+      'STEAMDT',
+    );
+    const histAfterLive = loadAllItemPriceHistory()[akId];
+    expect(histAfterLive).toEqual([
+      { priceDate: todayKey, sellFloorCents: 18500 },
+    ]);
+    // LIVE_QUOTE must NOT count as a full historical K-line sync timestamp
+    expect(getItemPriceHistoryCoverage()[akId].lastFetchedAt).toBe(0);
+
+    // Real K-line sync sets lastFetchedAt properly
+    const klineFetchedAt = nowSec - 3600;
+    upsertItemPriceHistory(
+      akId,
+      [
+        { priceDate: toLocalDateKey(nowSec - 86400), sellFloorCents: 18000 },
+        { priceDate: todayKey, sellFloorCents: 18400 },
+      ],
+      'STEAMDT',
+      klineFetchedAt,
+    );
+    expect(getItemPriceHistoryCoverage()[akId].lastFetchedAt).toBe(klineFetchedAt);
+
+    // Subsequent live batch updates today's close while preserving K-line lastFetchedAt
+    upsertPriceSnapshots(
+      [
+        {
+          canonicalId: akId,
+          fetchedAt: nowSec + 600,
+          quotes: {
+            BUFF: {
+              platform: 'BUFF',
+              sellFloorCents: 19200,
+              buyBidCents: 0,
+              updatedAt: nowSec + 600,
+            },
+          },
+        },
+      ],
+      'BUFF',
+      'STEAMDT',
+    );
+    const histUpdated = loadAllItemPriceHistory()[akId];
+    expect(histUpdated[histUpdated.length - 1]).toEqual({
+      priceDate: todayKey,
+      sellFloorCents: 19200,
+    });
+    expect(getItemPriceHistoryCoverage()[akId].lastFetchedAt).toBe(klineFetchedAt);
   });
 });

@@ -1,4 +1,5 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
+import { AppState } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Stack } from 'expo-router';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -10,10 +11,30 @@ import { useTranslation } from '@/i18n/useTranslation';
 export default function RootLayout() {
   const { t } = useTranslation();
   const initialize = usePortfolioStore((s) => s.initialize);
+  const appStateRef = useRef<string>(AppState.currentState ?? 'active');
 
   useEffect(() => {
     void initialize();
   }, [initialize]);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (nextState) => {
+      const prevState = appStateRef.current;
+      appStateRef.current = nextState;
+      if (
+        (prevState === 'background' || prevState === 'inactive') &&
+        nextState === 'active'
+      ) {
+        void usePortfolioStore
+          .getState()
+          .runBackgroundAutoSync({ reason: 'FOREGROUND' })
+          .catch(() => {});
+      }
+    });
+    return () => {
+      sub.remove();
+    };
+  }, []);
 
   return (
     <SafeAreaProvider>

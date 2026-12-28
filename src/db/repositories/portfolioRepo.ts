@@ -115,6 +115,7 @@ export {
   invalidateItemPriceHistoryCache,
   loadAllItemIntradayPrices,
   loadAllItemPriceHistory,
+  recordLiveDailyHistoryPoints,
   recordLiveIntradayBatchPoints,
   upsertItemIntradayPrices,
   upsertItemPriceHistory,

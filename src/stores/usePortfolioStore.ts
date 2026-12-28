@@ -186,14 +186,11 @@ export const usePortfolioStore = create<PortfolioStoreState>((set, get) => ({
             .catch(() => {});
         }
 
-        if (
-          !derived.isDemoMode &&
-          derived.assets.some((a) => a.status !== 'SETTLED')
-        ) {
+        if (!derived.isDemoMode) {
           void get()
-            .syncLivePrices(false)
+            .runBackgroundAutoSync({ reason: 'BOOT' })
             .catch(() => {
-              // Silent background auto-refresh; ignore missing key or rate-limit on boot
+              // Silent background auto-sync; ignore missing key or transient network issues
             });
         }
       } catch (err) {

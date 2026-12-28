@@ -110,6 +110,9 @@ export interface PortfolioStoreState {
     canonicalId: string,
     force?: boolean,
   ) => Promise<IntradaySyncResult>;
+  runBackgroundAutoSync: (options?: {
+    reason?: 'BOOT' | 'FOREGROUND';
+  }) => Promise<void>;
   stopHistorySync: () => void;
   addSteamAccount: (steamId64: string, label: string) => void;
   updateSteamAccount: (

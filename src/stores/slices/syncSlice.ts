@@ -1,8 +1,11 @@
 import { syncMarketPrices } from '@/adapters/market/marketService';
 import {
+  hasConfiguredMarketApi,
   syncHistoricalMarketPrices,
   syncIntradayMarketPrices,
 } from '@/adapters/market/historySyncService';
+import { loadDashboardNavRange } from '@/engine/dashboardWidgets';
+import { toLocalDateKey } from '@/engine/navHistory';
 import {
   deleteWebViewProfile,
   getWebViewProfileName,
@@ -47,6 +50,7 @@ type SyncSlice = Pick<
   | 'syncItemPriceHistory'
   | 'syncIntradayPrices'
   | 'syncItemIntradayPrices'
+  | 'runBackgroundAutoSync'
   | 'stopHistorySync'
   | 'addSteamAccount'
   | 'updateSteamAccount'
@@ -59,7 +63,13 @@ type SyncSlice = Pick<
   | 'updateSubAccountWallet'
 >;
 
+const FX_AUTO_REFRESH_TTL_SEC = 24 * 60 * 60;
+const FOREGROUND_AUTO_SYNC_DEBOUNCE_SEC = 60;
+
 let historyStopRequested = false;
+let silentHistoryStopRequested = false;
+let activeAutoSyncPromise: Promise<void> | null = null;
+let lastAutoSyncStartedAt = 0;
 
 export function createSyncSlice(
   set: PortfolioSet,
@@ -68,6 +78,7 @@ export function createSyncSlice(
   return {
     stopHistorySync: () => {
       historyStopRequested = true;
+      silentHistoryStopRequested = true;
     },
 
     syncPriceHistory: async (force = false) => {
@@ -81,6 +92,8 @@ export function createSyncSlice(
           cancelled: false,
         };
       }
+      // Pause any silent background history pass so manual sync has exclusive control
+      silentHistoryStopRequested = true;
       historyStopRequested = false;
       set({ isSyncingHistory: true, historySyncProgress: null });
       try {
@@ -176,6 +189,92 @@ export function createSyncSlice(
       });
       set({ itemIntradayPrices: loadAllItemIntradayPrices() });
       return result;
+    },
+
+    runBackgroundAutoSync: async (options = {}) => {
+      const state = get();
+      if (!state.isReady || state.isDemoMode) return;
+
+      const nowSec = Math.floor(Date.now() / 1000);
+      // Roll over calendar date immediately when returning from background after midnight
+      if (
+        options.reason === 'FOREGROUND' &&
+        toLocalDateKey(nowSec) !== toLocalDateKey(state.lastRefreshedAt)
+      ) {
+        get().refresh();
+      }
+
+      if (activeAutoSyncPromise) return activeAutoSyncPromise;
+      if (
+        options.reason === 'FOREGROUND' &&
+        nowSec - lastAutoSyncStartedAt < FOREGROUND_AUTO_SYNC_DEBOUNCE_SEC
+      ) {
+        return;
+      }
+
+      lastAutoSyncStartedAt = nowSec;
+      activeAutoSyncPromise = (async () => {
+        try {
+          // 1. FX rate auto-refresh (24h TTL, non-blocking)
+          const fxUpdatedAt = get().usdCnyRateUpdatedAt;
+          if (
+            fxUpdatedAt === null ||
+            nowSec - fxUpdatedAt >= FX_AUTO_REFRESH_TTL_SEC
+          ) {
+            void get()
+              .refreshUsdCnyRate()
+              .catch(() => {});
+          }
+
+          const hasActiveAssets = get().assets.some(
+            (a) => a.status !== 'SETTLED',
+          );
+          if (!hasActiveAssets) return;
+
+          const hasApi = await hasConfiguredMarketApi().catch(() => false);
+          if (!hasApi) return;
+
+          // 2. Live batch quotes (15m TTL; also updates today's 1D tick & daily close)
+          try {
+            await get().syncLivePrices(false);
+          } catch {
+            // Non-fatal in background
+          }
+
+          // 3. 1D hourly K-line if 1D is currently active (45m TTL)
+          if (loadDashboardNavRange() === '1D') {
+            try {
+              await get().syncIntradayPrices(false);
+            } catch {
+              // Non-fatal in background
+            }
+          }
+
+          // 4. Historical daily/weekly K-line silent backfill (24h TTL, zero UI disruption)
+          if (!get().isSyncingHistory) {
+            silentHistoryStopRequested = false;
+            try {
+              const res = await syncHistoricalMarketPrices({
+                force: false,
+                language: get().appLanguage,
+                shouldStop: () =>
+                  silentHistoryStopRequested || get().isSyncingHistory,
+                onBatchSaved: () =>
+                  set({ itemPriceHistory: loadAllItemPriceHistory() }),
+              });
+              if (res.fetchedItems > 0) {
+                set({ itemPriceHistory: loadAllItemPriceHistory() });
+                get().refresh();
+              }
+            } catch {
+              // Silent background fallback
+            }
+          }
+        } finally {
+          activeAutoSyncPromise = null;
+        }
+      })();
+      return activeAutoSyncPromise;
     },
 
     syncLivePrices: async (force = false) => {
