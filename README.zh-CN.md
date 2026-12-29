@@ -12,6 +12,20 @@
 
 ---
 
+## 界面预览
+
+<table>
+  <tr>
+    <td align="center"><img src="./docs/screenshots/01-overview.jpg" width="170" alt="总览与净值走势曲线" /><br /><sub><b>总览与净值曲线</b></sub></td>
+    <td align="center"><img src="./docs/screenshots/02-holdings.jpg" width="170" alt="持仓网格与同款堆叠" /><br /><sub><b>持仓网格与双池</b></sub></td>
+    <td align="center"><img src="./docs/screenshots/03-asset-detail.jpg" width="170" alt="单品 K 线与买入成本线" /><br /><sub><b>单品 K 线与成本线</b></sub></td>
+    <td align="center"><img src="./docs/screenshots/04-ocr-import.jpg" width="170" alt="端侧离线 OCR 截图导入" /><br /><sub><b>离线 OCR 识图导入</b></sub></td>
+    <td align="center"><img src="./docs/screenshots/05-widgets.jpg" width="170" alt="Android 原生桌面小组件" /><br /><sub><b>桌面原生小组件</b></sub></td>
+  </tr>
+</table>
+
+---
+
 ## 3 分钟快速开始（普通用户）
 
 1. **安装应用**：前往 [GitHub Releases](https://github.com/Danqingyifan/Virent/releases) 下载并安装最新的正式版 Android APK（`Virent v1.4.9`，安装后可在应用内直接热更至最新 `v1.4.10`）。

@@ -12,6 +12,20 @@ All trade and rental histories, SQLite records, and platform credentials stay st
 
 ---
 
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center"><img src="./docs/screenshots/01-overview.jpg" width="170" alt="Portfolio Overview & 1Y NAV Curve" /><br /><sub><b>Overview & NAV Curve</b></sub></td>
+    <td align="center"><img src="./docs/screenshots/02-holdings.jpg" width="170" alt="Holdings Grid & Stacked Positions" /><br /><sub><b>Holdings & Dual Pools</b></sub></td>
+    <td align="center"><img src="./docs/screenshots/03-asset-detail.jpg" width="170" alt="Asset K-Line & Purchase Cost Line" /><br /><sub><b>Asset K-Line & Cost Line</b></sub></td>
+    <td align="center"><img src="./docs/screenshots/04-ocr-import.jpg" width="170" alt="On-Device Offline OCR Import" /><br /><sub><b>Offline OCR Import</b></sub></td>
+    <td align="center"><img src="./docs/screenshots/05-widgets.jpg" width="170" alt="Native Android Home Widgets" /><br /><sub><b>Android Home Widgets</b></sub></td>
+  </tr>
+</table>
+
+---
+
 ## 3-Minute Quick Start (Users)
 
 1. **Install the APK**: Download and install the latest Release APK (`Virent v1.4.9`, with `v1.4.10` OTA update available in-app) from [GitHub Releases](https://github.com/Danqingyifan/Virent/releases).
