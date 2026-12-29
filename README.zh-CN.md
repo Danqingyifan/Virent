@@ -153,7 +153,7 @@ npm run ota:prod      # production 通道热更新（纯 JS/TS 变更）
 
 | 阶段 | 定位 | 授权 |
 | :--- | :--- | :--- |
-| **v1.x（当前：v1.5.0）** | 端侧闭环账本：只读 Web Sync、离线 OCR + 可选 AI Vision 识图、1D 分时与长期 K 线、CNY/USD 双币种、ROI/APR/XIRR、加密备份、Excel/CSV 导出、原生桌面小组件、社区反馈与版本热更新 | `AGPL-3.0-only` 开源 |
+| **v1.x（当前：v1.5.1）** | 端侧闭环账本：只读 Web Sync、离线 OCR + 可选 AI Vision 识图、1D 分时与长期 K 线、CNY/USD 双币种、ROI/APR/XIRR、加密备份、Excel/CSV 导出、原生桌面小组件、社区反馈与版本热更新 | `AGPL-3.0-only` 开源 |
 | **v2.0（规划中）** | 可选云端扩展（端到端加密多设备同步、全市场租金榜、流动性洞察） | 规划中 |
 
 ---

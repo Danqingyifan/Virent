@@ -152,7 +152,7 @@ npm run ota:prod      # production OTA update (pure JS/TS changes)
 
 | Generation | Scope | License |
 | :--- | :--- | :--- |
-| **v1.x (Current: v1.5.0)** | Local-first ledger: read-only Web Sync, bundled offline OCR + optional AI Vision import, real 1D & multi-year K-line charts, CNY/USD display, ROI/APR/XIRR, encrypted backups, Excel/CSV export, native Android widgets, community & in-app updates | `AGPL-3.0-only` |
+| **v1.x (Current: v1.5.1)** | Local-first ledger: read-only Web Sync, bundled offline OCR + optional AI Vision import, real 1D & multi-year K-line charts, CNY/USD display, ROI/APR/XIRR, encrypted backups, Excel/CSV export, native Android widgets, community & in-app updates | `AGPL-3.0-only` |
 | **v2.0 (Planned)** | Optional cloud capabilities (encrypted cross-device sync, market rental yield rankings, liquidity insights) | Planned |
 
 ---
