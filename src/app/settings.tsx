@@ -1,8 +1,17 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { Alert, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
+  ScrollView,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useShallow } from 'zustand/react/shallow';
+import { SettingsAboutPage } from '@/components/settings/SettingsAboutPage';
 import { SettingsAccountsPage } from '@/components/settings/SettingsAccountsPage';
 import { SettingsBackupPage } from '@/components/settings/SettingsBackupPage';
 import { SettingsFeesPage } from '@/components/settings/SettingsFeesPage';
@@ -43,7 +52,8 @@ type SettingsPage =
   | 'REMINDERS'
   | 'BACKUP'
   | 'MAINTENANCE'
-  | 'SYSTEM';
+  | 'SYSTEM'
+  | 'ABOUT';
 
 export default function SettingsScreen() {
   const { language, t } = useTranslation();
@@ -207,7 +217,9 @@ export default function SettingsScreen() {
                 ? t(copy.maintenanceHub)
                 : activePage === 'SYSTEM'
                   ? t(copy.systemToolsHub)
-                  : t(copy.title);
+                  : activePage === 'ABOUT'
+                    ? t(copy.aboutVirentHub)
+                    : t(copy.title);
 
   const integrityAlertText = !integrityReport.cashflowDrift.isConsistent
     ? t(copy.integrityDriftBadge)
@@ -484,57 +496,63 @@ export default function SettingsScreen() {
               />
             </View>
 
-            {/* Group 4: System & About (Preview / Dev only) */}
-            {showSystemAndAbout ? (
-              <>
-                <Text style={styles.groupLabel}>{t(copy.systemAboutGroup)}</Text>
-                <View style={styles.groupCard}>
+            {/* Group 4: About & Updates (Diagnostics strictly Preview/Dev only) */}
+            <Text style={styles.groupLabel}>{t(copy.aboutGroup)}</Text>
+            <View style={styles.groupCard}>
+              {showSystemAndAbout ? (
+                <>
                   <SettingsNavRow
                     icon="terminal-outline"
                     title={t(copy.systemToolsHub)}
                     onPress={() => setActivePage('SYSTEM')}
                   />
                   <View style={styles.divider} />
-                  <View style={styles.versionRow}>
-                    <IconBadge name="information-circle-outline" />
-                    <View style={{ flex: 1, minWidth: 0 }}>
-                      <Text style={styles.versionTitle} numberOfLines={2}>
-                        {versionInfo.compactBadge}
-                      </Text>
-                      <Text style={styles.subMeta} numberOfLines={2}>
-                        {versionInfo.isOta
-                          ? t(copy.runningOta)
-                          : t(copy.runningEmbedded)}
-                      </Text>
-                    </View>
-                    <Pressable
-                      disabled={isCheckingOta}
-                      style={[styles.miniAction, isCheckingOta && { opacity: 0.5 }]}
-                      onPress={async () => {
-                        setIsCheckingOta(true);
-                        try {
-                          const res = await checkAndApplyOtaUpdate(language);
-                          if (res.status !== 'UPDATED') {
-                            Alert.alert(t(copy.otaCheckTitle), res.message);
-                          }
-                        } catch (err) {
-                          Alert.alert(
-                            t(copy.otaCheckFailed),
-                            localizeErrorMessage(language, err),
-                          );
-                        } finally {
-                          setIsCheckingOta(false);
-                        }
-                      }}
-                    >
-                      <Text style={styles.miniActionText}>
-                        {isCheckingOta ? t(copy.checkingOta) : t(copy.checkOta)}
-                      </Text>
-                    </Pressable>
-                  </View>
-                </View>
-              </>
-            ) : null}
+                </>
+              ) : null}
+              <Pressable
+                disabled={isCheckingOta}
+                style={({ pressed }) => [
+                  styles.navRow,
+                  pressed && styles.pressedRow,
+                ]}
+                onPress={async () => {
+                  setIsCheckingOta(true);
+                  try {
+                    const res = await checkAndApplyOtaUpdate(language);
+                    if (res.status !== 'UPDATED') {
+                      Alert.alert(t(copy.otaCheckTitle), res.message);
+                    }
+                  } catch (err) {
+                    Alert.alert(
+                      t(copy.otaCheckFailed),
+                      localizeErrorMessage(language, err),
+                    );
+                  } finally {
+                    setIsCheckingOta(false);
+                  }
+                }}
+              >
+                <IconBadge name="cloud-download-outline" />
+                <Text style={styles.rowTitle} numberOfLines={2}>
+                  {t(copy.checkOta)}
+                </Text>
+                {isCheckingOta ? (
+                  <ActivityIndicator size="small" color={COLORS.textMuted} />
+                ) : (
+                  <Text style={styles.versionRightText} numberOfLines={1}>
+                    {showSystemAndAbout
+                      ? `v${versionInfo.appVersion} · ${versionInfo.channel}`
+                      : `v${versionInfo.appVersion}`}
+                  </Text>
+                )}
+              </Pressable>
+              <View style={styles.divider} />
+              <SettingsNavRow
+                icon="information-circle-outline"
+                title={t(copy.aboutVirentHub)}
+                onPress={() => setActivePage('ABOUT')}
+              />
+            </View>
           </>
         ) : null}
 
@@ -563,6 +581,13 @@ export default function SettingsScreen() {
 
         {showSystemAndAbout && activePage === 'SYSTEM' ? (
           <SettingsSystemPage showValveCatalog={showValveCatalog} />
+        ) : null}
+
+        {activePage === 'ABOUT' ? (
+          <SettingsAboutPage
+            versionInfo={versionInfo}
+            isPreviewOrDev={showSystemAndAbout}
+          />
         ) : null}
       </ScrollView>
     </View>

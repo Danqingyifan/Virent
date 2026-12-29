@@ -153,8 +153,34 @@ npm run ota:prod      # production 通道热更新（纯 JS/TS 变更）
 
 | 阶段 | 定位 | 授权 |
 | :--- | :--- | :--- |
-| **v1.x（当前：v1.4.10）** | 端侧闭环账本：只读 Web Sync、离线 OCR + 可选 AI Vision 识图、1D 分时与长期 K 线、CNY/USD 双币种、ROI/APR/XIRR、加密备份、Excel/CSV 导出、原生桌面小组件 | `AGPL-3.0-only` 开源 |
+| **v1.x（当前：v1.5.0）** | 端侧闭环账本：只读 Web Sync、离线 OCR + 可选 AI Vision 识图、1D 分时与长期 K 线、CNY/USD 双币种、ROI/APR/XIRR、加密备份、Excel/CSV 导出、原生桌面小组件、社区反馈与版本热更新 | `AGPL-3.0-only` 开源 |
 | **v2.0（规划中）** | 可选云端扩展（端到端加密多设备同步、全市场租金榜、流动性洞察） | 规划中 |
+
+---
+
+## 社区反馈与支持作者
+
+- **Virent 内测讨论群（QQ 群）**：群号 `170153667` · [点击一键加入群聊](https://qm.qq.com/q/ClBITubdf2)
+
+<details>
+<summary>📱 展开 QQ 群二维码</summary>
+<br />
+<p align="left">
+  <img src="./docs/assets/qq-group-qr.jpg" width="240" alt="Virent 内测讨论群二维码（170153667）" />
+</p>
+</details>
+
+<details>
+<summary>☕ 请作者喝杯咖啡（支持持续维护 · 微信 / 支付宝）</summary>
+<br />
+<p>Virent 核心记账与分析功能永久免费开源。如果它对你的 CS2 饰品管理有帮助，欢迎随心请作者喝杯咖啡，感谢你的支持！</p>
+<table>
+  <tr>
+    <td align="center"><b>微信支付</b><br /><br /><img src="./docs/assets/sponsor-wechat.jpg" width="240" alt="微信赞赏码" /></td>
+    <td align="center"><b>支付宝</b><br /><br /><img src="./docs/assets/sponsor-alipay.jpg" width="240" alt="支付宝收款码" /></td>
+  </tr>
+</table>
+</details>
 
 ---
 

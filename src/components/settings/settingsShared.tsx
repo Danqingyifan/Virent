@@ -213,6 +213,13 @@ export const settingsStyles = StyleSheet.create({
     flexShrink: 1,
     textAlign: 'right',
   },
+  versionRightText: {
+    color: COLORS.textMuted,
+    fontSize: 12,
+    fontWeight: '500',
+    fontVariant: ['tabular-nums'],
+    flexShrink: 0,
+  },
   divider: {
     height: 1,
     backgroundColor: COLORS.border,

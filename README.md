@@ -152,8 +152,34 @@ npm run ota:prod      # production OTA update (pure JS/TS changes)
 
 | Generation | Scope | License |
 | :--- | :--- | :--- |
-| **v1.x (Current: v1.4.10)** | Local-first ledger: read-only Web Sync, bundled offline OCR + optional AI Vision import, real 1D & multi-year K-line charts, CNY/USD display, ROI/APR/XIRR, encrypted backups, Excel/CSV export, native Android widgets | `AGPL-3.0-only` |
+| **v1.x (Current: v1.5.0)** | Local-first ledger: read-only Web Sync, bundled offline OCR + optional AI Vision import, real 1D & multi-year K-line charts, CNY/USD display, ROI/APR/XIRR, encrypted backups, Excel/CSV export, native Android widgets, community & in-app updates | `AGPL-3.0-only` |
 | **v2.0 (Planned)** | Optional cloud capabilities (encrypted cross-device sync, market rental yield rankings, liquidity insights) | Planned |
+
+---
+
+## Community & Support
+
+- **QQ Beta Group (`Virent内测讨论群`)**: Group ID `170153667` · [Join via QQ](https://qm.qq.com/q/ClBITubdf2)
+
+<details>
+<summary>📱 View QQ Group QR Code</summary>
+<br />
+<p align="left">
+  <img src="./docs/assets/qq-group-qr.jpg" width="240" alt="Virent QQ Beta Group QR Code (170153667)" />
+</p>
+</details>
+
+<details>
+<summary>☕ Buy Me a Coffee (Support the Author — WeChat Pay / Alipay)</summary>
+<br />
+<p>Virent is free and open-source under AGPL-3.0. If it has been helpful to your CS2 portfolio tracking, thank you for supporting independent development!</p>
+<table>
+  <tr>
+    <td align="center"><b>WeChat Pay</b><br /><br /><img src="./docs/assets/sponsor-wechat.jpg" width="240" alt="WeChat Pay QR Code" /></td>
+    <td align="center"><b>Alipay</b><br /><br /><img src="./docs/assets/sponsor-alipay.jpg" width="240" alt="Alipay QR Code" /></td>
+  </tr>
+</table>
+</details>
 
 ---
 

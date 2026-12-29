@@ -1,4 +1,5 @@
 import { Platform, Share } from 'react-native';
+import { Asset } from 'expo-asset';
 import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { utf8ToBytes } from '@/infra/crypto/sha256';
@@ -24,6 +25,8 @@ function getUtiForFilename(filename: string): string {
   if (filename.endsWith('.xlsx')) return 'org.openxmlformats.spreadsheetml.sheet';
   if (filename.endsWith('.csv')) return 'public.comma-separated-values-text';
   if (filename.endsWith('.json')) return 'public.json';
+  if (filename.endsWith('.jpg') || filename.endsWith('.jpeg')) return 'public.jpeg';
+  if (filename.endsWith('.png')) return 'public.png';
   return 'public.plain-text';
 }
 
@@ -310,4 +313,60 @@ export async function saveAndShareBinaryFile(
   }
 
   return { delivered: 'PREVIEW_ONLY', fileUri: file.uri };
+}
+
+/**
+ * Shares or saves a bundled static image asset (e.g. QR code) via the native
+ * OS share sheet so users can save it to their gallery or open it in WeChat/Alipay.
+ */
+export async function shareBundledImageAsset(
+  assetModule: number,
+  filename: string,
+  mimeType = 'image/jpeg',
+): Promise<'FILE_SHARE' | 'DOWNLOAD' | 'UNAVAILABLE'> {
+  const safeName = sanitizeFilename(filename);
+  const asset = Asset.fromModule(assetModule);
+  await asset.downloadAsync();
+  const sourceUri = asset.localUri ?? asset.uri;
+  if (!sourceUri) return 'UNAVAILABLE';
+
+  if (Platform.OS === 'web') {
+    try {
+      const anchor = document.createElement('a');
+      anchor.href = sourceUri;
+      anchor.download = safeName;
+      anchor.style.display = 'none';
+      document.body.appendChild(anchor);
+      anchor.click();
+      document.body.removeChild(anchor);
+      return 'DOWNLOAD';
+    } catch {
+      return 'UNAVAILABLE';
+    }
+  }
+
+  let shareUri = sourceUri;
+  try {
+    const srcFile = new File(sourceUri);
+    const bytes = await srcFile.bytes();
+    const outFile = new File(Paths.cache, safeName);
+    outFile.create({ overwrite: true });
+    await outFile.write(bytes);
+    shareUri = outFile.uri;
+  } catch {
+    // Fall back to sharing sourceUri directly if cache copy fails
+  }
+
+  try {
+    const canShare = await Sharing.isAvailableAsync();
+    if (!canShare) return 'UNAVAILABLE';
+    await Sharing.shareAsync(shareUri, {
+      mimeType,
+      dialogTitle: safeName,
+      UTI: getUtiForFilename(safeName),
+    });
+    return 'FILE_SHARE';
+  } catch {
+    return 'UNAVAILABLE';
+  }
 }
