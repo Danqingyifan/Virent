@@ -4,7 +4,7 @@
 
 A **local-first, privacy-preserving** mobile portfolio ledger and true-yield analytics app for CS2 skin rental landlords and collectors.
 
-All trade and rental histories, SQLite records, and platform credentials stay strictly on your device — zero business backend servers, zero credential uploads, strictly read-only WebView sync. Licensed under **AGPL-3.0-only**, with an Open Core boundary (`src/services/cloud/`) reserved for optional v2.0 cloud features.
+All trade and rental histories, SQLite records, and platform credentials stay strictly on your device — zero business backend servers, zero credential uploads, strictly read-only WebView sync, and bundled offline on-device OCR. Licensed under **AGPL-3.0-only**.
 
 - **End-User Handbook**: [docs/USER_GUIDE.md](./docs/USER_GUIDE.md)
 - **Security & Audit Policy**: [SECURITY.md](./SECURITY.md)
@@ -14,11 +14,13 @@ All trade and rental histories, SQLite records, and platform credentials stay st
 
 ## 3-Minute Quick Start (Users)
 
-1. **Install the APK**: Download and install the latest `Virent v1.0.0` Android APK from GitHub Releases.
-2. **Explore & Clear Demo Data**: Browse the built-in sample portfolio on first launch; when ready for real data, go to **Settings → Maintenance** and clear the local ledger (your logged-in platform WebView sessions remain untouched).
-3. **Sync Marketplaces**: Open the **Sync** tab, tap **Add Account** for **BUFF163 / Youpin898 (UUYP) / C5GAME / ECOSteam**, sign in inside the read-only WebView, and tap **One-Tap Sync All** to commit orders locally.
-4. **(Optional) Market Quotes & Steam Inventory**: Enter your own `SteamDT` / `CSQAQ` API keys in **Settings → Accounts & Market** for live Floor/Quick-Sale quotes and real daily K-line history; add 17-digit `SteamID64` accounts to track 7–8 day trade locks.
-5. **Create an Encrypted Backup**: Export an encrypted `.cszbackup.json` file under **Settings → Data & Backup** and store your passphrase safely.
+1. **Install the APK**: Download and install the latest Release APK (`Virent v1.4.9`, with `v1.4.10` OTA update available in-app) from [GitHub Releases](https://github.com/Danqingyifan/Virent/releases).
+2. **Explore & Clear Demo Data**: Browse the built-in showcase portfolio on first launch (1-year K-lines, `1D` intraday curves, Rental + Hold pools, stacked positions, attached stickers, C5 sublease rewards, and withdrawals). When ready for your own ledger, open **Settings → Health & Recycle Bin** and clear the local ledger (your signed-in platform WebView sessions remain untouched).
+3. **Sync Orders (Web Sync or Offline Screenshot OCR)**:
+   - **Marketplace Web Sync**: Open the **Sync** tab, tap **Add Account** for **BUFF163 / Youpin898 (UUYP) / C5GAME / ECOSteam**, sign in inside the read-only WebView, and tap **One-Tap Sync All**.
+   - **Screenshot Order Import**: Open **Sync → Import Orders from Screenshots** to scan single or scrolling order screenshots locally with bundled offline ML Kit OCR (no internet or Google Play Services required) or an optional user-configured AI Vision endpoint.
+4. **(Optional) Market Quotes, K-Lines & Steam Inventory**: Enter your own `SteamDT` / `CSQAQ` API keys in **Settings → Accounts & APIs** for automatic background live quotes, `1D` intraday updates, and real daily/weekly K-line history; add 17-digit `SteamID64` accounts to track 7–8 day trade locks.
+5. **Back Up or Export**: Export an encrypted `.cszbackup.json` backup, a multi-sheet **Excel (`.xlsx`)** workbook, or a UTF-8 BOM **CSV (`.csv`)** under **Settings → Backup & Export**.
 
 See [docs/USER_GUIDE.md](./docs/USER_GUIDE.md) for the complete walkthrough and FAQ.
 
@@ -26,13 +28,14 @@ See [docs/USER_GUIDE.md](./docs/USER_GUIDE.md) for the complete walkthrough and 
 
 ## Security & Privacy Pledge
 
-CS2 inventories and marketplace sessions are high-value targets. Virent v1.0 eliminates password sharing and ledger uploads at the architecture level:
+CS2 inventories and marketplace sessions are high-value targets. Virent v1.4 eliminates password sharing and ledger uploads at the architecture level:
 
 | Pledge | Implementation | Auditable Source |
 | :--- | :--- | :--- |
-| **Zero Business Backend** | Open-source v1.0 ships with `NoopCloudService`; ledgers never leave local SQLite | [noopCloudService.ts](./src/services/cloud/noopCloudService.ts) |
-| **Hardware-Backed Secrets** | `SteamDT` / `CSQAQ` keys live strictly in Android Keystore / iOS Keychain, never SQLite or backups | [vault.ts](./src/infra/security/vault.ts) |
-| **Official Allowlist & Read-Only Sync** | WebView observes JSON responses only on official platform domains; zero auto-trading, repricing, or withdrawals | [registry.ts](./src/adapters/platforms/registry.ts), [webviewBridge.ts](./src/adapters/platforms/webviewBridge.ts) |
+| **Zero Business Backend** | Pure local-first SQLite architecture; ledgers never leave your device | [schema.ts](./src/db/schema.ts) |
+| **Hardware-Backed Secrets** | `SteamDT`, `CSQAQ`, and optional AI Vision keys live strictly in Android Keystore / iOS Keychain, never SQLite or backups | [vault.ts](./src/infra/security/vault.ts) |
+| **Official Allowlist & Read-Only Sync** | Declarative `PLATFORM_REGISTRY` enforces official domains and passive read-only JSON observation — zero auto-trading, repricing, or withdrawals | [registry.ts](./src/adapters/platforms/registry.ts), [webviewBridge.ts](./src/adapters/platforms/webviewBridge.ts) |
+| **Bundled Offline OCR** | Default screenshot import runs `com.google.mlkit:text-recognition-chinese` entirely on-device with zero network traffic or GMS dependency | [VirentOcrModule.kt](./modules/virent-ocr/android/src/main/java/com/virent/ocr/VirentOcrModule.kt) |
 | **Offline Encrypted Backups** | `PBKDF2-HMAC-SHA256` + `SHA256-CTR` + `HMAC-SHA256` (Encrypt-then-MAC), always stripping `secureCredKey` | [backupCrypto.ts](./src/engine/backupCrypto.ts), [backupService.ts](./src/engine/backupService.ts) |
 | **Zero Production Telemetry** | Diagnostic logs redact sensitive keys and restrict console/dev sinks strictly to `__DEV__` builds | [diagLogger.ts](./src/utils/diagLogger.ts) |
 
@@ -40,21 +43,21 @@ See [SECURITY.md](./SECURITY.md) for the full outbound network allowlist, storag
 
 ---
 
-## Core Features (v1.0.0 Local-First)
+## Core Features (v1.4.x Local-First)
 
-- **Cross-Platform Read-Only Sync (No OpenAPI Keys Required)**: Built-in WebView sync for **BUFF163 / Youpin898 (UUYP) / C5GAME / ECOSteam** buy, sell, and rental orders plus wallet total assets, with isolated Android WebView Profiles for multi-account logins.
+- **Cross-Platform Read-Only Web Sync (No OpenAPI Keys Required)**: Built-in WebView sync for **BUFF163 / Youpin898 (UUYP) / C5GAME / ECOSteam** buy, sell, and rental orders plus wallet balances, driven by a unified declarative `PLATFORM_REGISTRY` with isolated Android WebView Profiles for multi-account logins.
+- **On-Device Offline OCR + Optional AI Vision Screenshot Import**: Built-in `modules/virent-ocr` (bundled ML Kit Chinese + Latin) tiles scrolling screenshots automatically and parses BUFF / UUYP / C5 / ECO buy, sell, and rental orders with auto-detected marketplace & order type — plus an optional generic **AI Vision** engine (Cloud API or Local PC) with zero vendor lock-in.
+- **Stock Events-Style Asset Detail & K-Line Charts**: Clean, focused single-item view with interactive `1D / 1W / 1M / 3M / YTD / 1Y / MAX` price charts, dashed **purchase cost reference line**, `1W Range` & `1Y Range` price sliders, attached sticker cost breakdown, and full trade/rental timeline.
+- **Intraday `1D` Curves & Automatic Silent Sync**: Local `item_intraday_prices` snapshots plot today's `00:00 → now` curve alongside long-term daily/weekly SteamDT & CSQAQ K-lines, refreshed silently on TTL with strict separation between market history and personal position views.
+- **CNY / USD Display Currency & Full Bilingual UI**: Switch effortlessly between **CNY (`¥`)** and **USD (`$`)** display conversion (with refreshable reference FX rate) while keeping the underlying ledger in exact integer CNY cents; complete **English & Simplified Chinese** localization across UI, errors, and item names.
 - **Steam Multi-Account Inventory & Cooldown Tracking**: Scans public inventories and extracts 7–8 day trade-lock expiration times; calibrates existing holdings by default so unrelated drops stay out of the ledger.
-- **Dual Market Feeds & Real K-Line Curves**: Integrates **SteamDT / CSQAQ** with automatic fallback, abnormal buy-bid filtering, and strict exclusion of Steam Official Market prices; builds `1W / 1M / 3M / YTD / 1Y / MAX` portfolio NAV curves (with long-press crosshair scrubbing) and period movers from real daily history.
-- **Minimalist Overview**: Seamless full-bleed dark design featuring two peer-level core widgets in v1.0.0 (`Total Net Asset Value` and `Holdings Performance`), freely removable, reorderable, and re-addable.
-- **Holding Purpose & Sticker Cost Migration**: Classify items as **Rental / Appreciation / Personal** (personal items move cleanly out of investment tracking); attach stickers/charms to weapon skins and migrate their cost basis without double counting.
-- **One-Way Idempotent Reconciliation & Recycle Bin**: Three-tier physical fingerprint matching + five-state lifecycle machine (`IN_INVENTORY` / `LISTED` / `RENTING` / `COOLDOWN` / `SETTLED`). Rentals never auto-create asset records. Includes a pending confirmation queue, recycle bin, and separated C5 base fee vs. sublease reward tracking.
-- **Institutional-Grade Portfolio Metrics**:
-  - Dual valuation modes: `FLOOR` (lowest ask) and `LIQUIDATION` (quick-sale net of sell & withdrawal fees);
-  - **Realized Rental APR**, **Comprehensive APR**, payback progress, and stock-style position grouping that account for cooldown and idle days;
-  - Cashflow-weighted **XIRR** derived from `cashflow_ledger` plus a 6-invariant ledger integrity audit;
-  - Full **English & Simplified Chinese** localization (UI, business errors, and item names).
-- **Encrypted Backup & Export**: Progress-tracked `.cszbackup.json` export/restore (backward compatible with legacy v1 backups) and UTF-8 BOM CSV export.
-- **Native Android Home Widgets**: Includes `Virent · NAV` (portfolio value & 30-day curve) and native scrollable `Virent · Holdings` (real 30-day item changes).
+- **Rental vs. Hold Dual Pools, Sticker Migration & Smooth Drag Multi-Select**: Classify items as **Rental / Hold / Personal**, attach stickers/charms to weapon skins and roll their cost basis in without double counting, group identical items like stock positions (`×N` cards + lot drilldown), sort by **Market Value / ROI / Total APR / Rental APR / Rent Payback**, and drag-select across rows with smooth edge auto-scroll.
+- **Institutional-Grade Portfolio Metrics & Audit**:
+  - Unified lowest-ask **Floor** valuation strictly excluding Steam Official Market prices;
+  - **ROI**, **Realized Rental APR**, **Total APR**, and payback progress accounting for cooldown & idle days;
+  - Cashflow-weighted **XIRR** derived from `cashflow_ledger`, withdrawal fee tracking, and a 6-invariant ledger integrity audit.
+- **Encrypted Backup, Excel (`.xlsx`) & CSV Export**: Progress-tracked `.cszbackup.json` backup/restore, zero-dependency multi-sheet **Excel (`.xlsx`)** workbooks (Holdings / Cashflows / Summary), and UTF-8 BOM CSV export.
+- **Native Android Home Widgets**: Edge-to-edge `Virent · NAV` widget synced with your selected chart timeframe (`1D` through `MAX`) and native scrollable `Virent · Holdings` widget.
 
 ---
 
@@ -63,31 +66,31 @@ See [SECURITY.md](./SECURITY.md) for the full outbound network allowlist, storag
 ```text
 Virent/
 ├── src/
-│   ├── app/              Expo Router screens (Overview / Holdings / Orders / Sync / Settings / WebView / Asset Detail)
-│   ├── components/       Modular UI components (settings/, dashboard/, charts/, manual-order/, etc.)
+│   ├── app/              Expo Router screens (Overview / Holdings / Orders / Sync / Settings / WebView / Screenshot Import / Asset Detail)
+│   ├── components/       Modular UI components (settings/, dashboard/, charts/, asset/, assets/, ocr/, orders/, manual-order/, sync/)
 │   ├── stores/           Zustand state slices and derived view selectors (slices/)
-│   ├── engine/           Pure core engines (matching, state machine, finance, XIRR, K-line NAV, crypto, audit)
+│   ├── engine/           Pure core engines (matching, state machine, finance, XIRR, K-line & 1D NAV, crypto, audit)
 │   ├── adapters/         Domain adapters (platforms/, steam/, market/, ocr/)
-│   ├── db/               SQLite schema (10 tables), migrations, and acyclic domain repositories
-│   ├── infra/            Domain-agnostic infrastructure (hardware vault/, sha256/, vlmClient/)
-│   ├── services/cloud/   Open Core v2.0 cloud boundary (defaults to NoopCloudService)
+│   ├── db/               SQLite schema (11 tables), migrations, demo showcase seed, and acyclic domain repositories
+│   ├── infra/            Domain-agnostic infrastructure (hardware vault/, sha256/, generic vlmClient/)
 │   ├── widgets/          Android widget snapshot builder and React Native NAV widget
-│   ├── i18n/             Full English & Simplified Chinese strings and error localization
-│   ├── hooks/            Shared and WebView helper hooks
+│   ├── i18n/             Full English & Simplified Chinese strings, item names, and error localization
+│   ├── hooks/            Drag multi-select, back handler, and WebView sync hooks
 │   ├── theme/            Minimalist dark theme design tokens
 │   ├── types/            Domain models and shared TypeScript contracts
-│   └── utils/            Date parsing, file export, reminders, versioning, and redacted logger
+│   └── utils/            Pure-TS OOXML .xlsx writer, file export, reminders, versioning, and redacted logger
 ├── modules/
+│   ├── virent-ocr/               Bundled offline Google ML Kit Chinese+Latin OCR native Android module
 │   ├── virent-holdings-widget/   Native Android scrollable holdings home widget
 │   └── virent-webview-profile/   Native Android WebView multi-profile isolation module
 ├── plugins/              Expo Config Plugins (native widget & multi-profile patches)
-├── assets/               App icons, adaptive icons, and bundled Valve catalog assets
+├── assets/               App icons, adaptive icons, and bundled Valve offline item catalog
 ├── docs/                 Bilingual user guide, architecture guide, Valve catalog & design archive
 ├── scripts/              Development and catalog build scripts
 ├── SECURITY.md           Security & privacy policy (English canonical)
 ├── SECURITY.zh-CN.md     Security & privacy policy (Simplified Chinese)
 ├── app.json              Public app metadata and native plugin configuration
-├── app.config.js         Dynamic env injection (EXPO_OWNER / EAS_PROJECT_ID / OTA URL)
+├── app.config.js         Dynamic env injection (EXPO_OWNER / EAS_PROJECT_ID / OTA URL / APP_VARIANT)
 └── LICENSE               AGPL-3.0-only license
 ```
 
@@ -108,7 +111,7 @@ npm test
 
 ```bash
 npx expo start
-# Android USB device
+# Android USB device (development build recommended for native OCR & widget modules)
 npm run android
 # Web preview
 npm run web
@@ -122,8 +125,10 @@ Personal EAS `owner`, `projectId`, and `updates.url` are omitted from `app.json`
 cp .env.example .env.local
 # Edit .env.local with your own EXPO_OWNER and EAS_PROJECT_ID
 npx eas-cli@latest login
-npm run build:apk   # preview build
-npm run build:prod  # production Release APK
+npm run build:apk     # preview APK
+npm run build:prod    # production Release APK
+npm run ota:preview   # preview OTA update (pure JS/TS changes)
+npm run ota:prod      # production OTA update (pure JS/TS changes)
 ```
 
 > **Identifier Note**: To preserve existing EAS project binding and Android APK upgrade signing continuity, [`app.json`](./app.json) keeps `"slug": "cs-investment"` and `"android.package": "com.csinvestment.app"`, while [`package.json`](./package.json) uses `"name": "virent"`.
@@ -135,7 +140,7 @@ npm run build:prod  # production Release APK
 ### English
 - [docs/USER_GUIDE.md](./docs/USER_GUIDE.md): Complete end-user handbook and FAQ
 - [SECURITY.md](./SECURITY.md): Security commitments, outbound domain allowlist, encryption specs & audit checklist
-- [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md): Data-flow architecture across `infra`, `adapters`, `engine`, `db`, `stores`, `components`, `modules`, and `services/cloud`
+- [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md): Data-flow architecture across `infra`, `adapters`, `engine`, `db`, `stores`, `components`, and `modules`
 - [docs/valve-catalog.md](./docs/valve-catalog.md): Bundled Valve item catalog and local build instructions
 
 ### 简体中文
@@ -143,12 +148,12 @@ npm run build:prod  # production Release APK
 
 ---
 
-## Open Core Roadmap
+## Roadmap
 
-| Version | Scope | License | Boundary |
-| :--- | :--- | :--- | :--- |
-| **v1.0** | Local-first ledger (holdings, reconciliation, real K-lines, APR, XIRR, encrypted backup, native widgets) | `AGPL-3.0-only` | Everything in this repository using `NoopCloudService` |
-| **v2.0** | Optional cloud features (market rental rankings, liquidity insights, encrypted cloud sync) | Commercial / SaaS | Injected via `registerCloudService()` in [src/services/cloud/](./src/services/cloud/) |
+| Generation | Scope | License |
+| :--- | :--- | :--- |
+| **v1.x (Current: v1.4.10)** | Local-first ledger: read-only Web Sync, bundled offline OCR + optional AI Vision import, real 1D & multi-year K-line charts, CNY/USD display, ROI/APR/XIRR, encrypted backups, Excel/CSV export, native Android widgets | `AGPL-3.0-only` |
+| **v2.0 (Planned)** | Optional cloud capabilities (encrypted cross-device sync, market rental yield rankings, liquidity insights) | Planned |
 
 ---
 
