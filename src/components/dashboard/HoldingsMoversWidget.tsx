@@ -19,7 +19,8 @@ import { itemDisplayName } from '@/i18n/itemName';
 import { dashboardMessages as copy } from '@/i18n/messages/dashboard';
 import { useTranslation } from '@/i18n/useTranslation';
 import type { ItemDictionaryRecord } from '@/types/domain';
-import { COLORS } from '@/theme/tokens';
+import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
+import type { ThemeColors } from '@/theme/tokens';
 
 interface HoldingsMoversWidgetProps {
   rows: readonly HoldingMoverRow[];
@@ -47,6 +48,7 @@ const MiniSparkline = React.memo(function MiniSparkline({
   baseline: number | null;
   color: string;
 }) {
+  const { colors: COLORS, isDark } = useTheme();
   const geom = useMemo(() => {
     if (values.length < 2) return null;
     const all = baseline !== null ? [...values, baseline] : values;
@@ -97,7 +99,7 @@ const MiniSparkline = React.memo(function MiniSparkline({
         x2={SPARK_W}
         y2={geom.baseY}
         stroke={COLORS.textMuted}
-        strokeOpacity={0.45}
+        strokeOpacity={isDark ? 0.45 : 0.35}
         strokeDasharray="2 3"
         strokeWidth={1}
       />
@@ -128,6 +130,8 @@ const MoverRow = React.memo(function MoverRow({
   showDivider,
   onPress,
 }: MoverRowProps) {
+  const { colors: COLORS } = useTheme();
+  const styles = useThemedStyles(createStyles);
   const hasDelta = row.deltaCents !== null;
   const isPositive = (row.deltaCents ?? 0) >= 0;
   const accentColor = !hasDelta
@@ -189,6 +193,8 @@ export const HoldingsMoversWidget = React.memo(function HoldingsMoversWidget({
   navRange,
 }: HoldingsMoversWidgetProps) {
   const { language, t } = useTranslation();
+  const { colors: COLORS } = useTheme();
+  const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const [sortKey, setSortKey] = useState<HoldingMoverSortKey>('VALUE_DESC');
   const [expanded, setExpanded] = useState(false);
@@ -293,118 +299,119 @@ export const HoldingsMoversWidget = React.memo(function HoldingsMoversWidget({
   );
 });
 
-const styles = StyleSheet.create({
-  card: {
-    backgroundColor: 'transparent',
-    gap: 8,
-  },
-  header: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    columnGap: 8,
-    rowGap: 6,
-    marginBottom: 2,
-  },
-  titleWrap: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  title: {
-    color: COLORS.textPrimary,
-    fontSize: 17,
-    fontWeight: '700',
-    letterSpacing: -0.2,
-    flexShrink: 1,
-  },
-  rangeTag: {
-    color: COLORS.textMuted,
-    fontSize: 11,
-    fontWeight: '600',
-    backgroundColor: COLORS.surface,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
-    overflow: 'hidden',
-    fontVariant: ['tabular-nums'],
-    flexShrink: 0,
-  },
-  sortWrap: {
-    flexShrink: 0,
-  },
-  emptyText: {
-    color: COLORS.textSecondary,
-    fontSize: 12,
-    paddingVertical: 8,
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingVertical: 9,
-  },
-  rowDivider: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: COLORS.border,
-  },
-  rowPressed: {
-    opacity: 0.72,
-  },
-  nameCol: {
-    flex: 1,
-    minWidth: 0,
-    gap: 2,
-  },
-  itemName: {
-    color: COLORS.textPrimary,
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  itemSub: {
-    color: COLORS.textMuted,
-    fontSize: 11,
-    fontVariant: ['tabular-nums'],
-  },
-  sparkCol: {
-    width: SPARK_W,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  valueCol: {
-    flexShrink: 0,
-    alignItems: 'flex-end',
-    gap: 2,
-  },
-  totalVal: {
-    color: COLORS.textPrimary,
-    fontSize: 13,
-    fontWeight: '700',
-    fontVariant: ['tabular-nums'],
-  },
-  deltaText: {
-    fontSize: 10.5,
-    fontWeight: '600',
-    fontVariant: ['tabular-nums'],
-  },
-  expandBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 4,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: COLORS.border,
-    paddingTop: 10,
-    marginTop: 2,
-  },
-  expandText: {
-    color: COLORS.textSecondary,
-    fontSize: 12,
-    fontWeight: '600',
-  },
-});
+const createStyles = (COLORS: ThemeColors) =>
+  StyleSheet.create({
+    card: {
+      backgroundColor: 'transparent',
+      gap: 8,
+    },
+    header: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      columnGap: 8,
+      rowGap: 6,
+      marginBottom: 2,
+    },
+    titleWrap: {
+      flex: 1,
+      minWidth: 0,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+    },
+    title: {
+      color: COLORS.textPrimary,
+      fontSize: 17,
+      fontWeight: '700',
+      letterSpacing: -0.2,
+      flexShrink: 1,
+    },
+    rangeTag: {
+      color: COLORS.textMuted,
+      fontSize: 11,
+      fontWeight: '600',
+      backgroundColor: COLORS.surface,
+      borderWidth: 1,
+      borderColor: COLORS.border,
+      paddingHorizontal: 6,
+      paddingVertical: 2,
+      borderRadius: 6,
+      overflow: 'hidden',
+      fontVariant: ['tabular-nums'],
+      flexShrink: 0,
+    },
+    sortWrap: {
+      flexShrink: 0,
+    },
+    emptyText: {
+      color: COLORS.textSecondary,
+      fontSize: 12,
+      paddingVertical: 8,
+    },
+    row: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      paddingVertical: 9,
+    },
+    rowDivider: {
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: COLORS.border,
+    },
+    rowPressed: {
+      opacity: 0.72,
+    },
+    nameCol: {
+      flex: 1,
+      minWidth: 0,
+      gap: 2,
+    },
+    itemName: {
+      color: COLORS.textPrimary,
+      fontSize: 13,
+      fontWeight: '600',
+    },
+    itemSub: {
+      color: COLORS.textMuted,
+      fontSize: 11,
+      fontVariant: ['tabular-nums'],
+    },
+    sparkCol: {
+      width: SPARK_W,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    valueCol: {
+      flexShrink: 0,
+      alignItems: 'flex-end',
+      gap: 2,
+    },
+    totalVal: {
+      color: COLORS.textPrimary,
+      fontSize: 13,
+      fontWeight: '700',
+      fontVariant: ['tabular-nums'],
+    },
+    deltaText: {
+      fontSize: 10.5,
+      fontWeight: '600',
+      fontVariant: ['tabular-nums'],
+    },
+    expandBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 4,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: COLORS.border,
+      paddingTop: 10,
+      marginTop: 2,
+    },
+    expandText: {
+      color: COLORS.textSecondary,
+      fontSize: 12,
+      fontWeight: '600',
+    },
+  });

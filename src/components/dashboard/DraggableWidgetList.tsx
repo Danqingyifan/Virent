@@ -15,7 +15,8 @@ import {
   DASHBOARD_WIDGET_CATALOG,
   DashboardWidgetId,
 } from '@/engine/dashboardWidgets';
-import { COLORS, RADIUS, SPACING } from '@/theme/tokens';
+import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
+import { RADIUS, SPACING, type ThemeColors } from '@/theme/tokens';
 import { dashboardEditorMessages as copy } from '@/i18n/messages/dashboardEditor';
 import { useTranslation } from '@/i18n/useTranslation';
 
@@ -91,6 +92,8 @@ function DraggableWidgetRow({
   children,
 }: DraggableWidgetRowProps) {
   const { t } = useTranslation();
+  const { colors: COLORS } = useTheme();
+  const styles = useThemedStyles(createStyles);
 
   const panResponder = useMemo(
     () =>
@@ -166,7 +169,7 @@ function DraggableWidgetRow({
             accessibilityRole="button"
             accessibilityLabel={t(copy.hide, title)}
           >
-            <Ionicons name="remove" size={16} color="#FFFFFF" />
+            <Ionicons name="remove" size={16} color={COLORS.onColorText} />
           </Pressable>
         </>
       ) : (
@@ -185,6 +188,7 @@ export function DraggableWidgetList({
   renderContent,
 }: DraggableWidgetListProps) {
   const { t } = useTranslation();
+  const styles = useThemedStyles(createStyles);
   const [draggingId, setDraggingId] = useState<DashboardWidgetId | null>(null);
   const [dragY] = useState(() => new Animated.Value(0));
 
@@ -442,47 +446,48 @@ export function DraggableWidgetList({
   );
 }
 
-const styles = StyleSheet.create({
-  list: {
-    gap: ITEM_GAP,
-  },
-  rowWrap: {
-    borderRadius: RADIUS.lg,
-    position: 'relative',
-    overflow: 'visible',
-  },
-  rowWrapDivided: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: 'rgba(255, 255, 255, 0.07)',
-    paddingTop: 20,
-  },
-  rowWrapEditing: {
-    backgroundColor: COLORS.surface,
-    borderWidth: 1,
-    borderColor: COLORS.borderActive,
-    padding: SPACING.lg,
-  },
-  rowWrapDragging: {
-    borderColor: COLORS.accent,
-    shadowColor: '#000000',
-    shadowOpacity: 0.45,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 8 },
-  },
-  removeBadge: {
-    position: 'absolute',
-    top: -8,
-    right: -8,
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: '#EF4444',
-    alignItems: 'center',
-    justifyContent: 'center',
-    zIndex: 20,
-    elevation: 6,
-  },
-  editingBodyDim: {
-    opacity: 0.92,
-  },
-});
+const createStyles = (COLORS: ThemeColors, isDark: boolean) =>
+  StyleSheet.create({
+    list: {
+      gap: ITEM_GAP,
+    },
+    rowWrap: {
+      borderRadius: RADIUS.lg,
+      position: 'relative',
+      overflow: 'visible',
+    },
+    rowWrapDivided: {
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: COLORS.border,
+      paddingTop: 20,
+    },
+    rowWrapEditing: {
+      backgroundColor: COLORS.surface,
+      borderWidth: 1,
+      borderColor: COLORS.borderActive,
+      padding: SPACING.lg,
+    },
+    rowWrapDragging: {
+      borderColor: COLORS.accent,
+      shadowColor: '#000000',
+      shadowOpacity: isDark ? 0.45 : 0.18,
+      shadowRadius: 16,
+      shadowOffset: { width: 0, height: 8 },
+    },
+    removeBadge: {
+      position: 'absolute',
+      top: -8,
+      right: -8,
+      width: 24,
+      height: 24,
+      borderRadius: 12,
+      backgroundColor: COLORS.red,
+      alignItems: 'center',
+      justifyContent: 'center',
+      zIndex: 20,
+      elevation: 6,
+    },
+    editingBodyDim: {
+      opacity: 0.92,
+    },
+  });

@@ -4,7 +4,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { getValveThumbnail, peekValveThumbnail } from '@/adapters/steam/valveCatalog';
 import { isValveIconUrl } from '@/adapters/steam/valveCatalogNames';
 import type { ItemDictionaryRecord } from '@/types/domain';
-import { COLORS, RADIUS } from '@/theme/tokens';
+import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
+import { RADIUS, type ThemeColors } from '@/theme/tokens';
 
 interface ItemThumbnailProps {
   dict?: ItemDictionaryRecord;
@@ -21,6 +22,8 @@ export const ItemThumbnail = React.memo(function ItemThumbnail({
   height,
   borderless = false,
 }: ItemThumbnailProps) {
+  const { colors: COLORS } = useTheme();
+  const styles = useThemedStyles(createStyles);
   const catalogId = dict?.valvePresentation?.catalogId;
   const catalogImageId = dict?.valvePresentation?.imageId;
   const cachedUri =
@@ -98,18 +101,19 @@ export const ItemThumbnail = React.memo(function ItemThumbnail({
   );
 });
 
-const styles = StyleSheet.create({
-  frame: {
-    borderRadius: RADIUS.sm,
-    backgroundColor: COLORS.bg,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-  },
-  frameBorderless: {
-    backgroundColor: 'transparent',
-    borderWidth: 0,
-  },
-});
+const createStyles = (COLORS: ThemeColors) =>
+  StyleSheet.create({
+    frame: {
+      borderRadius: RADIUS.sm,
+      backgroundColor: COLORS.imageStage,
+      borderWidth: 1,
+      borderColor: COLORS.border,
+      alignItems: 'center',
+      justifyContent: 'center',
+      overflow: 'hidden',
+    },
+    frameBorderless: {
+      backgroundColor: 'transparent',
+      borderWidth: 0,
+    },
+  });

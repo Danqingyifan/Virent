@@ -6,12 +6,12 @@ import { loadValveCatalog } from '@/adapters/steam/valveCatalog';
 import {
   IconBadge,
   SettingsNavRow,
-  settingsStyles as styles,
+  useSettingsStyles,
 } from '@/components/settings/settingsShared';
 import { settingsMessages as copy } from '@/i18n/messages/settings';
 import { useTranslation } from '@/i18n/useTranslation';
 import { usePortfolioStore } from '@/stores/usePortfolioStore';
-import { COLORS } from '@/theme/tokens';
+import { useTheme } from '@/theme/ThemeProvider';
 
 interface SettingsSystemPageProps {
   showValveCatalog: boolean;
@@ -19,6 +19,8 @@ interface SettingsSystemPageProps {
 
 export function SettingsSystemPage({ showValveCatalog }: SettingsSystemPageProps) {
   const { t } = useTranslation();
+  const { colors } = useTheme();
+  const styles = useSettingsStyles();
   const { canSetLanguage, valveCatalogInfo, refreshPortfolio } =
     usePortfolioStore(
       useShallow((s) => ({
@@ -69,7 +71,7 @@ export function SettingsSystemPage({ showValveCatalog }: SettingsSystemPageProps
                 </Text>
               </View>
               {isPreparingValveCatalog ? (
-                <ActivityIndicator size="small" color={COLORS.textPrimary} />
+                <ActivityIndicator size="small" color={colors.textPrimary} />
               ) : canSetLanguage && !valveCatalogInfo?.isBundledVersion ? (
                 <Pressable
                   accessibilityRole="button"

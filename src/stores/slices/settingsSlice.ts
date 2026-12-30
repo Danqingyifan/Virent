@@ -22,6 +22,10 @@ import {
   getWithdrawFeeRateForPlatform,
 } from '@/engine/platformFees';
 import { saveLanguagePreference } from '@/i18n/languagePreference';
+import {
+  readThemePreference,
+  saveThemePreference,
+} from '@/theme/themePreference';
 import type {
   PortfolioGet,
   PortfolioSet,
@@ -33,6 +37,7 @@ import { syncAndroidHomeWidgets } from '@/widgets/syncAndroidWidgets';
 type SettingsSlice = Pick<
   PortfolioStoreState,
   | 'setAppLanguage'
+  | 'setThemePreference'
   | 'setDisplayCurrency'
   | 'setUsdCnyRate'
   | 'refreshUsdCnyRate'
@@ -54,7 +59,7 @@ export function createSettingsSlice(
     overrides?: Partial<
       Pick<
         PortfolioStoreState,
-        'appLanguage' | 'displayCurrency' | 'usdCnyRate'
+        'appLanguage' | 'themePreference' | 'displayCurrency' | 'usdCnyRate'
       >
     >,
   ) => {
@@ -62,6 +67,7 @@ export function createSettingsSlice(
     if (state.summary) {
       syncAndroidHomeWidgets({
         appLanguage: overrides?.appLanguage ?? state.appLanguage,
+        themePreference: overrides?.themePreference ?? state.themePreference,
         displayCurrency: overrides?.displayCurrency ?? state.displayCurrency,
         usdCnyRate: overrides?.usdCnyRate ?? state.usdCnyRate,
         primaryValuationPlatform: state.primaryValuationPlatform,
@@ -87,6 +93,14 @@ export function createSettingsSlice(
       saveLanguagePreference(language);
       set({ appLanguage: language });
       pushWidgets({ appLanguage: language });
+    },
+
+    setThemePreference: (preference) => {
+      const safePreference = readThemePreference(preference);
+      if (safePreference === get().themePreference) return;
+      saveThemePreference(safePreference);
+      set({ themePreference: safePreference });
+      pushWidgets({ themePreference: safePreference });
     },
 
     setDisplayCurrency: (currency) => {

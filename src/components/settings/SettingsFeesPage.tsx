@@ -2,8 +2,8 @@ import React, { useState } from 'react';
 import { Alert, Pressable, Switch, Text, TextInput, View } from 'react-native';
 import { useShallow } from 'zustand/react/shallow';
 import {
-  settingsStyles as styles,
   TRADING_PLATFORMS,
+  useSettingsStyles,
 } from '@/components/settings/settingsShared';
 import {
   getC5SubleaseRewardRate,
@@ -14,11 +14,14 @@ import {
 import { settingsMessages as copy } from '@/i18n/messages/settings';
 import { useTranslation } from '@/i18n/useTranslation';
 import { usePortfolioStore } from '@/stores/usePortfolioStore';
-import { COLORS, PLATFORM_META } from '@/theme/tokens';
+import { useTheme } from '@/theme/ThemeProvider';
+import { PLATFORM_META } from '@/theme/tokens';
 import type { TradingPlatformCode } from '@/types/domain';
 
 export function SettingsFeesPage() {
   const { t } = useTranslation();
+  const { colors, isDark } = useTheme();
+  const styles = useSettingsStyles();
   const {
     feeConfig,
     primaryValuationPlatform,
@@ -231,8 +234,11 @@ export function SettingsFeesPage() {
             onValueChange={(v) =>
               updateFeeConfig({ deductWithdrawFeeInApr: v })
             }
-            trackColor={{ false: COLORS.border, true: COLORS.green }}
-            thumbColor="#FFFFFF"
+            trackColor={{
+              false: isDark ? colors.border : colors.borderActive,
+              true: colors.green,
+            }}
+            thumbColor={colors.onColorText}
           />
         </View>
         <View style={styles.inlineRow}>

@@ -5,6 +5,7 @@ import {
   Modal,
   Pressable,
   ScrollView,
+  StyleSheet,
   Text,
   View,
 } from 'react-native';
@@ -30,7 +31,8 @@ import {
   getSellFeeRateForPlatform,
   yuanToCents,
 } from '@/engine/finance';
-import { COLORS } from '@/theme/tokens';
+import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
+import { RADIUS, SPACING, type ThemeColors } from '@/theme/tokens';
 import { rentalMessages as copy } from '@/i18n/messages/rental';
 import { localizeErrorMessage } from '@/i18n/storedText';
 import { useTranslation } from '@/i18n/useTranslation';
@@ -39,10 +41,9 @@ import { parseDateInputToCstSec as parseDateInputToUnixSec } from '@/utils/dateI
 import { ManualBuyForm } from '@/components/manual-order/ManualBuyForm';
 import { ManualSellForm } from '@/components/manual-order/ManualSellForm';
 import { ManualRentalForm } from '@/components/manual-order/ManualRentalForm';
-import {
-  type ManualOrderKind,
-  manualOrderStyles as styles,
-  type PickedSkin,
+import type {
+  ManualOrderKind,
+  PickedSkin,
 } from '@/components/manual-order/manualOrderStyles';
 import {
   type RentAmountField,
@@ -123,6 +124,8 @@ function ManualOrderModalBody({
   editingTrade = null,
   editingSettlementAsset = null,
 }: ManualRentalModalProps) {
+  const { colors: COLORS } = useTheme();
+  const styles = useThemedStyles(createStyles);
   const { language, t } = useTranslation();
   const {
     assets,
@@ -990,3 +993,132 @@ function ManualOrderModalBody({
     </KeyboardAvoidingView>
   );
 }
+
+const createStyles = (COLORS: ThemeColors) =>
+  StyleSheet.create({
+    backdrop: {
+      flex: 1,
+      backgroundColor: COLORS.overlay,
+      justifyContent: 'flex-end',
+    },
+    card: {
+      backgroundColor: COLORS.surface,
+      borderTopLeftRadius: 24,
+      borderTopRightRadius: 24,
+      paddingHorizontal: SPACING.lg,
+      paddingTop: 10,
+      paddingBottom: SPACING.lg,
+      maxHeight: '90%',
+      borderTopWidth: 1,
+      borderColor: COLORS.border,
+    },
+    grabber: {
+      alignSelf: 'center',
+      width: 36,
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: COLORS.borderActive,
+      marginBottom: 12,
+    },
+    headerRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginBottom: SPACING.md,
+    },
+    title: {
+      fontSize: 17,
+      fontWeight: '700',
+      color: COLORS.textPrimary,
+      letterSpacing: -0.2,
+    },
+    closeBtn: {
+      width: 32,
+      height: 32,
+      borderRadius: RADIUS.pill,
+      backgroundColor: COLORS.surfaceElevated,
+      borderWidth: 1,
+      borderColor: COLORS.border,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    kindSwitcher: {
+      flexDirection: 'row',
+      backgroundColor: COLORS.bg,
+      borderRadius: RADIUS.md,
+      borderWidth: 1,
+      borderColor: COLORS.border,
+      padding: 3,
+      gap: 3,
+      marginBottom: SPACING.md,
+    },
+    kindTab: {
+      flex: 1,
+      paddingVertical: 8,
+      borderRadius: RADIUS.sm,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    kindTabActive: {
+      backgroundColor: COLORS.accent,
+    },
+    kindTabText: {
+      fontSize: 13,
+      fontWeight: '600',
+      color: COLORS.textMuted,
+    },
+    kindTabTextActive: {
+      color: COLORS.accentText,
+      fontWeight: '700',
+    },
+    scrollArea: {
+      maxHeight: 520,
+    },
+    scrollContent: {
+      paddingBottom: SPACING.sm,
+    },
+    actions: {
+      flexDirection: 'row',
+      gap: 8,
+      marginTop: SPACING.md,
+    },
+    cancelBtn: {
+      flex: 1,
+      paddingVertical: 13,
+      borderRadius: RADIUS.md,
+      backgroundColor: COLORS.surfaceElevated,
+      borderWidth: 1,
+      borderColor: COLORS.border,
+      alignItems: 'center',
+    },
+    cancelText: {
+      color: COLORS.textSecondary,
+      fontWeight: '600',
+      fontSize: 14,
+    },
+    saveBtn: {
+      flex: 2,
+      paddingVertical: 13,
+      borderRadius: RADIUS.md,
+      backgroundColor: COLORS.accent,
+      alignItems: 'center',
+    },
+    saveText: {
+      color: COLORS.accentText,
+      fontWeight: '700',
+      fontSize: 14,
+    },
+    deleteBtn: {
+      marginTop: 8,
+      paddingVertical: 11,
+      borderRadius: RADIUS.md,
+      backgroundColor: COLORS.redSoft,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    deleteText: {
+      color: COLORS.red,
+      fontSize: 13,
+      fontWeight: '700',
+    },
+  });

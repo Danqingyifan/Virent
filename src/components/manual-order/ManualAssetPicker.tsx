@@ -14,13 +14,13 @@ import { formatCents } from '@/engine/finance';
 import { itemDisplayName } from '@/i18n/itemName';
 import { rentalMessages as copy } from '@/i18n/messages/rental';
 import { useTranslation } from '@/i18n/useTranslation';
+import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
 import {
-  COLORS,
   formatShortDate,
   PLATFORM_META,
   RADIUS,
   SPACING,
-  STATUS_META,
+  type ThemeColors,
 } from '@/theme/tokens';
 import type { AssetRecord, ItemDictionaryRecord } from '@/types/domain';
 
@@ -48,6 +48,8 @@ export function ManualAssetPicker({
   showMissingCost = false,
 }: ManualAssetPickerProps) {
   const { language, t } = useTranslation();
+  const { colors, statusMeta } = useTheme();
+  const styles = useThemedStyles(createStyles);
   const [expanded, setExpanded] = useState(false);
 
   const displayAssets = useMemo(() => assets.slice(0, 40), [assets]);
@@ -116,7 +118,7 @@ export function ManualAssetPicker({
               <View
                 style={[
                   styles.statusDot,
-                  { backgroundColor: STATUS_META[selectedAsset.status].color },
+                  { backgroundColor: statusMeta[selectedAsset.status].color },
                 ]}
               />
             ) : null}
@@ -141,7 +143,7 @@ export function ManualAssetPicker({
           <Ionicons
             name={expanded ? 'chevron-up' : 'chevron-down'}
             size={13}
-            color={COLORS.textSecondary}
+            color={colors.textSecondary}
           />
         </View>
       </Pressable>
@@ -149,19 +151,19 @@ export function ManualAssetPicker({
       {expanded ? (
         <View style={styles.dropdownBox}>
           <View style={styles.searchRow}>
-            <Ionicons name="search-outline" size={14} color={COLORS.textMuted} />
+            <Ionicons name="search-outline" size={14} color={colors.textMuted} />
             <TextInput
               value={search}
               onChangeText={onChangeSearch}
               placeholder={t(copy.search)}
-              placeholderTextColor={COLORS.textMuted}
+              placeholderTextColor={colors.textMuted}
               style={styles.searchInput}
               autoCapitalize="none"
               autoCorrect={false}
             />
             {search.length > 0 ? (
               <Pressable hitSlop={8} onPress={() => onChangeSearch('')}>
-                <Ionicons name="close-circle" size={15} color={COLORS.textMuted} />
+                <Ionicons name="close-circle" size={15} color={colors.textMuted} />
               </Pressable>
             ) : null}
           </View>
@@ -175,7 +177,7 @@ export function ManualAssetPicker({
             ) : (
               displayAssets.map((a, idx) => {
                 const active = a.id === selectedAsset?.id;
-                const statusInfo = STATUS_META[a.status];
+                const statusInfo = statusMeta[a.status];
                 return (
                   <Pressable
                     key={a.id}
@@ -233,7 +235,7 @@ export function ManualAssetPicker({
                       <Ionicons
                         name="checkmark"
                         size={16}
-                        color={COLORS.accent}
+                        color={colors.accent}
                       />
                     ) : null}
                   </Pressable>
@@ -247,7 +249,8 @@ export function ManualAssetPicker({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (COLORS: ThemeColors, isDark: boolean) =>
+  StyleSheet.create({
   section: {
     marginBottom: SPACING.xs,
   },
@@ -328,7 +331,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 5,
     borderRadius: RADIUS.sm,
-    backgroundColor: COLORS.surfaceElevated,
+    backgroundColor: isDark ? COLORS.surfaceElevated : COLORS.surface,
     borderWidth: 1,
     borderColor: COLORS.border,
   },
@@ -339,7 +342,7 @@ const styles = StyleSheet.create({
   },
   dropdownBox: {
     marginTop: 6,
-    backgroundColor: COLORS.bg,
+    backgroundColor: isDark ? COLORS.bg : COLORS.surface,
     borderWidth: 1,
     borderColor: COLORS.borderActive,
     borderRadius: RADIUS.md,
@@ -353,7 +356,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderBottomWidth: 1,
     borderBottomColor: COLORS.border,
-    backgroundColor: COLORS.surfaceSoft,
+    backgroundColor: isDark ? COLORS.surfaceSoft : COLORS.bg,
   },
   searchInput: {
     flex: 1,

@@ -14,13 +14,13 @@ import { itemDisplayName } from '@/i18n/itemName';
 import { syncMessages as copy } from '@/i18n/messages/sync';
 import { localizeAccountLabel } from '@/i18n/storedText';
 import { useTranslation } from '@/i18n/useTranslation';
+import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
 import {
-  COLORS,
   formatShortDate,
   PLATFORM_META,
   RADIUS,
   SPACING,
-  STATUS_META,
+  type ThemeColors,
 } from '@/theme/tokens';
 import type { PendingConfirmOrderItem } from '@/db/repositories/portfolioRepo';
 import type { PlatformSubAccount } from '@/engine/platformSubAccounts';
@@ -49,6 +49,7 @@ export function WalletCalibrationModal({
   onSave,
 }: WalletCalibrationModalProps) {
   const { language, t } = useTranslation();
+  const styles = useThemedStyles(createStyles);
 
   return (
     <Modal
@@ -105,6 +106,8 @@ export function AddPlatformAccountModal({
   onConfirm,
 }: AddPlatformAccountModalProps) {
   const { t } = useTranslation();
+  const { colors } = useTheme();
+  const styles = useThemedStyles(createStyles);
 
   return (
     <Modal
@@ -126,7 +129,7 @@ export function AddPlatformAccountModal({
             value={newSubLabel}
             onChangeText={onChangeLabel}
             placeholder={t(copy.accountLabelPlaceholder)}
-            placeholderTextColor={COLORS.textMuted}
+            placeholderTextColor={colors.textMuted}
             style={styles.input}
           />
           <Text style={styles.platformSub}>{t(copy.accountIsolationHint)}</Text>
@@ -160,6 +163,8 @@ export function RenamePlatformAccountModal({
   onConfirm,
 }: RenamePlatformAccountModalProps) {
   const { t } = useTranslation();
+  const { colors } = useTheme();
+  const styles = useThemedStyles(createStyles);
 
   return (
     <Modal
@@ -176,7 +181,7 @@ export function RenamePlatformAccountModal({
             value={renameSubLabel}
             onChangeText={onChangeLabel}
             placeholder={t(copy.accountLabelPlaceholder)}
-            placeholderTextColor={COLORS.textMuted}
+            placeholderTextColor={colors.textMuted}
             style={styles.input}
           />
           <View style={styles.modalBtns}>
@@ -215,6 +220,8 @@ export function PendingMatchPickerModal({
   onDismiss,
 }: PendingMatchPickerModalProps) {
   const { language, t } = useTranslation();
+  const { colors, statusMeta } = useTheme();
+  const styles = useThemedStyles(createStyles);
 
   return (
     <Modal
@@ -254,7 +261,7 @@ export function PendingMatchPickerModal({
                 >
                   <View style={{ flex: 1 }}>
                     <Text style={styles.platformName} numberOfLines={1}>
-                      #{index + 1} {cn} · {t(STATUS_META[a.status].label)}
+                      #{index + 1} {cn} · {t(statusMeta[a.status].label)}
                     </Text>
                     <Text style={styles.platformSub}>
                       {t(
@@ -294,7 +301,7 @@ export function PendingMatchPickerModal({
               style={[styles.ghostBtn, { paddingHorizontal: 14 }]}
               onPress={onDismiss}
             >
-              <Text style={[styles.ghostBtnText, { color: COLORS.red }]}>
+              <Text style={[styles.ghostBtnText, { color: colors.red }]}>
                 {t(copy.ignore)}
               </Text>
             </Pressable>
@@ -308,7 +315,8 @@ export function PendingMatchPickerModal({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (COLORS: ThemeColors) =>
+  StyleSheet.create({
   platformName: {
     color: COLORS.textPrimary,
     fontSize: 14,
@@ -326,7 +334,7 @@ const styles = StyleSheet.create({
   },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.72)',
+    backgroundColor: COLORS.overlay,
     justifyContent: 'center',
     padding: SPACING.lg,
   },
@@ -361,7 +369,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     alignItems: 'center',
   },
-  primaryBtnText: { color: '#09090B', fontSize: 13, fontWeight: '700' },
+  primaryBtnText: { color: COLORS.accentText, fontSize: 13, fontWeight: '700' },
   ghostBtn: {
     backgroundColor: COLORS.surfaceElevated,
     borderWidth: 1,

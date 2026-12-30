@@ -34,9 +34,14 @@ import {
 } from '@/types/domain';
 import { translatorFor, type AppLanguage } from '@/i18n/language';
 import { itemDisplayName } from '@/i18n/itemName';
+import {
+  DEFAULT_THEME_PREFERENCE,
+  type ThemePreference,
+} from '@/theme/themePreference';
 
 export interface PreloadedWidgetSource {
   appLanguage: AppLanguage;
+  themePreference?: ThemePreference;
   displayCurrency?: DisplayCurrency;
   usdCnyRate?: number;
   primaryValuationPlatform: ValuationPlatform;
@@ -60,11 +65,13 @@ export interface WidgetHoldingRow {
   valueText: string;
   pnlText: string;
   isPositive: boolean;
+  pnlTone: 'up' | 'down' | 'flat';
   pnlColor: '#22C55E' | '#EF4444' | '#71717A';
 }
 
 export interface WidgetPortfolioSnapshot {
   language: AppLanguage;
+  themePreference: ThemePreference;
   headerLabel: string;
   periodLabel: string;
   navText: string;
@@ -111,6 +118,7 @@ export function buildWidgetSnapshotFromState(
 ): WidgetPortfolioSnapshot {
   const {
     appLanguage,
+    themePreference = DEFAULT_THEME_PREFERENCE,
     displayCurrency = 'CNY',
     usdCnyRate = DEFAULT_USD_CNY_RATE,
     range = '1M',
@@ -223,6 +231,11 @@ export function buildWidgetSnapshotFromState(
       row.deltaPct !== null
         ? ` ${row.deltaPct >= 0 ? '+' : ''}${row.deltaPct.toFixed(1)}%`
         : '';
+    const pnlTone: WidgetHoldingRow['pnlTone'] = !hasDelta
+      ? 'flat'
+      : positive
+        ? 'up'
+        : 'down';
     return {
       id: row.canonicalId,
       title: nameOf(row.canonicalId),
@@ -232,6 +245,7 @@ export function buildWidgetSnapshotFromState(
         ? `${fmtWidgetMoney(row.deltaCents ?? 0, { showSign: true })}${rowPctStr}`
         : '--',
       isPositive: positive,
+      pnlTone,
       pnlColor: !hasDelta ? '#71717A' : positive ? '#22C55E' : '#EF4444',
     };
   });
@@ -242,6 +256,7 @@ export function buildWidgetSnapshotFromState(
 
   return {
     language: appLanguage,
+    themePreference,
     headerLabel: t(['总持仓', 'Holdings']),
     periodLabel: hasCurveData
       ? formatWidgetRangeLabel(range, t)
@@ -297,6 +312,7 @@ export function buildWidgetSnapshotFromDb(): WidgetPortfolioSnapshot {
 
   return buildWidgetSnapshotFromState({
     appLanguage: snap.appLanguage,
+    themePreference: snap.themePreference,
     displayCurrency: snap.displayCurrency,
     usdCnyRate: snap.usdCnyRate,
     primaryValuationPlatform: snap.primaryValuationPlatform,

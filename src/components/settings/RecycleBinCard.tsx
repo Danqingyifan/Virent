@@ -16,12 +16,13 @@ import { itemDisplayName } from '@/i18n/itemName';
 import { settingsMessages as copy } from '@/i18n/messages/settings';
 import { localizeStoredNote } from '@/i18n/storedText';
 import { useTranslation } from '@/i18n/useTranslation';
+import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
 import {
-  COLORS,
   formatShortDate,
   PLATFORM_META,
   RADIUS,
   SPACING,
+  type ThemeColors,
 } from '@/theme/tokens';
 import type { ItemDictionaryRecord } from '@/types/domain';
 
@@ -45,6 +46,8 @@ export function RecycleBinCard({
   backHandlerRef,
 }: RecycleBinCardProps) {
   const { language, t } = useTranslation();
+  const { colors } = useTheme();
+  const styles = useThemedStyles(createStyles);
   const [recycleSearch, setRecycleSearch] = useState('');
   const [recycleSelectMode, setRecycleSelectMode] = useState(false);
   const [selectedRecycleKeys, setSelectedRecycleKeys] = useState<Set<string>>(
@@ -155,7 +158,7 @@ export function RecycleBinCard({
         value={recycleSearch}
         onChangeText={setRecycleSearch}
         placeholder={t(copy.recycleBinSearchPlaceholder)}
-        placeholderTextColor={COLORS.textMuted}
+        placeholderTextColor={colors.textMuted}
         style={styles.searchInput}
         autoCapitalize="none"
         autoCorrect={false}
@@ -249,7 +252,7 @@ export function RecycleBinCard({
                         style={[
                           styles.row,
                           recycleSelectMode &&
-                            checked && { backgroundColor: COLORS.accentSoft },
+                            checked && { backgroundColor: colors.accentSoft },
                         ]}
                         delayLongPress={260}
                         onLongPress={() =>
@@ -263,7 +266,7 @@ export function RecycleBinCard({
                           <Ionicons
                             name={checked ? 'checkmark-circle' : 'ellipse-outline'}
                             size={18}
-                            color={checked ? COLORS.accent : COLORS.textMuted}
+                            color={checked ? colors.accent : colors.textMuted}
                           />
                         ) : null}
                         <View style={{ flex: 1 }}>
@@ -405,7 +408,8 @@ export function RecycleBinCard({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (COLORS: ThemeColors, isDark: boolean) =>
+  StyleSheet.create({
   card: {
     backgroundColor: COLORS.surface,
     borderRadius: RADIUS.lg,
@@ -483,7 +487,9 @@ const styles = StyleSheet.create({
     borderRadius: 4,
     backgroundColor: COLORS.greenSoft,
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.35)',
+    borderColor: isDark
+      ? 'rgba(16, 185, 129, 0.35)'
+      : 'rgba(5, 150, 105, 0.32)',
   },
   snapshotText: {
     color: COLORS.green,
@@ -516,14 +522,16 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   primaryBtnText: {
-    color: '#09090B',
+    color: COLORS.accentText,
     fontSize: 13,
     fontWeight: '700',
   },
   clearBtn: {
     backgroundColor: COLORS.surfaceElevated,
     borderWidth: 1,
-    borderColor: 'rgba(239,68,68,0.45)',
+    borderColor: isDark
+      ? 'rgba(239, 68, 68, 0.45)'
+      : 'rgba(220, 38, 38, 0.38)',
     borderRadius: RADIUS.sm,
     paddingVertical: 10,
     alignItems: 'center',

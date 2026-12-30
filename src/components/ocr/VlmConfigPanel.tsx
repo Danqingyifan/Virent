@@ -16,7 +16,8 @@ import {
 } from '@/infra/ai/vlmClient';
 import { screenshotMessages as copy } from '@/i18n/messages/screenshot';
 import { useTranslation } from '@/i18n/useTranslation';
-import { COLORS, RADIUS, SPACING } from '@/theme/tokens';
+import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
+import { RADIUS, SPACING, type ThemeColors } from '@/theme/tokens';
 
 interface VlmConfigPanelProps {
   config: VlmConfig;
@@ -46,6 +47,8 @@ export function VlmConfigPanel({
   connStatus,
 }: VlmConfigPanelProps) {
   const { t } = useTranslation();
+  const { colors } = useTheme();
+  const styles = useThemedStyles(createStyles);
   const [showKey, setShowKey] = useState(false);
 
   const activeMode = normalizeVlmPreset(config.preset);
@@ -63,7 +66,7 @@ export function VlmConfigPanel({
           <Ionicons
             name={isLocal ? 'desktop-outline' : 'cloud-outline'}
             size={18}
-            color={COLORS.accent}
+            color={colors.accent}
           />
         </View>
         <View style={styles.headerBody}>
@@ -80,15 +83,15 @@ export function VlmConfigPanel({
                   styles.statusDot,
                   {
                     backgroundColor: isConfigured
-                      ? COLORS.green
-                      : COLORS.textMuted,
+                      ? colors.green
+                      : colors.textMuted,
                   },
                 ]}
               />
               <Text
                 style={[
                   styles.statusBadgeText,
-                  isConfigured && { color: COLORS.green },
+                  isConfigured && { color: colors.green },
                 ]}
               >
                 {isConfigured ? t(copy.vlmStatusReady) : t(copy.vlmStatusSetup)}
@@ -104,7 +107,7 @@ export function VlmConfigPanel({
         <Ionicons
           name={configExpanded ? 'chevron-up' : 'chevron-down'}
           size={18}
-          color={COLORS.textMuted}
+          color={colors.textMuted}
         />
       </Pressable>
 
@@ -139,7 +142,7 @@ export function VlmConfigPanel({
                   <Ionicons
                     name={item.icon}
                     size={14}
-                    color={selected ? COLORS.textPrimary : COLORS.textMuted}
+                    color={selected ? colors.textPrimary : colors.textMuted}
                   />
                   <Text
                     style={[
@@ -158,7 +161,7 @@ export function VlmConfigPanel({
             <Ionicons
               name="information-circle-outline"
               size={15}
-              color={COLORS.textSecondary}
+              color={colors.textSecondary}
               style={{ marginTop: 1 }}
             />
             <Text style={styles.helperText}>{t(modeMeta.hint)}</Text>
@@ -178,7 +181,7 @@ export function VlmConfigPanel({
                   ? t(copy.endpointLocalPlaceholder)
                   : t(copy.endpointCloudPlaceholder)
               }
-              placeholderTextColor={COLORS.textMuted}
+              placeholderTextColor={colors.textMuted}
               autoCapitalize="none"
               autoCorrect={false}
               keyboardType="url"
@@ -200,7 +203,7 @@ export function VlmConfigPanel({
                   ? t(copy.modelLocalPlaceholder)
                   : t(copy.modelCloudPlaceholder)
               }
-              placeholderTextColor={COLORS.textMuted}
+              placeholderTextColor={colors.textMuted}
               autoCapitalize="none"
               autoCorrect={false}
               style={styles.input}
@@ -232,7 +235,7 @@ export function VlmConfigPanel({
                     ? t(copy.hostedKeyExample)
                     : t(copy.optionalKeyHint)
                 }
-                placeholderTextColor={COLORS.textMuted}
+                placeholderTextColor={colors.textMuted}
                 secureTextEntry={!showKey}
                 autoCapitalize="none"
                 autoCorrect={false}
@@ -248,7 +251,7 @@ export function VlmConfigPanel({
                 <Ionicons
                   name={showKey ? 'eye-off-outline' : 'eye-outline'}
                   size={17}
-                  color={COLORS.textMuted}
+                  color={colors.textMuted}
                 />
               </Pressable>
             </View>
@@ -256,7 +259,7 @@ export function VlmConfigPanel({
               <Ionicons
                 name="lock-closed-outline"
                 size={11}
-                color={COLORS.textMuted}
+                color={colors.textMuted}
               />{' '}
               {t(copy.vaultNote)}
             </Text>
@@ -274,12 +277,12 @@ export function VlmConfigPanel({
               onPress={onTestConnection}
             >
               {isTestingConn ? (
-                <ActivityIndicator size="small" color={COLORS.textPrimary} />
+                <ActivityIndicator size="small" color={colors.textPrimary} />
               ) : (
                 <Ionicons
                   name="pulse-outline"
                   size={15}
-                  color={COLORS.textPrimary}
+                  color={colors.textPrimary}
                 />
               )}
               <Text style={styles.ghostBtnText}>
@@ -294,7 +297,7 @@ export function VlmConfigPanel({
               ]}
               onPress={onSaveConfig}
             >
-              <Ionicons name="checkmark" size={16} color="#09090B" />
+              <Ionicons name="checkmark" size={16} color={colors.accentText} />
               <Text style={styles.saveBtnText}>{t(copy.saveConfig)}</Text>
             </Pressable>
           </View>
@@ -313,12 +316,12 @@ export function VlmConfigPanel({
                     : 'alert-circle-outline'
                 }
                 size={15}
-                color={connStatus.ok ? COLORS.green : COLORS.red}
+                color={connStatus.ok ? colors.green : colors.red}
               />
               <Text
                 style={[
                   styles.connBannerText,
-                  { color: connStatus.ok ? COLORS.green : COLORS.red },
+                  { color: connStatus.ok ? colors.green : colors.red },
                 ]}
               >
                 {connStatus.text}
@@ -331,7 +334,8 @@ export function VlmConfigPanel({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (COLORS: ThemeColors, isDark: boolean) =>
+  StyleSheet.create({
   card: {
     backgroundColor: COLORS.surface,
     borderRadius: RADIUS.lg,
@@ -379,8 +383,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   statusBadgeReady: {
-    backgroundColor: 'rgba(16, 185, 129, 0.12)',
-    borderColor: 'rgba(16, 185, 129, 0.35)',
+    backgroundColor: COLORS.greenSoft,
+    borderColor: `${COLORS.green}55`,
   },
   statusBadgeIdle: {
     backgroundColor: COLORS.surfaceSoft,
@@ -428,7 +432,7 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.sm,
   },
   modePillActive: {
-    backgroundColor: COLORS.surfaceElevated,
+    backgroundColor: isDark ? COLORS.surfaceElevated : COLORS.surface,
     borderWidth: 1,
     borderColor: COLORS.borderActive,
   },
@@ -548,7 +552,7 @@ const styles = StyleSheet.create({
     paddingVertical: 11,
   },
   saveBtnText: {
-    color: '#09090B',
+    color: COLORS.accentText,
     fontSize: 13,
     fontWeight: '700',
   },
@@ -562,12 +566,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   connBannerOk: {
-    backgroundColor: 'rgba(16, 185, 129, 0.1)',
-    borderColor: 'rgba(16, 185, 129, 0.35)',
+    backgroundColor: COLORS.greenSoft,
+    borderColor: `${COLORS.green}55`,
   },
   connBannerErr: {
-    backgroundColor: 'rgba(239, 68, 68, 0.1)',
-    borderColor: 'rgba(239, 68, 68, 0.35)',
+    backgroundColor: COLORS.redSoft,
+    borderColor: `${COLORS.red}55`,
   },
   connBannerText: {
     flex: 1,

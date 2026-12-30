@@ -6,7 +6,13 @@ import type { LedgerIntegrityReport } from '@/engine/ledgerAudit';
 import { itemDisplayName } from '@/i18n/itemName';
 import { settingsMessages as copy } from '@/i18n/messages/settings';
 import { useTranslation } from '@/i18n/useTranslation';
-import { COLORS, formatShortDate, RADIUS, SPACING } from '@/theme/tokens';
+import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
+import {
+  formatShortDate,
+  RADIUS,
+  SPACING,
+  type ThemeColors,
+} from '@/theme/tokens';
 import type { ItemDictionaryRecord } from '@/types/domain';
 
 interface LedgerIntegritySectionProps {
@@ -29,6 +35,8 @@ export function LedgerIntegritySection({
   standalone = false,
 }: LedgerIntegritySectionProps) {
   const { language, t } = useTranslation();
+  const { colors } = useTheme();
+  const styles = useThemedStyles(createStyles);
 
   return (
     <View style={[styles.expandedBox, standalone && styles.standaloneCard]}>
@@ -42,8 +50,8 @@ export function LedgerIntegritySection({
               {
                 color:
                   integrityReport.missingCostAssets.length > 0
-                    ? COLORS.amber
-                    : COLORS.green,
+                    ? colors.amber
+                    : colors.green,
               },
             ]}
           >
@@ -58,8 +66,8 @@ export function LedgerIntegritySection({
               {
                 color:
                   integrityReport.unquotedAssets.length > 0
-                    ? COLORS.amber
-                    : COLORS.green,
+                    ? colors.amber
+                    : colors.green,
               },
             ]}
           >
@@ -74,8 +82,8 @@ export function LedgerIntegritySection({
               {
                 color:
                   integrityReport.pendingConfirmCount > 0
-                    ? COLORS.amber
-                    : COLORS.green,
+                    ? colors.amber
+                    : colors.green,
               },
             ]}
           >
@@ -90,8 +98,8 @@ export function LedgerIntegritySection({
               {
                 color:
                   integrityReport.temporalAnomalies.length > 0
-                    ? COLORS.red
-                    : COLORS.green,
+                    ? colors.red
+                    : colors.green,
               },
             ]}
           >
@@ -106,8 +114,8 @@ export function LedgerIntegritySection({
               {
                 color:
                   integrityReport.duplicateAssetPairs.length > 0
-                    ? COLORS.amber
-                    : COLORS.green,
+                    ? colors.amber
+                    : colors.green,
               },
             ]}
           >
@@ -121,8 +129,8 @@ export function LedgerIntegritySection({
               styles.integrityVal,
               {
                 color: integrityReport.cashflowDrift.isConsistent
-                  ? COLORS.green
-                  : COLORS.red,
+                  ? colors.green
+                  : colors.red,
                 fontSize: 11,
               },
             ]}
@@ -135,7 +143,7 @@ export function LedgerIntegritySection({
       </View>
 
       {!integrityReport.cashflowDrift.isConsistent ? (
-        <Text style={[styles.recycleHint, { color: COLORS.red }]}>
+        <Text style={[styles.recycleHint, { color: colors.red }]}>
           {t(
             copy.integrityDriftText,
             integrityReport.cashflowDrift.actualCount,
@@ -144,7 +152,7 @@ export function LedgerIntegritySection({
           )}
         </Text>
       ) : integrityReport.totalIssueCount === 0 ? (
-        <Text style={[styles.recycleHint, { color: COLORS.green }]}>
+        <Text style={[styles.recycleHint, { color: colors.green }]}>
           {t(copy.integrityAllGood)}
         </Text>
       ) : null}
@@ -167,7 +175,7 @@ export function LedgerIntegritySection({
             style={styles.recycleRow}
             onPress={() => onOpenAsset(item.assetId)}
           >
-            <Ionicons name="alert-circle-outline" size={14} color={COLORS.red} />
+            <Ionicons name="alert-circle-outline" size={14} color={colors.red} />
             <View style={{ flex: 1 }}>
               <Text style={styles.recycleItemName} numberOfLines={1}>
                 {label}
@@ -176,7 +184,7 @@ export function LedgerIntegritySection({
                 {t(reason)} · {formatShortDate(item.primaryTime)}
               </Text>
             </View>
-            <Ionicons name="chevron-forward" size={14} color={COLORS.textMuted} />
+            <Ionicons name="chevron-forward" size={14} color={colors.textMuted} />
           </Pressable>
         );
       })}
@@ -193,29 +201,29 @@ export function LedgerIntegritySection({
             style={styles.recycleRow}
             onPress={() => onOpenAsset(pair.assetAId)}
           >
-            <Ionicons name="git-merge-outline" size={14} color={COLORS.amber} />
+            <Ionicons name="git-merge-outline" size={14} color={colors.amber} />
             <Text style={[styles.recycleItemName, { flex: 1 }]} numberOfLines={1}>
               {t(copy.integrityDuplicatePair, label)}
             </Text>
-            <Ionicons name="chevron-forward" size={14} color={COLORS.textMuted} />
+            <Ionicons name="chevron-forward" size={14} color={colors.textMuted} />
           </Pressable>
         );
       })}
 
       {integrityReport.missingCostAssets.length > 0 ? (
         <Pressable style={styles.recycleRow} onPress={onOpenAssetsTab}>
-          <Ionicons name="pricetag-outline" size={14} color={COLORS.amber} />
+          <Ionicons name="pricetag-outline" size={14} color={colors.amber} />
           <Text style={[styles.recycleItemName, { flex: 1 }]}>
             {t(copy.integrityJumpAssets, integrityReport.missingCostAssets.length)}
           </Text>
-          <Ionicons name="chevron-forward" size={14} color={COLORS.textMuted} />
+          <Ionicons name="chevron-forward" size={14} color={colors.textMuted} />
         </Pressable>
       ) : null}
 
       {integrityReport.pendingConfirmCount > 0 ||
       integrityReport.unquotedAssets.length > 0 ? (
         <Pressable style={styles.recycleRow} onPress={onOpenSyncTab}>
-          <Ionicons name="sync-outline" size={14} color={COLORS.amber} />
+          <Ionicons name="sync-outline" size={14} color={colors.amber} />
           <Text style={[styles.recycleItemName, { flex: 1 }]}>
             {t(
               copy.integrityJumpSync,
@@ -223,7 +231,7 @@ export function LedgerIntegritySection({
                 integrityReport.unquotedAssets.length,
             )}
           </Text>
-          <Ionicons name="chevron-forward" size={14} color={COLORS.textMuted} />
+          <Ionicons name="chevron-forward" size={14} color={colors.textMuted} />
         </Pressable>
       ) : null}
 
@@ -251,7 +259,8 @@ export function LedgerIntegritySection({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (COLORS: ThemeColors) =>
+  StyleSheet.create({
   expandedBox: {
     paddingHorizontal: SPACING.lg,
     paddingBottom: SPACING.lg,
@@ -322,7 +331,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   primaryBtnText: {
-    color: '#09090B',
+    color: COLORS.accentText,
     fontSize: 13,
     fontWeight: '700',
   },

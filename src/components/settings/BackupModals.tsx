@@ -18,7 +18,8 @@ import type {
 import type { SavedBackupFileInfo } from '@/utils/fileExport';
 import { settingsMessages as copy } from '@/i18n/messages/settings';
 import { useTranslation } from '@/i18n/useTranslation';
-import { COLORS, RADIUS, SPACING } from '@/theme/tokens';
+import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
+import { RADIUS, SPACING, type ThemeColors } from '@/theme/tokens';
 
 function formatByteSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -61,6 +62,8 @@ export function ExportBackupModal({
   onResetExport,
 }: ExportBackupModalProps) {
   const { t } = useTranslation();
+  const { colors } = useTheme();
+  const styles = useThemedStyles(createStyles);
 
   const percent = Math.max(0, Math.min(100, exportProgress?.percent ?? 0));
   const stageText = (() => {
@@ -111,7 +114,7 @@ export function ExportBackupModal({
                 <Ionicons
                   name="checkmark-circle"
                   size={18}
-                  color={COLORS.green}
+                  color={colors.green}
                 />
                 <Text style={styles.readyTitle}>{t(copy.backupReadyTitle)}</Text>
               </View>
@@ -128,7 +131,11 @@ export function ExportBackupModal({
                 style={[styles.primaryBtn, styles.btnWithIcon]}
                 onPress={onShareAgain}
               >
-                <Ionicons name="share-outline" size={16} color="#09090B" />
+                <Ionicons
+                  name="share-outline"
+                  size={16}
+                  color={colors.accentText}
+                />
                 <Text style={styles.primaryBtnText}>
                   {t(copy.backupShareNowBtn)}
                 </Text>
@@ -147,7 +154,7 @@ export function ExportBackupModal({
                   <Ionicons
                     name="folder-open-outline"
                     size={16}
-                    color={COLORS.textPrimary}
+                    color={colors.textPrimary}
                   />
                   <Text style={styles.ghostBtnText}>
                     {isSavingToFolder
@@ -160,7 +167,7 @@ export function ExportBackupModal({
               {publicSavedPath ? (
                 <View style={[styles.locationCard, styles.locationCardSuccess]}>
                   <Text
-                    style={[styles.locationTitle, { color: COLORS.green }]}
+                    style={[styles.locationTitle, { color: colors.green }]}
                   >
                     {t(copy.backupSavedPublicTitle)}
                   </Text>
@@ -224,7 +231,7 @@ export function ExportBackupModal({
                 value={exportPassphrase}
                 onChangeText={onChangePassphrase}
                 placeholder={t(copy.backupPassphrase)}
-                placeholderTextColor={COLORS.textMuted}
+                placeholderTextColor={colors.textMuted}
                 secureTextEntry
                 style={styles.input}
               />
@@ -286,6 +293,8 @@ export function RestoreBackupModal({
   onRestore,
 }: RestoreBackupModalProps) {
   const { t } = useTranslation();
+  const { colors } = useTheme();
+  const styles = useThemedStyles(createStyles);
   const [showManualPaste, setShowManualPaste] = useState(false);
 
   const percent = Math.max(0, Math.min(100, restoreProgress?.percent ?? 0));
@@ -340,7 +349,7 @@ export function RestoreBackupModal({
                 <Ionicons
                   name="checkmark-circle"
                   size={18}
-                  color={COLORS.green}
+                  color={colors.green}
                 />
                 <Text style={styles.readyTitle}>{t(copy.restoreSuccess)}</Text>
               </View>
@@ -371,7 +380,7 @@ export function RestoreBackupModal({
                     <Ionicons
                       name="document-text-outline"
                       size={18}
-                      color={COLORS.green}
+                      color={colors.green}
                     />
                     <View style={styles.pickedFileText}>
                       <Text style={styles.fileMetaName} numberOfLines={2}>
@@ -390,7 +399,7 @@ export function RestoreBackupModal({
                       <Ionicons
                         name="close-circle"
                         size={18}
-                        color={COLORS.textMuted}
+                        color={colors.textMuted}
                       />
                     </Pressable>
                   </View>
@@ -406,7 +415,7 @@ export function RestoreBackupModal({
                     <Ionicons
                       name="swap-horizontal-outline"
                       size={15}
-                      color={COLORS.textPrimary}
+                      color={colors.textPrimary}
                     />
                     <Text style={styles.ghostBtnText}>
                       {isPickingFile
@@ -431,7 +440,7 @@ export function RestoreBackupModal({
                   <Ionicons
                     name="folder-open-outline"
                     size={16}
-                    color={COLORS.textPrimary}
+                    color={colors.textPrimary}
                   />
                   <Text style={styles.ghostBtnText}>
                     {isPickingFile
@@ -445,7 +454,7 @@ export function RestoreBackupModal({
                 value={restorePassphrase}
                 onChangeText={onChangePassphrase}
                 placeholder={t(copy.restorePassphrase)}
-                placeholderTextColor={COLORS.textMuted}
+                placeholderTextColor={colors.textMuted}
                 secureTextEntry
                 style={styles.input}
               />
@@ -469,7 +478,7 @@ export function RestoreBackupModal({
                   value={restoreCipherJson}
                   onChangeText={onChangeCipherJson}
                   placeholder={t(copy.pasteBackup)}
-                  placeholderTextColor={COLORS.textMuted}
+                  placeholderTextColor={colors.textMuted}
                   multiline
                   style={[
                     styles.input,
@@ -502,13 +511,14 @@ export function RestoreBackupModal({
   );
 }
 
-const styles = StyleSheet.create({
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.72)',
-    justifyContent: 'center',
-    padding: SPACING.lg,
-  },
+const createStyles = (COLORS: ThemeColors, isDark: boolean) =>
+  StyleSheet.create({
+    modalBackdrop: {
+      flex: 1,
+      backgroundColor: COLORS.overlay,
+      justifyContent: 'center',
+      padding: SPACING.lg,
+    },
   modalCard: {
     backgroundColor: COLORS.surface,
     borderRadius: RADIUS.lg,
@@ -601,8 +611,12 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   pickedFileCard: {
-    borderColor: 'rgba(34, 197, 94, 0.35)',
-    backgroundColor: 'rgba(34, 197, 94, 0.06)',
+    borderColor: isDark
+      ? 'rgba(16, 185, 129, 0.38)'
+      : 'rgba(5, 150, 105, 0.35)',
+    backgroundColor: isDark
+      ? 'rgba(16, 185, 129, 0.08)'
+      : 'rgba(5, 150, 105, 0.08)',
   },
   pickedFileText: {
     flex: 1,
@@ -627,8 +641,12 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   locationCardSuccess: {
-    borderColor: 'rgba(34, 197, 94, 0.35)',
-    backgroundColor: 'rgba(34, 197, 94, 0.06)',
+    borderColor: isDark
+      ? 'rgba(16, 185, 129, 0.38)'
+      : 'rgba(5, 150, 105, 0.35)',
+    backgroundColor: isDark
+      ? 'rgba(16, 185, 129, 0.08)'
+      : 'rgba(5, 150, 105, 0.08)',
   },
   locationTitle: {
     color: COLORS.textPrimary,
@@ -659,7 +677,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   primaryBtnText: {
-    color: '#09090B',
+    color: COLORS.accentText,
     fontSize: 13,
     fontWeight: '700',
   },

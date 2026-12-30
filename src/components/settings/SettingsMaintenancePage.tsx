@@ -4,13 +4,13 @@ import { router } from 'expo-router';
 import { useShallow } from 'zustand/react/shallow';
 import { LedgerIntegritySection } from '@/components/settings/LedgerIntegritySection';
 import { RecycleBinCard } from '@/components/settings/RecycleBinCard';
-import { settingsStyles as styles } from '@/components/settings/settingsShared';
+import { useSettingsStyles } from '@/components/settings/settingsShared';
 import { formatCents } from '@/engine/finance';
 import type { LedgerIntegrityReport } from '@/engine/ledgerAudit';
 import { settingsMessages as copy } from '@/i18n/messages/settings';
 import { useTranslation } from '@/i18n/useTranslation';
 import { usePortfolioStore } from '@/stores/usePortfolioStore';
-import { COLORS } from '@/theme/tokens';
+import { useTheme } from '@/theme/ThemeProvider';
 
 interface SettingsMaintenancePageProps {
   integrityReport: LedgerIntegrityReport;
@@ -24,6 +24,8 @@ export function SettingsMaintenancePage({
   backHandlerRef,
 }: SettingsMaintenancePageProps) {
   const { t } = useTranslation();
+  const { colors } = useTheme();
+  const styles = useSettingsStyles();
   const {
     dictionaryMap,
     ignoredEntries,
@@ -85,7 +87,7 @@ export function SettingsMaintenancePage({
         backHandlerRef={backHandlerRef}
       />
 
-      <Text style={[styles.groupLabel, { color: COLORS.red }]}>
+      <Text style={[styles.groupLabel, { color: colors.red }]}>
         {t(copy.dangerZoneGroup)}
       </Text>
       <View style={styles.dangerCard}>
@@ -118,7 +120,7 @@ export function SettingsMaintenancePage({
               ])
             }
           >
-            <Text style={[styles.ghostBtnText, { color: COLORS.red }]}>
+            <Text style={[styles.ghostBtnText, { color: colors.red }]}>
               {t(copy.clearAll)}
             </Text>
           </Pressable>

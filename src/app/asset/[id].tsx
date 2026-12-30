@@ -45,16 +45,15 @@ import { localizeErrorMessage, localizeStoredNote } from '@/i18n/storedText';
 import { useTranslation } from '@/i18n/useTranslation';
 import { usePortfolioStore } from '@/stores/usePortfolioStore';
 import { useShallow } from 'zustand/react/shallow';
+import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
 import {
-  COLORS,
   formatCountdown,
   formatShortDate,
-  HOLDING_PURPOSE_META,
   PLATFORM_META,
   RADIUS,
   SETTLED_META,
   SPACING,
-  STATUS_META,
+  type ThemeColors,
 } from '@/theme/tokens';
 import {
   AssetPurposeChoice,
@@ -88,6 +87,7 @@ function RangeStatRow({
   highCents: number;
   currentCents: number;
 }) {
+  const styles = useThemedStyles(createStyles);
   const span = Math.max(highCents - lowCents, 1);
   const posPct = Math.max(
     0,
@@ -117,6 +117,13 @@ function RangeStatRow({
 
 export default function AssetDetailScreen() {
   const { language, t } = useTranslation();
+  const {
+    colors: COLORS,
+    isDark,
+    statusMeta,
+    holdingPurposeMeta,
+  } = useTheme();
+  const styles = useThemedStyles(createStyles);
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const {
@@ -352,7 +359,7 @@ export default function AssetDetailScreen() {
     Boolean(dict?.marketHashName) &&
     dict?.marketHashName !== displayName;
 
-  const statusInfo = STATUS_META[asset.status];
+  const statusInfo = statusMeta[asset.status];
   const isUnlinked =
     asset.costSource === 'UNLINKED' || asset.purchaseCostCents <= 0;
 
@@ -655,7 +662,7 @@ export default function AssetDetailScreen() {
   };
 
   const currentPurpose = getAssetHoldingPurpose(asset);
-  const purposeMeta = HOLDING_PURPOSE_META[currentPurpose];
+  const purposeMeta = holdingPurposeMeta[currentPurpose];
 
   // Scrubbing overrides hero price + delta cleanly
   const scrubPoint =
@@ -919,7 +926,11 @@ export default function AssetDetailScreen() {
           {/* Stock Events Pill Primary Actions */}
           <View style={styles.actionBar}>
             <Pressable style={styles.primaryPillBtn} onPress={openCreateRental}>
-              <Ionicons name="add" size={18} color="#06121E" />
+              <Ionicons
+                name="add"
+                size={18}
+                color={isDark ? '#06121E' : COLORS.onColorText}
+              />
               <Text style={styles.primaryPillText}>{t(copy.addRental)}</Text>
             </Pressable>
 
@@ -1895,7 +1906,8 @@ export default function AssetDetailScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (COLORS: ThemeColors, isDark: boolean) =>
+  StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: COLORS.bg,
@@ -2072,7 +2084,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   primaryPillText: {
-    color: '#06121E',
+    color: isDark ? '#06121E' : COLORS.onColorText,
     fontSize: 14,
     fontWeight: '700',
     textAlign: 'center',
@@ -2201,7 +2213,9 @@ const styles = StyleSheet.create({
   rangeStatTrack: {
     height: 3,
     borderRadius: 2,
-    backgroundColor: 'rgba(255,255,255,0.1)',
+    backgroundColor: isDark
+      ? 'rgba(255,255,255,0.12)'
+      : 'rgba(9,9,11,0.12)',
     position: 'relative',
   },
   rangeStatMarker: {
@@ -2267,7 +2281,7 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
   },
   viewTogglePillActive: {
-    backgroundColor: 'rgba(245, 158, 11, 0.12)',
+    backgroundColor: COLORS.amberSoft,
     borderColor: COLORS.amber,
   },
   viewToggleText: {
@@ -2492,7 +2506,7 @@ const styles = StyleSheet.create({
   /* Action Sheet & Modals */
   sheetBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.68)',
+    backgroundColor: COLORS.overlay,
     justifyContent: 'flex-end',
   },
   sheetCard: {
@@ -2536,7 +2550,7 @@ const styles = StyleSheet.create({
   },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.72)',
+    backgroundColor: COLORS.overlay,
     justifyContent: 'flex-end',
   },
   modalCard: {
@@ -2634,7 +2648,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   saveBtnText: {
-    color: '#06121E',
+    color: COLORS.accentText,
     fontSize: 14,
     fontWeight: '700',
   },

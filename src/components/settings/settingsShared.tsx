@@ -1,7 +1,8 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, RADIUS, SPACING } from '@/theme/tokens';
+import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
+import { RADIUS, SPACING, type ThemeColors } from '@/theme/tokens';
 import type { TradingPlatformCode, ValuationPlatform } from '@/types/domain';
 
 export const VALUATION_PLATFORMS: ValuationPlatform[] = ['BUFF', 'UUYP', 'C5'];
@@ -12,9 +13,11 @@ export function IconBadge({
 }: {
   name: React.ComponentProps<typeof Ionicons>['name'];
 }) {
+  const { colors } = useTheme();
+  const styles = useSettingsStyles();
   return (
-    <View style={settingsStyles.iconBadge}>
-      <Ionicons name={name} size={16} color={COLORS.textSecondary} />
+    <View style={styles.iconBadge}>
+      <Ionicons name={name} size={16} color={colors.textSecondary} />
     </View>
   );
 }
@@ -32,22 +35,24 @@ export function SettingsNavRow({
   summaryColor?: string;
   onPress: () => void;
 }) {
+  const { colors } = useTheme();
+  const styles = useSettingsStyles();
   return (
     <Pressable
       style={({ pressed }) => [
-        settingsStyles.navRow,
-        pressed && settingsStyles.pressedRow,
+        styles.navRow,
+        pressed && styles.pressedRow,
       ]}
       onPress={onPress}
     >
       <IconBadge name={icon} />
-      <Text style={settingsStyles.rowTitle} numberOfLines={2}>
+      <Text style={styles.rowTitle} numberOfLines={2}>
         {title}
       </Text>
       {summary ? (
         <Text
           style={[
-            settingsStyles.rowRight,
+            styles.rowRight,
             summaryColor ? { color: summaryColor } : null,
           ]}
           numberOfLines={2}
@@ -55,12 +60,13 @@ export function SettingsNavRow({
           {summary}
         </Text>
       ) : null}
-      <Ionicons name="chevron-forward" size={16} color={COLORS.textMuted} />
+      <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
     </Pressable>
   );
 }
 
-export const settingsStyles = StyleSheet.create({
+export const createSettingsStyles = (COLORS: ThemeColors, isDark: boolean) =>
+  StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.bg },
   scroll: { flex: 1 },
   content: { padding: SPACING.lg, gap: SPACING.md, paddingBottom: 40 },
@@ -96,7 +102,9 @@ export const settingsStyles = StyleSheet.create({
     backgroundColor: COLORS.surface,
     borderRadius: RADIUS.lg,
     borderWidth: 1,
-    borderColor: 'rgba(239, 68, 68, 0.35)',
+    borderColor: isDark
+      ? 'rgba(239, 68, 68, 0.35)'
+      : 'rgba(220, 38, 38, 0.30)',
     padding: SPACING.lg,
     gap: 10,
   },
@@ -189,7 +197,9 @@ export const settingsStyles = StyleSheet.create({
     width: 30,
     height: 30,
     borderRadius: 8,
-    backgroundColor: 'rgba(161, 161, 170, 0.12)',
+    backgroundColor: isDark
+      ? 'rgba(161, 161, 170, 0.12)'
+      : 'rgba(9, 9, 11, 0.06)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -256,7 +266,7 @@ export const settingsStyles = StyleSheet.create({
     justifyContent: 'center',
   },
   primaryBtnText: {
-    color: '#09090B',
+    color: COLORS.accentText,
     fontSize: 13,
     fontWeight: '700',
     textAlign: 'center',
@@ -272,9 +282,13 @@ export const settingsStyles = StyleSheet.create({
     justifyContent: 'center',
   },
   dangerBtn: {
-    backgroundColor: 'rgba(239, 68, 68, 0.08)',
+    backgroundColor: isDark
+      ? 'rgba(239, 68, 68, 0.08)'
+      : 'rgba(220, 38, 38, 0.08)',
     borderWidth: 1,
-    borderColor: 'rgba(239, 68, 68, 0.45)',
+    borderColor: isDark
+      ? 'rgba(239, 68, 68, 0.45)'
+      : 'rgba(220, 38, 38, 0.38)',
     borderRadius: RADIUS.sm,
     paddingHorizontal: 10,
     paddingVertical: 10,
@@ -317,7 +331,7 @@ export const settingsStyles = StyleSheet.create({
     borderColor: COLORS.accent,
   },
   segText: { color: COLORS.textSecondary, fontSize: 11.5, fontWeight: '600' },
-  segTextActive: { color: '#09090B', fontWeight: '700' },
+  segTextActive: { color: COLORS.accentText, fontWeight: '700' },
   feeGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -346,3 +360,7 @@ export const settingsStyles = StyleSheet.create({
     paddingTop: 2,
   },
 });
+
+export function useSettingsStyles() {
+  return useThemedStyles(createSettingsStyles);
+}

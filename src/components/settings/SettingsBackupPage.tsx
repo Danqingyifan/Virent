@@ -7,7 +7,7 @@ import {
 } from '@/components/settings/BackupModals';
 import {
   SettingsNavRow,
-  settingsStyles as styles,
+  useSettingsStyles,
 } from '@/components/settings/settingsShared';
 import type {
   BackupExportProgress,
@@ -34,6 +34,7 @@ import {
 
 export function SettingsBackupPage() {
   const { language, t } = useTranslation();
+  const styles = useSettingsStyles();
   const {
     exportEncryptedBackupAsync,
     restoreEncryptedBackupAsync,

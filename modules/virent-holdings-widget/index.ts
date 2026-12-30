@@ -1,3 +1,5 @@
+export type NativeWidgetThemePreference = 'system' | 'light' | 'dark';
+
 export interface NativeHoldingsWidgetRow {
   id: string;
   title: string;
@@ -5,10 +7,12 @@ export interface NativeHoldingsWidgetRow {
   valueText: string;
   pnlText: string;
   pnlColor: string;
+  pnlTone?: 'up' | 'down' | 'flat';
 }
 
 export interface NativeHoldingsWidgetPayload {
   emptyText: string;
+  themePreference?: NativeWidgetThemePreference;
   holdings: NativeHoldingsWidgetRow[];
 }
 
@@ -33,7 +37,7 @@ function getOptionalNativeModule(): VirentHoldingsWidgetNativeModule | null {
 }
 
 /**
- * Pushes the latest 1M holdings rows directly to the pure native Android
+ * Pushes the latest holdings rows directly to the pure native Android
  * ListView widget off the JS thread. Returns `false` when the native module
  * is absent (web, Vitest, Expo Go, or older APK without the module).
  */
@@ -45,7 +49,9 @@ export async function updateNativeHoldingsWidget(
     return false;
   }
   try {
-    return Boolean(await Promise.resolve(mod.updateHoldingsWidget(JSON.stringify(payload))));
+    return Boolean(
+      await Promise.resolve(mod.updateHoldingsWidget(JSON.stringify(payload))),
+    );
   } catch {
     return false;
   }

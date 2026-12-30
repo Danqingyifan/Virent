@@ -8,7 +8,8 @@ import {
 } from 'react-native';
 import Svg, { Circle, Line, Path } from 'react-native-svg';
 import type { NavHistoryPoint } from '@/engine/navHistory';
-import { COLORS, SPACING } from '@/theme/tokens';
+import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
+import { SPACING } from '@/theme/tokens';
 
 interface HeroNavCurveProps {
   points: readonly NavHistoryPoint[];
@@ -38,6 +39,8 @@ export function HeroNavCurve({
   onScrubIndexChange,
   onScrubActiveChange,
 }: HeroNavCurveProps) {
+  const { colors: COLORS, isDark } = useTheme();
+  const styles = useThemedStyles(createStyles);
   const [chartWidth, setChartWidth] = useState(DEFAULT_CHART_WIDTH);
   const containerWidthRef = useRef(0);
   const pointsRef = useRef(points);
@@ -243,7 +246,7 @@ export function HeroNavCurve({
               x2={chartWidth}
               y2={geometry.baselineY}
               stroke={COLORS.textMuted}
-              strokeOpacity={0.55}
+              strokeOpacity={isDark ? 0.55 : 0.42}
               strokeDasharray="3 4"
               strokeWidth={1}
             />
@@ -279,16 +282,16 @@ export function HeroNavCurve({
                   y1={0}
                   x2={activeCoord.x}
                   y2={CHART_HEIGHT - 2}
-                  stroke="#FAFAFA"
+                  stroke={COLORS.textPrimary}
                   strokeWidth={1.5}
-                  strokeOpacity={0.92}
+                  strokeOpacity={isDark ? 0.92 : 0.65}
                 />
                 <Circle
                   cx={activeCoord.x}
                   cy={activeCoord.y}
                   r={4}
                   fill={accentColor}
-                  stroke="#FAFAFA"
+                  stroke={isDark ? COLORS.textPrimary : COLORS.surface}
                   strokeWidth={1.5}
                 />
               </>
@@ -300,12 +303,13 @@ export function HeroNavCurve({
   );
 }
 
-const styles = StyleSheet.create({
-  wrap: {
-    alignSelf: 'stretch',
-    marginTop: 10,
-  },
-  wrapFullBleed: {
-    marginHorizontal: -SPACING.lg,
-  },
-});
+const createStyles = () =>
+  StyleSheet.create({
+    wrap: {
+      alignSelf: 'stretch',
+      marginTop: 10,
+    },
+    wrapFullBleed: {
+      marginHorizontal: -SPACING.lg,
+    },
+  });

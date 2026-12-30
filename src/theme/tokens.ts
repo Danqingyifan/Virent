@@ -1,4 +1,5 @@
 import type { Message, Translate } from '@/i18n/language';
+import type { ResolvedTheme } from '@/theme/themePreference';
 import {
   AssetHoldingPurpose,
   AssetStatus,
@@ -6,7 +7,44 @@ import {
   SettledType,
 } from '@/types/domain';
 
-export const COLORS = {
+export interface ThemeColors {
+  bg: string;
+  surface: string;
+  surfaceElevated: string;
+  surfaceSoft: string;
+  border: string;
+  borderActive: string;
+
+  textPrimary: string;
+  textSecondary: string;
+  textMuted: string;
+
+  accent: string;
+  accentText: string;
+  accentSoft: string;
+
+  green: string;
+  greenSoft: string;
+
+  amber: string;
+  amberSoft: string;
+
+  red: string;
+  redSoft: string;
+
+  sky: string;
+  skySoft: string;
+
+  purple: string;
+  purpleSoft: string;
+
+  overlay: string;
+  imageStage: string;
+  chartGrid: string;
+  onColorText: string;
+}
+
+export const DARK_COLORS: ThemeColors = {
   bg: '#09090B',
   surface: '#111114',
   surfaceElevated: '#18181B',
@@ -19,6 +57,7 @@ export const COLORS = {
   textMuted: '#71717A',
 
   accent: '#F4F4F5',
+  accentText: '#09090B',
   accentSoft: 'rgba(244, 244, 245, 0.10)',
 
   green: '#10B981',
@@ -30,9 +69,61 @@ export const COLORS = {
   red: '#EF4444',
   redSoft: 'rgba(239, 68, 68, 0.14)',
 
+  sky: '#38BDF8',
+  skySoft: 'rgba(56, 189, 248, 0.14)',
+
   purple: '#A1A1AA',
   purpleSoft: 'rgba(161, 161, 170, 0.14)',
-} as const;
+
+  overlay: 'rgba(0, 0, 0, 0.72)',
+  imageStage: '#0D0D10',
+  chartGrid: 'rgba(161, 161, 170, 0.18)',
+  onColorText: '#FFFFFF',
+};
+
+export const LIGHT_COLORS: ThemeColors = {
+  bg: '#F4F4F5',
+  surface: '#FFFFFF',
+  surfaceElevated: '#F4F4F5',
+  surfaceSoft: '#FAFAFA',
+  border: '#E4E4E7',
+  borderActive: '#A1A1AA',
+
+  textPrimary: '#09090B',
+  textSecondary: '#52525B',
+  textMuted: '#71717A',
+
+  accent: '#18181B',
+  accentText: '#FAFAFA',
+  accentSoft: 'rgba(24, 24, 27, 0.08)',
+
+  green: '#059669',
+  greenSoft: 'rgba(5, 150, 105, 0.12)',
+
+  amber: '#D97706',
+  amberSoft: 'rgba(217, 119, 6, 0.12)',
+
+  red: '#DC2626',
+  redSoft: 'rgba(220, 38, 38, 0.12)',
+
+  sky: '#0284C7',
+  skySoft: 'rgba(2, 132, 199, 0.12)',
+
+  purple: '#52525B',
+  purpleSoft: 'rgba(82, 82, 91, 0.10)',
+
+  overlay: 'rgba(9, 9, 11, 0.45)',
+  imageStage: '#F4F4F5',
+  chartGrid: 'rgba(9, 9, 11, 0.08)',
+  onColorText: '#FFFFFF',
+};
+
+/** Default static fallback palette (dark). Prefer `useTheme().colors` inside React components. */
+export const COLORS = DARK_COLORS;
+
+export function getColorsForTheme(theme: ResolvedTheme): ThemeColors {
+  return theme === 'light' ? LIGHT_COLORS : DARK_COLORS;
+}
 
 export const SPACING = {
   xs: 4,
@@ -50,52 +141,66 @@ export const RADIUS = {
   pill: 999,
 } as const;
 
-export const STATUS_META: Record<
+export type StatusMetaMap = Record<
   AssetStatus,
   { label: Message; color: string; bg: string }
-> = {
-  RENTING: {
-    label: ['租赁生息中', 'Rented'],
-    color: COLORS.green,
-    bg: COLORS.greenSoft,
-  },
-  COOLDOWN: {
-    label: ['冷却保护期', 'Cooldown'],
-    color: COLORS.amber,
-    bg: COLORS.amberSoft,
-  },
-  LISTED: {
-    label: ['上架待租', 'Listed'],
-    color: COLORS.accent,
-    bg: COLORS.accentSoft,
-  },
-  IN_INVENTORY: {
-    label: ['在库闲置', 'In Stock'],
-    color: COLORS.purple,
-    bg: COLORS.purpleSoft,
-  },
-  SETTLED: {
-    label: ['已平仓', 'Closed'],
-    color: COLORS.textSecondary,
-    bg: 'rgba(148, 163, 184, 0.14)',
-  },
-};
+>;
 
-export const HOLDING_PURPOSE_META: Record<
+export type HoldingPurposeMetaMap = Record<
   AssetHoldingPurpose,
   { label: Message; color: string; bg: string }
-> = {
-  RENTAL: {
-    label: ['租赁', 'Rental'],
-    color: '#38BDF8',
-    bg: 'rgba(56, 189, 248, 0.14)',
-  },
-  APPRECIATION: {
-    label: ['增值', 'Hold'],
-    color: COLORS.amber,
-    bg: COLORS.amberSoft,
-  },
-};
+>;
+
+export function buildStatusMeta(colors: ThemeColors): StatusMetaMap {
+  return {
+    RENTING: {
+      label: ['租赁生息中', 'Rented'],
+      color: colors.green,
+      bg: colors.greenSoft,
+    },
+    COOLDOWN: {
+      label: ['冷却保护期', 'Cooldown'],
+      color: colors.amber,
+      bg: colors.amberSoft,
+    },
+    LISTED: {
+      label: ['上架待租', 'Listed'],
+      color: colors.accent,
+      bg: colors.accentSoft,
+    },
+    IN_INVENTORY: {
+      label: ['在库闲置', 'In Stock'],
+      color: colors.purple,
+      bg: colors.purpleSoft,
+    },
+    SETTLED: {
+      label: ['已平仓', 'Closed'],
+      color: colors.textSecondary,
+      bg: colors.purpleSoft,
+    },
+  };
+}
+
+export function buildHoldingPurposeMeta(
+  colors: ThemeColors,
+): HoldingPurposeMetaMap {
+  return {
+    RENTAL: {
+      label: ['租赁', 'Rental'],
+      color: colors.sky,
+      bg: colors.skySoft,
+    },
+    APPRECIATION: {
+      label: ['增值', 'Hold'],
+      color: colors.amber,
+      bg: colors.amberSoft,
+    },
+  };
+}
+
+export const STATUS_META: StatusMetaMap = buildStatusMeta(DARK_COLORS);
+export const HOLDING_PURPOSE_META: HoldingPurposeMetaMap =
+  buildHoldingPurposeMeta(DARK_COLORS);
 
 export const SETTLED_META: Record<SettledType, Message> = {
   SOLD: ['主动出售', 'Sold'],

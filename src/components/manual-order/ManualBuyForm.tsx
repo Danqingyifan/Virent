@@ -5,7 +5,8 @@ import { DatePickerField } from '@/components/DatePickerField';
 import { ManualAssetPicker } from '@/components/manual-order/ManualAssetPicker';
 import { rentalMessages as copy } from '@/i18n/messages/rental';
 import { useTranslation } from '@/i18n/useTranslation';
-import { COLORS, PLATFORM_META, STATUS_META } from '@/theme/tokens';
+import { useTheme } from '@/theme/ThemeProvider';
+import { PLATFORM_META } from '@/theme/tokens';
 import type {
   AssetHoldingPurpose,
   AssetRecord,
@@ -17,10 +18,10 @@ import type {
 import {
   EXTERIOR_OPTIONS,
   INIT_STATUSES,
-  manualOrderStyles as styles,
   type PickedSkin,
   type SkinCandidateOption,
   TRADE_PLATFORMS,
+  useManualOrderStyles,
 } from './manualOrderStyles';
 
 interface ManualBuyFormProps {
@@ -97,6 +98,8 @@ export function ManualBuyForm({
   onChangeBuyNotes,
 }: ManualBuyFormProps) {
   const { language, t } = useTranslation();
+  const { colors, statusMeta } = useTheme();
+  const styles = useManualOrderStyles();
   const trimmed = skinQuery.trim();
 
   return (
@@ -145,7 +148,7 @@ export function ManualBuyForm({
               onPickSkin(null);
             }}
             placeholder={t(copy.skinSearchPlaceholder)}
-            placeholderTextColor={COLORS.textMuted}
+            placeholderTextColor={colors.textMuted}
             style={styles.input}
             autoCapitalize="none"
             autoCorrect={false}
@@ -159,7 +162,7 @@ export function ManualBuyForm({
                 )}
               </Text>
               <Pressable hitSlop={8} onPress={() => onPickSkin(null)}>
-                <Ionicons name="close-circle" size={16} color={COLORS.textSecondary} />
+                <Ionicons name="close-circle" size={16} color={colors.textSecondary} />
               </Pressable>
             </View>
           ) : trimmed.length === 0 ? (
@@ -199,7 +202,7 @@ export function ManualBuyForm({
                       needsExteriorPicker: !hasExteriorSuffix(trimmed),
                     })
                   }
-                  style={[styles.assetChip, { borderColor: COLORS.borderActive }]}
+                  style={[styles.assetChip, { borderColor: colors.borderActive }]}
                 >
                   <Text
                     style={styles.assetChipName}
@@ -281,7 +284,7 @@ export function ManualBuyForm({
             onChangeText={onChangeBuyCostYuan}
             keyboardType="decimal-pad"
             placeholder={t(copy.buyCostExample)}
-            placeholderTextColor={COLORS.textMuted}
+            placeholderTextColor={colors.textMuted}
             style={styles.input}
           />
         </View>
@@ -336,7 +339,7 @@ export function ManualBuyForm({
                     buyInitStatus === st && styles.chipTextActive,
                   ]}
                 >
-                  {t(STATUS_META[st].label)}
+                  {t(statusMeta[st].label)}
                 </Text>
               </Pressable>
             ))}
@@ -349,7 +352,7 @@ export function ManualBuyForm({
                 onChangeText={onChangeBuyWearRaw}
                 keyboardType="decimal-pad"
                 placeholder="0.123456"
-                placeholderTextColor={COLORS.textMuted}
+                placeholderTextColor={colors.textMuted}
                 style={styles.input}
               />
             </View>
@@ -360,7 +363,7 @@ export function ManualBuyForm({
                 onChangeText={onChangeBuySeedStr}
                 keyboardType="number-pad"
                 placeholder="0 - 1000"
-                placeholderTextColor={COLORS.textMuted}
+                placeholderTextColor={colors.textMuted}
                 style={styles.input}
               />
             </View>
@@ -375,7 +378,7 @@ export function ManualBuyForm({
             value={buyNotes}
             onChangeText={onChangeBuyNotes}
             placeholder={t(copy.notesExample)}
-            placeholderTextColor={COLORS.textMuted}
+            placeholderTextColor={colors.textMuted}
             style={styles.input}
           />
         </>

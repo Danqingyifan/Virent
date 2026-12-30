@@ -20,9 +20,12 @@ private class VirentHoldingsFactory(
 ) : RemoteViewsService.RemoteViewsFactory {
   private var rows: List<HoldingWidgetRow> = emptyList()
   private var stableIds: LongArray = LongArray(0)
+  private var isDark: Boolean = true
 
   private fun reloadRows() {
-    val loaded = VirentHoldingsWidgetStore.loadPayload(context).rows
+    val payload = VirentHoldingsWidgetStore.loadPayload(context)
+    isDark = VirentHoldingsWidgetStore.resolveIsDark(context, payload.themePreference)
+    val loaded = payload.rows
     val ids = LongArray(loaded.size)
     val used = HashSet<Long>(loaded.size)
     for ((index, row) in loaded.withIndex()) {
@@ -54,7 +57,7 @@ private class VirentHoldingsFactory(
 
   override fun getViewAt(position: Int): RemoteViews? {
     val row = rows.getOrNull(position) ?: return null
-    return VirentHoldingsWidgetStore.buildRowRemoteViews(context.packageName, row)
+    return VirentHoldingsWidgetStore.buildRowRemoteViews(context.packageName, row, isDark)
   }
 
   override fun getLoadingView(): RemoteViews? = null

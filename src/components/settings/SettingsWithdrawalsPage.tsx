@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
 import { useShallow } from 'zustand/react/shallow';
 import { WithdrawalModal } from '@/components/settings/WithdrawalModal';
-import { settingsStyles as styles } from '@/components/settings/settingsShared';
+import { useSettingsStyles } from '@/components/settings/settingsShared';
 import {
   computeEstimatedNetExternalCapitalCents,
   formatCents,
@@ -12,7 +12,8 @@ import {
 import { settingsMessages as copy } from '@/i18n/messages/settings';
 import { useTranslation } from '@/i18n/useTranslation';
 import { usePortfolioStore } from '@/stores/usePortfolioStore';
-import { COLORS, formatShortDate, PLATFORM_META } from '@/theme/tokens';
+import { useTheme } from '@/theme/ThemeProvider';
+import { formatShortDate, PLATFORM_META } from '@/theme/tokens';
 import type { TradingPlatformCode } from '@/types/domain';
 import { formatDateYmd } from '@/utils/dateInput';
 
@@ -23,6 +24,8 @@ function todayLocalYmd(): string {
 
 export function SettingsWithdrawalsPage() {
   const { t } = useTranslation();
+  const { colors } = useTheme();
+  const styles = useSettingsStyles();
   const {
     feeConfig,
     withdrawals,
@@ -108,13 +111,13 @@ export function SettingsWithdrawalsPage() {
         <View style={styles.inlineRow}>
           <View style={{ flex: 1 }}>
             <Text style={styles.subMeta}>{t(copy.totalWithdrawn)}</Text>
-            <Text style={[styles.subTitle, { color: COLORS.green }]}>
+            <Text style={[styles.subTitle, { color: colors.green }]}>
               {formatCents(totalWithdrawNetCents)}
             </Text>
           </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.subMeta}>{t(copy.totalWithdrawFee)}</Text>
-            <Text style={[styles.subTitle, { color: COLORS.amber }]}>
+            <Text style={[styles.subTitle, { color: colors.amber }]}>
               {formatCents(totalWithdrawFeeCents)}
             </Text>
           </View>
@@ -180,7 +183,7 @@ export function SettingsWithdrawalsPage() {
                 }}
                 style={styles.miniAction}
               >
-                <Text style={[styles.miniActionText, { color: COLORS.red }]}>
+                <Text style={[styles.miniActionText, { color: colors.red }]}>
                   {t(copy.delete)}
                 </Text>
               </Pressable>

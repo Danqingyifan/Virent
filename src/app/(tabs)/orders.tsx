@@ -37,7 +37,8 @@ import { orderMessages as copy } from '@/i18n/messages/orders';
 import { holdingsMessages as categoryCopy } from '@/i18n/messages/holdings';
 import { useTranslation } from '@/i18n/useTranslation';
 import { usePortfolioStore } from '@/stores/usePortfolioStore';
-import { COLORS, formatShortDate, PLATFORM_META, RADIUS, SPACING } from '@/theme/tokens';
+import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
+import { formatShortDate, PLATFORM_META, RADIUS, SPACING, type ThemeColors } from '@/theme/tokens';
 import { parseDateBoundarySec } from '@/utils/dateInput';
 import {
   type AssetRecord,
@@ -100,6 +101,8 @@ const RentalOrderCard = React.memo(function RentalOrderCard({
   onEditRental,
   onDeleteRental,
 }: RentalOrderCardProps) {
+  const { colors: COLORS } = useTheme();
+  const styles = useThemedStyles(createStyles);
   const platform = PLATFORM_META[order.platform];
   const date = formatShortDate(order.startTime);
   const orderDetail = `${t(copy.rentalStatus[order.status])} · ${t(copy.leaseDuration, order.leaseDays)}`;
@@ -265,6 +268,8 @@ const TradeGroupCard = React.memo(function TradeGroupCard({
   onEditTrade,
   onDeleteTradeGroup,
 }: TradeGroupCardProps) {
+  const { colors: COLORS } = useTheme();
+  const styles = useThemedStyles(createStyles);
   const rep = group.representative;
   const isBatch = group.orders.length > 1;
   const isBuy = rep.direction === 'BUY';
@@ -442,6 +447,8 @@ const TradeGroupCard = React.memo(function TradeGroupCard({
 
 export default function OrdersScreen() {
   const { language, t } = useTranslation();
+  const { colors: COLORS } = useTheme();
+  const styles = useThemedStyles(createStyles);
   const [category, setCategory] = useState<OrderCategory>('BUY');
   const [platformFilter, setPlatformFilter] = useState<'ALL' | PlatformCode>('ALL');
   const [categoryFilter, setCategoryFilter] = useState<HoldingCategoryKey>('ALL');
@@ -1252,7 +1259,7 @@ export default function OrdersScreen() {
           style={styles.fab}
           onPress={() => setManualModalOpen(true)}
         >
-          <Ionicons name="add" size={18} color="#06121E" />
+          <Ionicons name="add" size={18} color={COLORS.accentText} />
           <Text style={styles.fabLabel}>{t(copy.addOrder)}</Text>
         </Pressable>
       )}
@@ -1330,7 +1337,8 @@ export default function OrdersScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (COLORS: ThemeColors, isDark: boolean) =>
+  StyleSheet.create({
   screen: { flex: 1, backgroundColor: COLORS.bg },
   controlsHeader: {
     borderBottomWidth: 1,
@@ -1469,7 +1477,7 @@ const styles = StyleSheet.create({
   deleteBtn: {
     padding: 6,
     borderRadius: RADIUS.sm,
-    backgroundColor: 'rgba(239, 68, 68, 0.1)',
+    backgroundColor: COLORS.redSoft,
   },
   centered: { alignItems: 'center', justifyContent: 'center', gap: SPACING.md, padding: SPACING.lg },
   empty: { paddingTop: SPACING.xxl },
@@ -1491,7 +1499,7 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   fabLabel: {
-    color: '#06121E',
+    color: COLORS.accentText,
     fontSize: 14,
     fontWeight: '700',
   },
@@ -1583,7 +1591,7 @@ const styles = StyleSheet.create({
     gap: 8,
     padding: 8,
     borderRadius: RADIUS.lg,
-    backgroundColor: COLORS.surfaceElevated,
+    backgroundColor: isDark ? COLORS.surfaceElevated : COLORS.surface,
     borderWidth: 1,
     borderColor: COLORS.borderActive,
     elevation: 6,
@@ -1601,8 +1609,10 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
   },
   batchBtnDanger: {
-    backgroundColor: 'rgba(239, 68, 68, 0.12)',
-    borderColor: 'rgba(239, 68, 68, 0.35)',
+    backgroundColor: COLORS.redSoft,
+    borderColor: isDark
+      ? 'rgba(239, 68, 68, 0.35)'
+      : 'rgba(220, 38, 38, 0.30)',
   },
   batchBtnDisabled: {
     opacity: 0.4,

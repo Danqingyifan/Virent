@@ -1,0 +1,4 @@
+# Keep native module sources LF-normalized so EAS runtimeVersion fingerprints
+# stay identical across Windows Git branch checkouts (preview vs main).
+modules/** text eol=lf
+plugins/** text eol=lf

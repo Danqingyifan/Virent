@@ -15,7 +15,8 @@ import {
 } from '@/engine/navHistory';
 import { PortfolioDailyNavRecord } from '@/types/domain';
 import { formatCents } from '@/engine/finance';
-import { COLORS, RADIUS, SPACING } from '@/theme/tokens';
+import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
+import { RADIUS, SPACING, type ThemeColors } from '@/theme/tokens';
 import { chartsMessages as copy } from '@/i18n/messages/charts';
 import { useTranslation } from '@/i18n/useTranslation';
 
@@ -38,6 +39,8 @@ export function NavTrendChart({
   nowSec,
 }: NavTrendChartProps) {
   const { language, t } = useTranslation();
+  const { colors: COLORS, isDark } = useTheme();
+  const styles = useThemedStyles(createStyles);
   const [range, setRange] = useState<NavRangeKey>('1M');
   const [fallbackNowSec] = useState(() => Math.floor(Date.now() / 1000));
 
@@ -174,7 +177,11 @@ export function NavTrendChart({
           >
             <Defs>
               <LinearGradient id="navGrad" x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0%" stopColor={COLORS.accent} stopOpacity="0.28" />
+                <Stop
+                  offset="0%"
+                  stopColor={COLORS.accent}
+                  stopOpacity={isDark ? '0.28' : '0.14'}
+                />
                 <Stop offset="100%" stopColor={COLORS.accent} stopOpacity="0.0" />
               </LinearGradient>
             </Defs>
@@ -184,7 +191,7 @@ export function NavTrendChart({
               y1={PAD_TOP}
               x2={CHART_WIDTH}
               y2={PAD_TOP}
-              stroke={COLORS.border}
+              stroke={COLORS.chartGrid}
               strokeDasharray="3 4"
               strokeWidth={1}
             />
@@ -193,7 +200,7 @@ export function NavTrendChart({
               y1={CHART_HEIGHT - PAD_BOTTOM}
               x2={CHART_WIDTH}
               y2={CHART_HEIGHT - PAD_BOTTOM}
-              stroke={COLORS.border}
+              stroke={COLORS.chartGrid}
               strokeWidth={1}
             />
 
@@ -230,95 +237,96 @@ export function NavTrendChart({
   );
 }
 
-const styles = StyleSheet.create({
-  card: {
-    backgroundColor: 'transparent',
-  },
-  headerRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: SPACING.sm,
-  },
-  title: {
-    color: COLORS.textPrimary,
-    fontSize: 17,
-    fontWeight: '700',
-    letterSpacing: -0.2,
-    marginBottom: 4,
-  },
-  legendRow: {
-    flexDirection: 'row',
-    gap: SPACING.md,
-  },
-  legendPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-  },
-  swatch: {
-    width: 8,
-    height: 3,
-    borderRadius: 2,
-  },
-  legendText: {
-    color: COLORS.textSecondary,
-    fontSize: 11,
-  },
-  rangeSwitch: {
-    flexDirection: 'row',
-    backgroundColor: COLORS.surface,
-    borderRadius: RADIUS.sm,
-    padding: 2,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    marginBottom: SPACING.sm,
-  },
-  rangeBtn: {
-    flex: 1,
-    alignItems: 'center',
-    paddingVertical: 5,
-    borderRadius: 6,
-  },
-  rangeBtnActive: {
-    backgroundColor: COLORS.surfaceElevated,
-  },
-  rangeText: {
-    color: COLORS.textMuted,
-    fontSize: 11,
-    fontWeight: '500',
-  },
-  rangeTextActive: {
-    color: COLORS.accent,
-    fontWeight: '700',
-  },
-  boundRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 2,
-  },
-  boundText: {
-    color: COLORS.textMuted,
-    fontSize: 11,
-    fontVariant: ['tabular-nums'],
-  },
-  axisRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginTop: 2,
-  },
-  axisText: {
-    color: COLORS.textMuted,
-    fontSize: 10,
-    fontVariant: ['tabular-nums'],
-  },
-  emptyBox: {
-    height: 110,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  emptyText: {
-    color: COLORS.textMuted,
-    fontSize: 13,
-  },
-});
+const createStyles = (COLORS: ThemeColors) =>
+  StyleSheet.create({
+    card: {
+      backgroundColor: 'transparent',
+    },
+    headerRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'flex-start',
+      marginBottom: SPACING.sm,
+    },
+    title: {
+      color: COLORS.textPrimary,
+      fontSize: 17,
+      fontWeight: '700',
+      letterSpacing: -0.2,
+      marginBottom: 4,
+    },
+    legendRow: {
+      flexDirection: 'row',
+      gap: SPACING.md,
+    },
+    legendPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+    },
+    swatch: {
+      width: 8,
+      height: 3,
+      borderRadius: 2,
+    },
+    legendText: {
+      color: COLORS.textSecondary,
+      fontSize: 11,
+    },
+    rangeSwitch: {
+      flexDirection: 'row',
+      backgroundColor: COLORS.surface,
+      borderRadius: RADIUS.sm,
+      padding: 2,
+      borderWidth: 1,
+      borderColor: COLORS.border,
+      marginBottom: SPACING.sm,
+    },
+    rangeBtn: {
+      flex: 1,
+      alignItems: 'center',
+      paddingVertical: 5,
+      borderRadius: 6,
+    },
+    rangeBtnActive: {
+      backgroundColor: COLORS.surfaceElevated,
+    },
+    rangeText: {
+      color: COLORS.textMuted,
+      fontSize: 11,
+      fontWeight: '500',
+    },
+    rangeTextActive: {
+      color: COLORS.accent,
+      fontWeight: '700',
+    },
+    boundRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      marginBottom: 2,
+    },
+    boundText: {
+      color: COLORS.textMuted,
+      fontSize: 11,
+      fontVariant: ['tabular-nums'],
+    },
+    axisRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      marginTop: 2,
+    },
+    axisText: {
+      color: COLORS.textMuted,
+      fontSize: 10,
+      fontVariant: ['tabular-nums'],
+    },
+    emptyBox: {
+      height: 110,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    emptyText: {
+      color: COLORS.textMuted,
+      fontSize: 13,
+    },
+  });

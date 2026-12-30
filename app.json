@@ -2,15 +2,14 @@
   "expo": {
     "name": "Virent",
     "slug": "cs-investment",
-    "version": "1.5.1",
+    "version": "1.6.0",
     "runtimeVersion": {
       "policy": "fingerprint"
     },
     "scheme": "csinvestment",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "dark",
-    "backgroundColor": "#09090B",
+    "userInterfaceStyle": "automatic",
     "plugins": [
       [
         "expo-router",
@@ -24,6 +23,7 @@
       "expo-sqlite",
       "expo-secure-store",
       "expo-status-bar",
+      "expo-system-ui",
       "expo-font",
       "expo-sharing",
       "expo-notifications",
@@ -54,7 +54,7 @@
     },
     "android": {
       "package": "com.csinvestment.app",
-      "versionCode": 7,
+      "versionCode": 8,
       "adaptiveIcon": {
         "backgroundColor": "#111419",
         "foregroundImage": "./assets/android-icon-foreground.png",

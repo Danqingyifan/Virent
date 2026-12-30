@@ -30,6 +30,7 @@ import type {
   PlatformSyncReport,
 } from '@/engine/syncIngestor';
 import type { AppLanguage, Message } from '@/i18n/language';
+import type { ThemePreference } from '@/theme/themePreference';
 import type {
   AssetHoldingPurpose,
   AssetRecord,
@@ -70,6 +71,7 @@ export interface PortfolioStoreState {
   itemIntradayPrices: Record<string, ItemIntradayPricePoint[]>;
   feeConfig: FeeConfig;
   appLanguage: AppLanguage;
+  themePreference: ThemePreference;
   displayCurrency: DisplayCurrency;
   usdCnyRate: number;
   usdCnyRateUpdatedAt: number | null;
@@ -97,6 +99,7 @@ export interface PortfolioStoreState {
   initialize: () => Promise<void>;
   refresh: () => void;
   setAppLanguage: (language: AppLanguage) => void;
+  setThemePreference: (preference: ThemePreference) => void;
   setDisplayCurrency: (currency: DisplayCurrency) => void;
   setUsdCnyRate: (rate: number) => void;
   refreshUsdCnyRate: () => Promise<LiveUsdCnyRateResult>;

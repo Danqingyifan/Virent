@@ -14,12 +14,13 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import {
   SettingsNavRow,
-  settingsStyles as styles,
+  useSettingsStyles,
 } from '@/components/settings/settingsShared';
 import { settingsMessages as copy } from '@/i18n/messages/settings';
 import { localizeErrorMessage } from '@/i18n/storedText';
 import { useTranslation } from '@/i18n/useTranslation';
-import { COLORS, RADIUS, SPACING } from '@/theme/tokens';
+import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
+import { RADIUS, SPACING, type ThemeColors } from '@/theme/tokens';
 import type { AppRuntimeVersionInfo } from '@/utils/appVersionInfo';
 import { shareBundledImageAsset } from '@/utils/fileExport';
 
@@ -46,6 +47,9 @@ export function SettingsAboutPage({
   isPreviewOrDev,
 }: SettingsAboutPageProps) {
   const { language, t } = useTranslation();
+  const { colors } = useTheme();
+  const styles = useSettingsStyles();
+  const localStyles = useThemedStyles(createLocalStyles);
   const [communityOpen, setCommunityOpen] = useState(false);
   const [sponsorOpen, setSponsorOpen] = useState(false);
   const [sponsorChannel, setSponsorChannel] = useState<SponsorChannel>('WECHAT');
@@ -155,7 +159,7 @@ export function SettingsAboutPage({
                 hitSlop={8}
                 onPress={() => setCommunityOpen(false)}
               >
-                <Ionicons name="close" size={18} color={COLORS.textSecondary} />
+                <Ionicons name="close" size={18} color={colors.textSecondary} />
               </Pressable>
             </View>
             <ScrollView
@@ -200,7 +204,7 @@ export function SettingsAboutPage({
                   }
                 >
                   {isSharingQr ? (
-                    <ActivityIndicator size="small" color={COLORS.textPrimary} />
+                    <ActivityIndicator size="small" color={colors.textPrimary} />
                   ) : (
                     <Text style={styles.ghostBtnText}>
                       {t(copy.aboutShareQr)}
@@ -240,7 +244,7 @@ export function SettingsAboutPage({
                 hitSlop={8}
                 onPress={() => setSponsorOpen(false)}
               >
-                <Ionicons name="close" size={18} color={COLORS.textSecondary} />
+                <Ionicons name="close" size={18} color={colors.textSecondary} />
               </Pressable>
             </View>
             <ScrollView
@@ -314,7 +318,8 @@ export function SettingsAboutPage({
   );
 }
 
-const localStyles = StyleSheet.create({
+const createLocalStyles = (COLORS: ThemeColors, isDark: boolean) =>
+  StyleSheet.create({
   brandHeader: {
     alignItems: 'center',
     paddingVertical: SPACING.xl,
@@ -358,7 +363,7 @@ const localStyles = StyleSheet.create({
   },
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.72)',
+    backgroundColor: COLORS.overlay,
     justifyContent: 'flex-end',
   },
   sheet: {
@@ -468,14 +473,22 @@ const localStyles = StyleSheet.create({
     justifyContent: 'center',
   },
   channelBtnWechat: {
-    backgroundColor: 'rgba(16, 185, 129, 0.2)',
+    backgroundColor: isDark
+      ? 'rgba(16, 185, 129, 0.2)'
+      : 'rgba(5, 150, 105, 0.14)',
     borderWidth: 1,
-    borderColor: 'rgba(16, 185, 129, 0.55)',
+    borderColor: isDark
+      ? 'rgba(16, 185, 129, 0.55)'
+      : 'rgba(5, 150, 105, 0.45)',
   },
   channelBtnAlipay: {
-    backgroundColor: 'rgba(56, 189, 248, 0.2)',
+    backgroundColor: isDark
+      ? 'rgba(56, 189, 248, 0.2)'
+      : 'rgba(2, 132, 199, 0.14)',
     borderWidth: 1,
-    borderColor: 'rgba(56, 189, 248, 0.55)',
+    borderColor: isDark
+      ? 'rgba(56, 189, 248, 0.55)'
+      : 'rgba(2, 132, 199, 0.45)',
   },
   channelBtnText: {
     color: COLORS.textSecondary,

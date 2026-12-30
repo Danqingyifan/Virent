@@ -22,7 +22,7 @@ import { SettingsWithdrawalsPage } from '@/components/settings/SettingsWithdrawa
 import {
   IconBadge,
   SettingsNavRow,
-  settingsStyles as styles,
+  useSettingsStyles,
   VALUATION_PLATFORMS,
 } from '@/components/settings/settingsShared';
 import { auditLedgerIntegrity } from '@/engine/ledgerAudit';
@@ -32,7 +32,12 @@ import { settingsMessages as copy } from '@/i18n/messages/settings';
 import { localizeErrorMessage } from '@/i18n/storedText';
 import { useTranslation } from '@/i18n/useTranslation';
 import { usePortfolioStore } from '@/stores/usePortfolioStore';
-import { COLORS, formatShortDate, PLATFORM_META } from '@/theme/tokens';
+import { useTheme } from '@/theme/ThemeProvider';
+import {
+  THEME_OPTIONS,
+  type ThemePreference,
+} from '@/theme/themePreference';
+import { formatShortDate, PLATFORM_META } from '@/theme/tokens';
 import type { DisplayCurrency } from '@/types/domain';
 import {
   checkAndApplyOtaUpdate,
@@ -57,9 +62,12 @@ type SettingsPage =
 
 export default function SettingsScreen() {
   const { language, t } = useTranslation();
+  const { colors: COLORS } = useTheme();
+  const styles = useSettingsStyles();
   const routeParams = useLocalSearchParams<{ section?: string }>();
   const {
     canSetLanguage,
+    themePreference,
     displayCurrency,
     usdCnyRate,
     usdCnyRateUpdatedAt,
@@ -75,6 +83,7 @@ export default function SettingsScreen() {
     lastRefreshedAt,
     dictionaryMap,
     setAppLanguage,
+    setThemePreference,
     setDisplayCurrency,
     setUsdCnyRate,
     refreshUsdCnyRate,
@@ -82,6 +91,7 @@ export default function SettingsScreen() {
   } = usePortfolioStore(
     useShallow((s) => ({
       canSetLanguage: s.isReady,
+      themePreference: s.themePreference,
       displayCurrency: s.displayCurrency,
       usdCnyRate: s.usdCnyRate,
       usdCnyRateUpdatedAt: s.usdCnyRateUpdatedAt,
@@ -97,6 +107,7 @@ export default function SettingsScreen() {
       lastRefreshedAt: s.lastRefreshedAt,
       dictionaryMap: s.dictionaryMap,
       setAppLanguage: s.setAppLanguage,
+      setThemePreference: s.setThemePreference,
       setDisplayCurrency: s.setDisplayCurrency,
       setUsdCnyRate: s.setUsdCnyRate,
       refreshUsdCnyRate: s.refreshUsdCnyRate,
@@ -167,6 +178,17 @@ export default function SettingsScreen() {
       Alert.alert(
         t(copy.languageSaveFailed),
         localizeErrorMessage(nextLanguage, err),
+      );
+    }
+  };
+
+  const selectTheme = (nextTheme: ThemePreference) => {
+    try {
+      setThemePreference(nextTheme);
+    } catch (err) {
+      Alert.alert(
+        t(copy.themeSaveFailed),
+        localizeErrorMessage(language, err),
       );
     }
   };
@@ -302,6 +324,52 @@ export default function SettingsScreen() {
                           ]}
                         >
                           {option.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+              <View style={styles.divider} />
+              <View style={styles.inlineControlRow}>
+                <IconBadge name="contrast-outline" />
+                <Text style={styles.rowTitle} numberOfLines={2}>
+                  {t(copy.theme)}
+                </Text>
+                <View
+                  style={styles.segRow}
+                  accessibilityRole="radiogroup"
+                  accessibilityLabel={t(copy.theme)}
+                >
+                  {THEME_OPTIONS.map((opt) => {
+                    const selected = themePreference === opt;
+                    const label =
+                      opt === 'system'
+                        ? t(copy.themeSystem)
+                        : opt === 'light'
+                          ? t(copy.themeLight)
+                          : t(copy.themeDark);
+                    return (
+                      <Pressable
+                        key={opt}
+                        accessibilityRole="radio"
+                        accessibilityLabel={label}
+                        aria-checked={selected}
+                        aria-disabled={!canSetLanguage}
+                        disabled={!canSetLanguage}
+                        onPress={() => selectTheme(opt)}
+                        style={[
+                          styles.segPill,
+                          selected && styles.segPillActive,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.segText,
+                            selected && styles.segTextActive,
+                          ]}
+                        >
+                          {label}
                         </Text>
                       </Pressable>
                     );

@@ -17,7 +17,8 @@ import Svg, {
 } from 'react-native-svg';
 import type { AssetPriceChartPoint } from '@/engine/assetPriceSeries';
 import { formatCents } from '@/engine/finance';
-import { COLORS, SPACING } from '@/theme/tokens';
+import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
+import { SPACING, type ThemeColors } from '@/theme/tokens';
 
 interface AssetPriceChartProps {
   points: readonly AssetPriceChartPoint[];
@@ -36,7 +37,6 @@ const PAD_TOP = 24;
 const PAD_BOTTOM = 16;
 const HOLD_TO_SCRUB_MS = 120;
 const MOVE_CANCEL_PX = 10;
-const COST_COLOR = '#F59E0B';
 
 function formatAxisDate(dateKey: string): string {
   // 'YYYY-MM-DD' -> 'MM-DD'
@@ -53,6 +53,8 @@ export function AssetPriceChart({
   onScrubIndexChange,
   onScrubActiveChange,
 }: AssetPriceChartProps) {
+  const { colors: COLORS, isDark } = useTheme();
+  const styles = useThemedStyles(createStyles);
   const [chartWidth, setChartWidth] = useState(DEFAULT_WIDTH);
   const containerWidthRef = useRef(0);
   const pointsRef = useRef(points);
@@ -315,7 +317,11 @@ export function AssetPriceChart({
           >
             <Defs>
               <LinearGradient id="assetPriceGrad" x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0" stopColor={accentColor} stopOpacity="0.18" />
+                <Stop
+                  offset="0"
+                  stopColor={accentColor}
+                  stopOpacity={isDark ? '0.18' : '0.12'}
+                />
                 <Stop offset="1" stopColor={accentColor} stopOpacity="0" />
               </LinearGradient>
             </Defs>
@@ -328,7 +334,7 @@ export function AssetPriceChart({
                 y1={tick.y}
                 x2={chartWidth}
                 y2={tick.y}
-                stroke="rgba(255,255,255,0.06)"
+                stroke={COLORS.chartGrid}
                 strokeWidth={1}
               />
             ))}
@@ -343,7 +349,7 @@ export function AssetPriceChart({
                 y1={geometry.costLineY}
                 x2={chartWidth}
                 y2={geometry.costLineY}
-                stroke={COST_COLOR}
+                stroke={COLORS.amber}
                 strokeOpacity={0.85}
                 strokeDasharray="4 4"
                 strokeWidth={1.3}
@@ -366,7 +372,7 @@ export function AssetPriceChart({
                 cx={geometry.purchaseCoord.x}
                 cy={geometry.purchaseCoord.y}
                 r={3.5}
-                fill={COST_COLOR}
+                fill={COLORS.amber}
                 stroke={COLORS.bg}
                 strokeWidth={1.5}
               />
@@ -396,16 +402,16 @@ export function AssetPriceChart({
                   y1={0}
                   x2={activeCoord.x}
                   y2={CHART_HEIGHT - 2}
-                  stroke="#FAFAFA"
+                  stroke={COLORS.textPrimary}
                   strokeWidth={1.4}
-                  strokeOpacity={0.85}
+                  strokeOpacity={isDark ? 0.85 : 0.6}
                 />
                 <Circle
                   cx={activeCoord.x}
                   cy={activeCoord.y}
                   r={4.5}
                   fill={accentColor}
-                  stroke="#FAFAFA"
+                  stroke={isDark ? COLORS.textPrimary : COLORS.surface}
                   strokeWidth={1.8}
                 />
               </>
@@ -447,56 +453,61 @@ export function AssetPriceChart({
   );
 }
 
-const styles = StyleSheet.create({
-  wrap: {
-    marginHorizontal: -SPACING.lg,
-    marginTop: 4,
-  },
-  canvasWrap: {
-    position: 'relative',
-    height: CHART_HEIGHT,
-  },
-  yTickLabel: {
-    position: 'absolute',
-    right: SPACING.md,
-    color: COLORS.textMuted,
-    fontSize: 10,
-    fontVariant: ['tabular-nums'],
-  },
-  costBadge: {
-    position: 'absolute',
-    left: SPACING.md,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 7,
-    paddingVertical: 2.5,
-    borderRadius: 6,
-    backgroundColor: 'rgba(24, 24, 27, 0.88)',
-    borderWidth: 1,
-    borderColor: 'rgba(245, 158, 11, 0.45)',
-  },
-  costDot: {
-    width: 5,
-    height: 5,
-    borderRadius: 3,
-    backgroundColor: COST_COLOR,
-  },
-  costBadgeText: {
-    color: COST_COLOR,
-    fontSize: 10.5,
-    fontWeight: '700',
-    fontVariant: ['tabular-nums'],
-  },
-  xAxisRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingHorizontal: SPACING.lg,
-    paddingTop: 6,
-  },
-  xAxisLabel: {
-    color: COLORS.textMuted,
-    fontSize: 10.5,
-    fontVariant: ['tabular-nums'],
-  },
-});
+const createStyles = (COLORS: ThemeColors, isDark: boolean) =>
+  StyleSheet.create({
+    wrap: {
+      marginHorizontal: -SPACING.lg,
+      marginTop: 4,
+    },
+    canvasWrap: {
+      position: 'relative',
+      height: CHART_HEIGHT,
+    },
+    yTickLabel: {
+      position: 'absolute',
+      right: SPACING.md,
+      color: COLORS.textMuted,
+      fontSize: 10,
+      fontVariant: ['tabular-nums'],
+    },
+    costBadge: {
+      position: 'absolute',
+      left: SPACING.md,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      paddingHorizontal: 7,
+      paddingVertical: 2.5,
+      borderRadius: 6,
+      backgroundColor: isDark
+        ? 'rgba(24, 24, 27, 0.88)'
+        : 'rgba(255, 255, 255, 0.94)',
+      borderWidth: 1,
+      borderColor: isDark
+        ? 'rgba(245, 158, 11, 0.45)'
+        : 'rgba(217, 119, 6, 0.35)',
+    },
+    costDot: {
+      width: 5,
+      height: 5,
+      borderRadius: 3,
+      backgroundColor: COLORS.amber,
+    },
+    costBadgeText: {
+      color: COLORS.amber,
+      fontSize: 10.5,
+      fontWeight: '700',
+      fontVariant: ['tabular-nums'],
+    },
+    xAxisRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      paddingHorizontal: SPACING.lg,
+      paddingTop: 6,
+    },
+    xAxisLabel: {
+      color: COLORS.textMuted,
+      fontSize: 10.5,
+      fontVariant: ['tabular-nums'],
+    },
+  });

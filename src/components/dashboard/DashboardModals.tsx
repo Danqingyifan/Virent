@@ -15,7 +15,8 @@ import {
 } from '@/engine/dashboardWidgets';
 import { dashboardMessages as copy } from '@/i18n/messages/dashboard';
 import { useTranslation } from '@/i18n/useTranslation';
-import { COLORS, RADIUS, SPACING } from '@/theme/tokens';
+import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
+import { RADIUS, SPACING, type ThemeColors } from '@/theme/tokens';
 
 const WIDGET_ICONS: Record<
   DashboardWidgetId,
@@ -48,6 +49,8 @@ export function WidgetStoreModal({
   onAddWidget,
 }: WidgetStoreModalProps) {
   const { t } = useTranslation();
+  const { colors: COLORS } = useTheme();
+  const styles = useThemedStyles(createStyles);
 
   const availableWidgets = DASHBOARD_WIDGET_CATALOG.filter((meta) => {
     const current = widgetLayout.find((w) => w.id === meta.id);
@@ -117,6 +120,7 @@ export function FormulaMethodologyModal({
   onClose,
 }: FormulaMethodologyModalProps) {
   const { t } = useTranslation();
+  const styles = useThemedStyles(createStyles);
 
   return (
     <Modal
@@ -140,90 +144,95 @@ export function FormulaMethodologyModal({
   );
 }
 
-const styles = StyleSheet.create({
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.65)',
-    justifyContent: 'flex-end',
-  },
-  sheetCard: {
-    backgroundColor: COLORS.surface,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    borderWidth: 1,
-    borderBottomWidth: 0,
-    borderColor: COLORS.border,
-    paddingHorizontal: SPACING.xl,
-    paddingTop: 10,
-    paddingBottom: 24,
-  },
-  grabHandle: {
-    width: 36,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: COLORS.borderActive,
-    alignSelf: 'center',
-    marginBottom: 14,
-  },
-  sheetTitle: {
-    color: COLORS.textPrimary,
-    fontSize: 15,
-    fontWeight: '700',
-    marginBottom: 6,
-  },
-  emptyText: {
-    color: COLORS.textMuted,
-    fontSize: 13,
-    textAlign: 'center',
-    paddingVertical: 28,
-  },
-  widgetRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    paddingVertical: 15,
-    paddingHorizontal: 4,
-    borderRadius: RADIUS.sm,
-  },
-  widgetRowDivider: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: COLORS.border,
-  },
-  widgetRowPressed: {
-    backgroundColor: COLORS.surfaceElevated,
-  },
-  widgetRowTitle: {
-    flex: 1,
-    color: COLORS.textPrimary,
-    fontSize: 14.5,
-    fontWeight: '500',
-  },
-  modalTitle: { color: COLORS.textPrimary, fontSize: 16, fontWeight: '700' },
-  modalDoneBtn: {
-    backgroundColor: COLORS.accent,
-    borderRadius: RADIUS.md,
-    paddingVertical: 12,
-    alignItems: 'center',
-    marginTop: 4,
-  },
-  modalDoneBtnText: { color: '#09090B', fontSize: 14, fontWeight: '700' },
-  centerModalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.75)',
-    justifyContent: 'center',
-    padding: SPACING.xl,
-  },
-  formulaModalCard: {
-    backgroundColor: COLORS.surface,
-    borderRadius: RADIUS.lg,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    padding: SPACING.xl,
-    gap: SPACING.md,
-  },
-  formulaPara: {
-    color: COLORS.textSecondary,
-    fontSize: 13,
-    lineHeight: 20,
-  },
-});
+const createStyles = (COLORS: ThemeColors) =>
+  StyleSheet.create({
+    modalBackdrop: {
+      flex: 1,
+      backgroundColor: COLORS.overlay,
+      justifyContent: 'flex-end',
+    },
+    sheetCard: {
+      backgroundColor: COLORS.surface,
+      borderTopLeftRadius: 20,
+      borderTopRightRadius: 20,
+      borderWidth: 1,
+      borderBottomWidth: 0,
+      borderColor: COLORS.border,
+      paddingHorizontal: SPACING.xl,
+      paddingTop: 10,
+      paddingBottom: 24,
+    },
+    grabHandle: {
+      width: 36,
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: COLORS.borderActive,
+      alignSelf: 'center',
+      marginBottom: 14,
+    },
+    sheetTitle: {
+      color: COLORS.textPrimary,
+      fontSize: 15,
+      fontWeight: '700',
+      marginBottom: 6,
+    },
+    emptyText: {
+      color: COLORS.textMuted,
+      fontSize: 13,
+      textAlign: 'center',
+      paddingVertical: 28,
+    },
+    widgetRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 14,
+      paddingVertical: 15,
+      paddingHorizontal: 4,
+      borderRadius: RADIUS.sm,
+    },
+    widgetRowDivider: {
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: COLORS.border,
+    },
+    widgetRowPressed: {
+      backgroundColor: COLORS.surfaceElevated,
+    },
+    widgetRowTitle: {
+      flex: 1,
+      color: COLORS.textPrimary,
+      fontSize: 14.5,
+      fontWeight: '500',
+    },
+    modalTitle: { color: COLORS.textPrimary, fontSize: 16, fontWeight: '700' },
+    modalDoneBtn: {
+      backgroundColor: COLORS.accent,
+      borderRadius: RADIUS.md,
+      paddingVertical: 12,
+      alignItems: 'center',
+      marginTop: 4,
+    },
+    modalDoneBtnText: {
+      color: COLORS.accentText,
+      fontSize: 14,
+      fontWeight: '700',
+    },
+    centerModalBackdrop: {
+      flex: 1,
+      backgroundColor: COLORS.overlay,
+      justifyContent: 'center',
+      padding: SPACING.xl,
+    },
+    formulaModalCard: {
+      backgroundColor: COLORS.surface,
+      borderRadius: RADIUS.lg,
+      borderWidth: 1,
+      borderColor: COLORS.border,
+      padding: SPACING.xl,
+      gap: SPACING.md,
+    },
+    formulaPara: {
+      color: COLORS.textSecondary,
+      fontSize: 13,
+      lineHeight: 20,
+    },
+  });

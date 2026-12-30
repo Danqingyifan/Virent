@@ -71,7 +71,13 @@ import {
   type OrderSyncCategory,
 } from '@/engine/orderSyncIdentity';
 import { usePortfolioStore } from '@/stores/usePortfolioStore';
-import { COLORS, PLATFORM_META, RADIUS, SPACING } from '@/theme/tokens';
+import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
+import {
+  PLATFORM_META,
+  RADIUS,
+  SPACING,
+  type ThemeColors,
+} from '@/theme/tokens';
 import { webSyncMessages as copy } from '@/i18n/messages/webSync';
 import { localizeErrorMessage } from '@/i18n/storedText';
 import { useTranslation } from '@/i18n/useTranslation';
@@ -80,6 +86,8 @@ const NativeWebView = getNativeWebViewComponent();
 
 export default function PlatformWebViewSyncScreen() {
   const { language, t } = useTranslation();
+  const { colors: COLORS } = useTheme();
+  const styles = useThemedStyles(createStyles);
   const {
     platform: rawParam,
     subAccountId,
@@ -930,7 +938,7 @@ export default function PlatformWebViewSyncScreen() {
         </View>
       </View>
     ),
-    [platformName, subLabel, t],
+    [COLORS, platformName, styles, subLabel, t],
   );
 
   const renderHeaderRight = useCallback(
@@ -959,7 +967,7 @@ export default function PlatformWebViewSyncScreen() {
         </Pressable>
       </View>
     ),
-    [showManualMode, t],
+    [COLORS, showManualMode, styles, t],
   );
 
   useFocusedBackHandler(true, () => {
@@ -1516,7 +1524,7 @@ export default function PlatformWebViewSyncScreen() {
             ]}
             onPress={handleStartOneTapSync}
           >
-            <Ionicons name="flash" size={15} color="#09090B" />
+            <Ionicons name="flash" size={15} color={COLORS.accentText} />
             <Text style={styles.primarySyncBtnText}>{t(copy.oneTapSync)}</Text>
           </Pressable>
         ) : null}
@@ -1644,7 +1652,8 @@ export default function PlatformWebViewSyncScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (COLORS: ThemeColors, isDark: boolean) =>
+  StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: COLORS.bg,
@@ -1801,7 +1810,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   parseBtnText: {
-    color: '#06121E',
+    color: COLORS.accentText,
     fontSize: 13,
     fontWeight: '700',
   },
@@ -1927,7 +1936,7 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.md,
   },
   primarySyncBtnText: {
-    color: '#09090B',
+    color: COLORS.accentText,
     fontSize: 14,
     fontWeight: '700',
   },
@@ -2017,13 +2026,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   commitBtnText: {
-    color: '#052E16',
+    color: isDark ? '#052E16' : COLORS.onColorText,
     fontSize: 14,
     fontWeight: '700',
   },
   sheetBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.55)',
+    backgroundColor: COLORS.overlay,
     justifyContent: 'flex-end',
     padding: SPACING.md,
   },
@@ -2061,7 +2070,9 @@ const styles = StyleSheet.create({
     width: 28,
     height: 28,
     borderRadius: 7,
-    backgroundColor: 'rgba(161, 161, 170, 0.12)',
+    backgroundColor: isDark
+      ? 'rgba(161, 161, 170, 0.12)'
+      : 'rgba(9, 9, 11, 0.06)',
     alignItems: 'center',
     justifyContent: 'center',
   },

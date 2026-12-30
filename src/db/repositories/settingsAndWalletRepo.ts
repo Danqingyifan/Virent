@@ -33,6 +33,11 @@ import {
   readAppLanguage,
   type AppLanguage,
 } from '@/i18n/language';
+import {
+  readThemePreference,
+  THEME_SETTING_KEY,
+  type ThemePreference,
+} from '@/theme/themePreference';
 import type {
   AssetRecord,
   AssetStatus,
@@ -74,6 +79,7 @@ export interface FullPortfolioSnapshot {
   itemIntradayPrices: Record<string, ItemIntradayPricePoint[]>;
   feeConfig: FeeConfig;
   appLanguage: AppLanguage;
+  themePreference: ThemePreference;
   displayCurrency: DisplayCurrency;
   usdCnyRate: number;
   usdCnyRateUpdatedAt: number | null;
@@ -100,6 +106,9 @@ export function loadFullPortfolioState(): FullPortfolioSnapshot {
 
   const settingsMap = new Map(settingRows.map((s) => [s.key, s.value]));
   const appLanguage = readAppLanguage(settingsMap.get(LANGUAGE_SETTING_KEY));
+  const themePreference = readThemePreference(
+    settingsMap.get(THEME_SETTING_KEY),
+  );
   const displayCurrency = sanitizeDisplayCurrency(
     settingsMap.get('display_currency'),
   );
@@ -290,6 +299,7 @@ export function loadFullPortfolioState(): FullPortfolioSnapshot {
     itemIntradayPrices: loadAllItemIntradayPrices(),
     feeConfig,
     appLanguage,
+    themePreference,
     displayCurrency,
     usdCnyRate,
     usdCnyRateUpdatedAt,

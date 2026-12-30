@@ -15,7 +15,8 @@ import { formatCents } from '@/engine/finance';
 import { itemDisplayName } from '@/i18n/itemName';
 import { screenshotMessages as copy } from '@/i18n/messages/screenshot';
 import { useTranslation } from '@/i18n/useTranslation';
-import { COLORS, RADIUS, SPACING, STATUS_META } from '@/theme/tokens';
+import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
+import { RADIUS, SPACING, type ThemeColors } from '@/theme/tokens';
 import type { AssetRecord, ItemDictionaryRecord } from '@/types/domain';
 
 interface OcrAssetPickerModalProps {
@@ -38,6 +39,8 @@ export function OcrAssetPickerModal({
   onSelectAsset,
 }: OcrAssetPickerModalProps) {
   const { language, t } = useTranslation();
+  const { colors, statusMeta } = useTheme();
+  const styles = useThemedStyles(createStyles);
 
   return (
     <Modal
@@ -51,14 +54,14 @@ export function OcrAssetPickerModal({
           <View style={styles.cardHeaderRow}>
             <Text style={styles.cardTitle}>{t(copy.chooseItem)}</Text>
             <Pressable onPress={onClose} hitSlop={8}>
-              <Ionicons name="close" size={22} color={COLORS.textSecondary} />
+              <Ionicons name="close" size={22} color={colors.textSecondary} />
             </Pressable>
           </View>
           <TextInput
             value={assetSearch}
             onChangeText={onChangeSearch}
             placeholder={t(copy.search)}
-            placeholderTextColor={COLORS.textMuted}
+            placeholderTextColor={colors.textMuted}
             style={[styles.input, { marginVertical: 10 }]}
           />
           <ScrollView
@@ -82,7 +85,7 @@ export function OcrAssetPickerModal({
                       {cn}
                     </Text>
                     <Text style={styles.pickSub}>
-                      {t(STATUS_META[a.status].label)}
+                      {t(statusMeta[a.status].label)}
                       {t(copy.cost)} {formatCents(a.purchaseCostCents)}
                       {a.paintWearRaw
                         ? t(copy.float, a.paintWearRaw.slice(0, 8))
@@ -121,6 +124,8 @@ export function OcrCatalogPickerModal({
   onSelectStandard,
 }: OcrCatalogPickerModalProps) {
   const { language, t } = useTranslation();
+  const { colors } = useTheme();
+  const styles = useThemedStyles(createStyles);
 
   const matches = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -179,14 +184,14 @@ export function OcrCatalogPickerModal({
           <View style={styles.cardHeaderRow}>
             <Text style={styles.cardTitle}>{t(copy.chooseCatalogItem)}</Text>
             <Pressable onPress={onClose} hitSlop={8}>
-              <Ionicons name="close" size={22} color={COLORS.textSecondary} />
+              <Ionicons name="close" size={22} color={colors.textSecondary} />
             </Pressable>
           </View>
           <TextInput
             value={query}
             onChangeText={onChangeQuery}
             placeholder={t(copy.searchCatalogHint)}
-            placeholderTextColor={COLORS.textMuted}
+            placeholderTextColor={colors.textMuted}
             style={[styles.input, { marginVertical: 10 }]}
           />
           {trimmedQuery.length > 0 ? (
@@ -199,7 +204,7 @@ export function OcrCatalogPickerModal({
                 })
               }
             >
-              <Ionicons name="create-outline" size={15} color={COLORS.textSecondary} />
+              <Ionicons name="create-outline" size={15} color={colors.textSecondary} />
               <Text style={styles.customNameText} numberOfLines={1}>
                 {t(copy.useCustomName, trimmedQuery)}
               </Text>
@@ -238,7 +243,8 @@ export function OcrCatalogPickerModal({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (COLORS: ThemeColors, isDark: boolean) =>
+  StyleSheet.create({
   cardHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -251,7 +257,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   input: {
-    backgroundColor: COLORS.surfaceSoft,
+    backgroundColor: isDark ? COLORS.surfaceSoft : COLORS.bg,
     borderWidth: 1,
     borderColor: COLORS.border,
     borderRadius: RADIUS.sm,
@@ -280,7 +286,7 @@ const styles = StyleSheet.create({
   },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.68)',
+    backgroundColor: COLORS.overlay,
     justifyContent: 'flex-end',
   },
   modalCard: {

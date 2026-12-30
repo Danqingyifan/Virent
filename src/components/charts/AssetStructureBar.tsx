@@ -2,7 +2,8 @@ import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { PortfolioBucketBreakdown } from '@/types/domain';
 import { formatCents } from '@/engine/finance';
-import { COLORS, RADIUS, SPACING } from '@/theme/tokens';
+import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
+import { RADIUS, SPACING, type ThemeColors } from '@/theme/tokens';
 import { chartsMessages as copy } from '@/i18n/messages/charts';
 import { useTranslation } from '@/i18n/useTranslation';
 
@@ -12,6 +13,8 @@ interface AssetStructureBarProps {
 
 export function AssetStructureBar({ buckets }: AssetStructureBarProps) {
   const { t } = useTranslation();
+  const { colors: COLORS } = useTheme();
+  const styles = useThemedStyles(createStyles);
   const total =
     buckets.cashTotalCents +
     buckets.inInventoryCents +
@@ -93,71 +96,72 @@ export function AssetStructureBar({ buckets }: AssetStructureBarProps) {
   );
 }
 
-const styles = StyleSheet.create({
-  card: {
-    backgroundColor: 'transparent',
-  },
-  headerRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: SPACING.md,
-  },
-  title: {
-    color: COLORS.textPrimary,
-    fontSize: 17,
-    fontWeight: '700',
-    letterSpacing: -0.2,
-  },
-  subText: {
-    color: COLORS.textSecondary,
-    fontSize: 12,
-  },
-  barTrack: {
-    height: 10,
-    borderRadius: RADIUS.pill,
-    overflow: 'hidden',
-    flexDirection: 'row',
-    backgroundColor: COLORS.surface,
-    marginBottom: SPACING.lg,
-    gap: 2,
-  },
-  barSegment: {
-    height: '100%',
-  },
-  legendGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: SPACING.md,
-  },
-  legendItem: {
-    width: '46%',
-  },
-  legendTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginBottom: 2,
-  },
-  dot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-  },
-  legendLabel: {
-    color: COLORS.textSecondary,
-    fontSize: 12,
-  },
-  legendPct: {
-    color: COLORS.textMuted,
-    fontSize: 11,
-    marginLeft: 'auto',
-  },
-  legendAmount: {
-    color: COLORS.textPrimary,
-    fontSize: 14,
-    fontWeight: '600',
-    fontVariant: ['tabular-nums'],
-    paddingLeft: 14,
-  },
-});
+const createStyles = (COLORS: ThemeColors) =>
+  StyleSheet.create({
+    card: {
+      backgroundColor: 'transparent',
+    },
+    headerRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      marginBottom: SPACING.md,
+    },
+    title: {
+      color: COLORS.textPrimary,
+      fontSize: 17,
+      fontWeight: '700',
+      letterSpacing: -0.2,
+    },
+    subText: {
+      color: COLORS.textSecondary,
+      fontSize: 12,
+    },
+    barTrack: {
+      height: 10,
+      borderRadius: RADIUS.pill,
+      overflow: 'hidden',
+      flexDirection: 'row',
+      backgroundColor: COLORS.surface,
+      marginBottom: SPACING.lg,
+      gap: 2,
+    },
+    barSegment: {
+      height: '100%',
+    },
+    legendGrid: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: SPACING.md,
+    },
+    legendItem: {
+      width: '46%',
+    },
+    legendTop: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      marginBottom: 2,
+    },
+    dot: {
+      width: 8,
+      height: 8,
+      borderRadius: 4,
+    },
+    legendLabel: {
+      color: COLORS.textSecondary,
+      fontSize: 12,
+    },
+    legendPct: {
+      color: COLORS.textMuted,
+      fontSize: 11,
+      marginLeft: 'auto',
+    },
+    legendAmount: {
+      color: COLORS.textPrimary,
+      fontSize: 14,
+      fontWeight: '600',
+      fontVariant: ['tabular-nums'],
+      paddingLeft: 14,
+    },
+  });

@@ -5,7 +5,8 @@ import { ManualAssetPicker } from '@/components/manual-order/ManualAssetPicker';
 import { formatCents } from '@/engine/finance';
 import { rentalMessages as copy } from '@/i18n/messages/rental';
 import { useTranslation } from '@/i18n/useTranslation';
-import { COLORS, PLATFORM_META, SETTLED_META } from '@/theme/tokens';
+import { useTheme } from '@/theme/ThemeProvider';
+import { PLATFORM_META, SETTLED_META } from '@/theme/tokens';
 import type {
   AssetRecord,
   ItemDictionaryRecord,
@@ -13,9 +14,9 @@ import type {
   SettledType,
 } from '@/types/domain';
 import {
-  manualOrderStyles as styles,
   SETTLE_TYPES,
   TRADE_PLATFORMS,
+  useManualOrderStyles,
 } from './manualOrderStyles';
 
 interface ManualSellFormProps {
@@ -68,6 +69,8 @@ export function ManualSellForm({
   sellNetPreviewCents,
 }: ManualSellFormProps) {
   const { t } = useTranslation();
+  const { colors } = useTheme();
+  const styles = useManualOrderStyles();
 
   return (
     <>
@@ -129,7 +132,7 @@ export function ManualSellForm({
             onChangeText={onChangeSellGrossYuan}
             keyboardType="decimal-pad"
             placeholder={t(copy.grossSellExample)}
-            placeholderTextColor={COLORS.textMuted}
+            placeholderTextColor={colors.textMuted}
             style={styles.input}
           />
         </View>
@@ -140,7 +143,7 @@ export function ManualSellForm({
             onChangeText={onChangeSellFeeYuan}
             keyboardType="decimal-pad"
             placeholder="0.00"
-            placeholderTextColor={COLORS.textMuted}
+            placeholderTextColor={colors.textMuted}
             style={styles.input}
           />
         </View>

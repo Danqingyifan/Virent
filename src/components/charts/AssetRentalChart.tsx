@@ -10,7 +10,8 @@ import Svg, {
 } from 'react-native-svg';
 import type { AssetRentalChartPoint } from '@/engine/assetPriceSeries';
 import { formatCents } from '@/engine/finance';
-import { COLORS, SPACING } from '@/theme/tokens';
+import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
+import { SPACING, type ThemeColors } from '@/theme/tokens';
 
 interface AssetRentalChartProps {
   points: readonly AssetRentalChartPoint[];
@@ -21,9 +22,10 @@ const PAD_TOP = 32;
 const PAD_BOTTOM = 26;
 const SLOT_W = 74;
 const SIDE_PAD = 28;
-const AMBER = '#F59E0B';
 
 export function AssetRentalChart({ points }: AssetRentalChartProps) {
+  const { colors: COLORS, isDark } = useTheme();
+  const styles = useThemedStyles(createStyles);
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
 
   const geom = useMemo(() => {
@@ -83,8 +85,12 @@ export function AssetRentalChart({ points }: AssetRentalChartProps) {
         >
           <Defs>
             <LinearGradient id="rentalAmberGrad" x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor={AMBER} stopOpacity="0.34" />
-              <Stop offset="1" stopColor={AMBER} stopOpacity="0" />
+              <Stop
+                offset="0"
+                stopColor={COLORS.amber}
+                stopOpacity={isDark ? '0.34' : '0.2'}
+              />
+              <Stop offset="1" stopColor={COLORS.amber} stopOpacity="0" />
             </LinearGradient>
           </Defs>
 
@@ -99,7 +105,8 @@ export function AssetRentalChart({ points }: AssetRentalChartProps) {
               y1={c.y}
               x2={c.x}
               y2={geom.baseY}
-              stroke="rgba(245, 158, 11, 0.22)"
+              stroke={COLORS.amber}
+              strokeOpacity={isDark ? 0.22 : 0.26}
               strokeWidth={1}
             />
           ))}
@@ -108,7 +115,7 @@ export function AssetRentalChart({ points }: AssetRentalChartProps) {
           {geom.coords.length > 1 ? (
             <Path
               d={geom.linePath}
-              stroke={AMBER}
+              stroke={COLORS.amber}
               strokeWidth={2.2}
               strokeLinecap="round"
               fill="none"
@@ -119,7 +126,7 @@ export function AssetRentalChart({ points }: AssetRentalChartProps) {
               y1={geom.coords[0].y}
               x2={geom.width}
               y2={geom.coords[0].y}
-              stroke={AMBER}
+              stroke={COLORS.amber}
               strokeWidth={2.2}
             />
           )}
@@ -130,7 +137,7 @@ export function AssetRentalChart({ points }: AssetRentalChartProps) {
               cx={c.x}
               cy={c.y}
               r={3}
-              fill={AMBER}
+              fill={COLORS.amber}
             />
           ))}
         </Svg>
@@ -160,28 +167,29 @@ export function AssetRentalChart({ points }: AssetRentalChartProps) {
   );
 }
 
-const styles = StyleSheet.create({
-  scroll: {
-    marginHorizontal: -SPACING.lg,
-  },
-  canvas: {
-    position: 'relative',
-  },
-  valLabel: {
-    position: 'absolute',
-    width: 72,
-    textAlign: 'center',
-    color: COLORS.textPrimary,
-    fontSize: 11,
-    fontWeight: '600',
-    fontVariant: ['tabular-nums'],
-  },
-  dateLabel: {
-    position: 'absolute',
-    width: 68,
-    textAlign: 'center',
-    color: COLORS.textMuted,
-    fontSize: 10.5,
-    fontVariant: ['tabular-nums'],
-  },
-});
+const createStyles = (COLORS: ThemeColors) =>
+  StyleSheet.create({
+    scroll: {
+      marginHorizontal: -SPACING.lg,
+    },
+    canvas: {
+      position: 'relative',
+    },
+    valLabel: {
+      position: 'absolute',
+      width: 72,
+      textAlign: 'center',
+      color: COLORS.textPrimary,
+      fontSize: 11,
+      fontWeight: '600',
+      fontVariant: ['tabular-nums'],
+    },
+    dateLabel: {
+      position: 'absolute',
+      width: 68,
+      textAlign: 'center',
+      color: COLORS.textMuted,
+      fontSize: 10.5,
+      fontVariant: ['tabular-nums'],
+    },
+  });

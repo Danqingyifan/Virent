@@ -23,7 +23,8 @@ import {
 import { saveAndShareTextFile } from '@/utils/fileExport';
 import { formatDateYmd } from '@/utils/dateInput';
 import { MinimalDropdown } from '@/components/MinimalDropdown';
-import { COLORS, RADIUS, SPACING } from '@/theme/tokens';
+import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
+import { RADIUS, SPACING, type ThemeColors } from '@/theme/tokens';
 import { logsMessages as copy } from '@/i18n/messages/logs';
 import { useTranslation } from '@/i18n/useTranslation';
 
@@ -39,10 +40,10 @@ const FILTERS: { key: FilterMode; label: Message }[] = [
   { key: 'ERRORS', label: copy.errors },
 ];
 
-function levelColor(level: DiagLevel): string {
-  if (level === 'ERROR') return COLORS.red;
-  if (level === 'WARN') return COLORS.amber;
-  return COLORS.accent;
+function levelColor(level: DiagLevel, colors: ThemeColors): string {
+  if (level === 'ERROR') return colors.red;
+  if (level === 'WARN') return colors.amber;
+  return colors.accent;
 }
 
 const DiagLogRow = React.memo(function DiagLogRow({
@@ -50,7 +51,9 @@ const DiagLogRow = React.memo(function DiagLogRow({
 }: {
   entry: DiagLogEntry;
 }) {
-  const color = levelColor(entry.level);
+  const { colors } = useTheme();
+  const styles = useThemedStyles(createStyles);
+  const color = levelColor(entry.level, colors);
   return (
     <View style={styles.logCard}>
       <View style={styles.logHeader}>
@@ -83,6 +86,8 @@ const DiagLogRow = React.memo(function DiagLogRow({
 
 export default function DiagnosticLogsScreen() {
   const { t } = useTranslation();
+  const { colors } = useTheme();
+  const styles = useThemedStyles(createStyles);
   const logs = useSyncExternalStore(subscribeDiagLogs, getDiagLogs, getDiagLogs);
   const sinkStatus = getDiagSinkStatus();
   const [filter, setFilter] = useState<FilterMode>('ALL');
@@ -138,7 +143,7 @@ export default function DiagnosticLogsScreen() {
     <View style={styles.container}>
       {/* Info notice */}
       <View style={styles.noticeBar}>
-        <Ionicons name="terminal-outline" size={16} color={COLORS.accent} />
+        <Ionicons name="terminal-outline" size={16} color={colors.accent} />
         <Text style={styles.noticeText}>
           {sinkStatus.metroOrigin
             ? `${t(copy.desktopSink, sinkStatus.syncedCount)}${
@@ -202,7 +207,7 @@ export default function DiagnosticLogsScreen() {
           style={styles.exportBtn}
           onPress={() => void handleExport()}
         >
-          <Ionicons name="share-outline" size={15} color="#06121E" />
+          <Ionicons name="share-outline" size={15} color={colors.accentText} />
           <Text style={styles.exportBtnText}>{t(copy.export)}</Text>
         </Pressable>
       </View>
@@ -210,162 +215,163 @@ export default function DiagnosticLogsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: COLORS.bg,
-  },
-  noticeBar: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 8,
-    backgroundColor: COLORS.accentSoft,
-    paddingHorizontal: SPACING.md,
-    paddingVertical: 9,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(56, 189, 248, 0.3)',
-  },
-  noticeText: {
-    color: COLORS.textPrimary,
-    fontSize: 11,
-    lineHeight: 16,
-    flex: 1,
-  },
-  filterBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SPACING.md,
-    paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.sm,
-    backgroundColor: COLORS.bg,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
-  },
-  filterCount: {
-    color: COLORS.textMuted,
-    fontSize: 12,
-    fontVariant: ['tabular-nums'],
-  },
-  feedbackBar: {
-    backgroundColor: COLORS.greenSoft,
-    paddingHorizontal: SPACING.md,
-    paddingVertical: 6,
-  },
-  feedbackText: {
-    color: COLORS.green,
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  list: {
-    flex: 1,
-  },
-  listContent: {
-    padding: SPACING.md,
-    gap: SPACING.sm,
-    paddingBottom: 32,
-  },
-  emptyBox: {
-    backgroundColor: COLORS.surface,
-    borderRadius: RADIUS.lg,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    padding: SPACING.xl,
-    alignItems: 'center',
-    gap: 6,
-  },
-  emptyTitle: {
-    color: COLORS.textPrimary,
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  emptySub: {
-    color: COLORS.textSecondary,
-    fontSize: 12,
-    lineHeight: 18,
-    textAlign: 'center',
-  },
-  logCard: {
-    backgroundColor: COLORS.surface,
-    borderRadius: RADIUS.md,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    padding: SPACING.md,
-    gap: 6,
-  },
-  logHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  badge: {
-    fontSize: 10,
-    fontWeight: '700',
-    borderWidth: 1,
-    borderRadius: 4,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-  },
-  timeText: {
-    color: COLORS.textMuted,
-    fontSize: 11,
-    fontVariant: ['tabular-nums'],
-  },
-  msgText: {
-    color: COLORS.textPrimary,
-    fontSize: 12,
-    lineHeight: 17,
-    fontWeight: '600',
-  },
-  detailBox: {
-    backgroundColor: COLORS.surfaceSoft,
-    borderRadius: RADIUS.sm,
-    padding: 8,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  detailText: {
-    color: COLORS.textSecondary,
-    fontSize: 10,
-    lineHeight: 15,
-    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
-  },
-  bottomBar: {
-    flexDirection: 'row',
-    gap: SPACING.md,
-    backgroundColor: COLORS.surface,
-    borderTopWidth: 1,
-    borderTopColor: COLORS.border,
-    paddingHorizontal: SPACING.lg,
-    paddingVertical: SPACING.md,
-  },
-  clearBtn: {
-    paddingHorizontal: 16,
-    paddingVertical: 11,
-    borderRadius: RADIUS.md,
-    backgroundColor: COLORS.surfaceElevated,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  clearBtnText: {
-    color: COLORS.textSecondary,
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  exportBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    gap: 6,
-    backgroundColor: COLORS.accent,
-    borderRadius: RADIUS.md,
-    paddingVertical: 11,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  exportBtnText: {
-    color: '#06121E',
-    fontSize: 13,
-    fontWeight: '700',
-  },
-});
+const createStyles = (COLORS: ThemeColors) =>
+  StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: COLORS.bg,
+    },
+    noticeBar: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      gap: 8,
+      backgroundColor: COLORS.accentSoft,
+      paddingHorizontal: SPACING.md,
+      paddingVertical: 9,
+      borderBottomWidth: 1,
+      borderBottomColor: COLORS.border,
+    },
+    noticeText: {
+      color: COLORS.textPrimary,
+      fontSize: 11,
+      lineHeight: 16,
+      flex: 1,
+    },
+    filterBar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: SPACING.md,
+      paddingHorizontal: SPACING.md,
+      paddingVertical: SPACING.sm,
+      backgroundColor: COLORS.bg,
+      borderBottomWidth: 1,
+      borderBottomColor: COLORS.border,
+    },
+    filterCount: {
+      color: COLORS.textMuted,
+      fontSize: 12,
+      fontVariant: ['tabular-nums'],
+    },
+    feedbackBar: {
+      backgroundColor: COLORS.greenSoft,
+      paddingHorizontal: SPACING.md,
+      paddingVertical: 6,
+    },
+    feedbackText: {
+      color: COLORS.green,
+      fontSize: 11,
+      fontWeight: '600',
+    },
+    list: {
+      flex: 1,
+    },
+    listContent: {
+      padding: SPACING.md,
+      gap: SPACING.sm,
+      paddingBottom: 32,
+    },
+    emptyBox: {
+      backgroundColor: COLORS.surface,
+      borderRadius: RADIUS.lg,
+      borderWidth: 1,
+      borderColor: COLORS.border,
+      padding: SPACING.xl,
+      alignItems: 'center',
+      gap: 6,
+    },
+    emptyTitle: {
+      color: COLORS.textPrimary,
+      fontSize: 14,
+      fontWeight: '700',
+    },
+    emptySub: {
+      color: COLORS.textSecondary,
+      fontSize: 12,
+      lineHeight: 18,
+      textAlign: 'center',
+    },
+    logCard: {
+      backgroundColor: COLORS.surface,
+      borderRadius: RADIUS.md,
+      borderWidth: 1,
+      borderColor: COLORS.border,
+      padding: SPACING.md,
+      gap: 6,
+    },
+    logHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+    },
+    badge: {
+      fontSize: 10,
+      fontWeight: '700',
+      borderWidth: 1,
+      borderRadius: 4,
+      paddingHorizontal: 6,
+      paddingVertical: 2,
+    },
+    timeText: {
+      color: COLORS.textMuted,
+      fontSize: 11,
+      fontVariant: ['tabular-nums'],
+    },
+    msgText: {
+      color: COLORS.textPrimary,
+      fontSize: 12,
+      lineHeight: 17,
+      fontWeight: '600',
+    },
+    detailBox: {
+      backgroundColor: COLORS.surfaceSoft,
+      borderRadius: RADIUS.sm,
+      padding: 8,
+      borderWidth: 1,
+      borderColor: COLORS.border,
+    },
+    detailText: {
+      color: COLORS.textSecondary,
+      fontSize: 10,
+      lineHeight: 15,
+      fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+    },
+    bottomBar: {
+      flexDirection: 'row',
+      gap: SPACING.md,
+      backgroundColor: COLORS.surface,
+      borderTopWidth: 1,
+      borderTopColor: COLORS.border,
+      paddingHorizontal: SPACING.lg,
+      paddingVertical: SPACING.md,
+    },
+    clearBtn: {
+      paddingHorizontal: 16,
+      paddingVertical: 11,
+      borderRadius: RADIUS.md,
+      backgroundColor: COLORS.surfaceElevated,
+      borderWidth: 1,
+      borderColor: COLORS.border,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    clearBtnText: {
+      color: COLORS.textSecondary,
+      fontSize: 13,
+      fontWeight: '600',
+    },
+    exportBtn: {
+      flex: 1,
+      flexDirection: 'row',
+      gap: 6,
+      backgroundColor: COLORS.accent,
+      borderRadius: RADIUS.md,
+      paddingVertical: 11,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    exportBtnText: {
+      color: COLORS.accentText,
+      fontSize: 13,
+      fontWeight: '700',
+    },
+  });

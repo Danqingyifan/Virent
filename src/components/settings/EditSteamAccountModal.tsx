@@ -10,7 +10,8 @@ import {
 } from 'react-native';
 import { settingsMessages as copy } from '@/i18n/messages/settings';
 import { useTranslation } from '@/i18n/useTranslation';
-import { COLORS, RADIUS, SPACING } from '@/theme/tokens';
+import { useThemedStyles } from '@/theme/ThemeProvider';
+import { RADIUS, SPACING, type ThemeColors } from '@/theme/tokens';
 
 interface EditSteamAccountModalProps {
   visible: boolean;
@@ -32,6 +33,7 @@ export function EditSteamAccountModal({
   onSave,
 }: EditSteamAccountModalProps) {
   const { t } = useTranslation();
+  const styles = useThemedStyles(createStyles);
 
   return (
     <Modal
@@ -70,13 +72,14 @@ export function EditSteamAccountModal({
   );
 }
 
-const styles = StyleSheet.create({
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.72)',
-    justifyContent: 'center',
-    padding: SPACING.lg,
-  },
+const createStyles = (COLORS: ThemeColors) =>
+  StyleSheet.create({
+    modalBackdrop: {
+      flex: 1,
+      backgroundColor: COLORS.overlay,
+      justifyContent: 'center',
+      padding: SPACING.lg,
+    },
   modalCard: {
     backgroundColor: COLORS.surface,
     borderRadius: RADIUS.lg,
@@ -110,7 +113,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   primaryBtnText: {
-    color: '#09090B',
+    color: COLORS.accentText,
     fontSize: 13,
     fontWeight: '700',
   },

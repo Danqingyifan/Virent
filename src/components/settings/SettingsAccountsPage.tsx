@@ -11,13 +11,14 @@ import {
 import { useShallow } from 'zustand/react/shallow';
 import { bindCsqaqCurrentIp, type CsqaqBindIpResult } from '@/adapters/market/csqaq';
 import { EditSteamAccountModal } from '@/components/settings/EditSteamAccountModal';
-import { settingsStyles as styles } from '@/components/settings/settingsShared';
+import { useSettingsStyles } from '@/components/settings/settingsShared';
 import { settingsMessages as copy } from '@/i18n/messages/settings';
 import { localizeAccountLabel, localizeErrorMessage } from '@/i18n/storedText';
 import { useTranslation } from '@/i18n/useTranslation';
 import { getVaultSecret, saveVaultSecret } from '@/infra/security/vault';
 import { usePortfolioStore } from '@/stores/usePortfolioStore';
-import { COLORS, formatShortDate } from '@/theme/tokens';
+import { useTheme } from '@/theme/ThemeProvider';
+import { formatShortDate } from '@/theme/tokens';
 
 type CsqaqSettingsBindResult = CsqaqBindIpResult & { tokenSaveFailed?: boolean };
 
@@ -29,6 +30,8 @@ export function SettingsAccountsPage({
   onApiKeysStatusChange,
 }: SettingsAccountsPageProps) {
   const { language, t } = useTranslation();
+  const { colors, isDark } = useTheme();
+  const styles = useSettingsStyles();
   const {
     steamAccounts,
     steamImportNewItems,
@@ -93,10 +96,10 @@ export function SettingsAccountsPage({
     csqaqBindMessage = t(copy.csqaqBindErrors[csqaqBindResult.reason]);
   }
   const csqaqBindColor = csqaqBindResult?.tokenSaveFailed
-    ? COLORS.amber
+    ? colors.amber
     : csqaqBindResult?.ok
-      ? COLORS.green
-      : COLORS.red;
+      ? colors.green
+      : colors.red;
 
   const handleBindCsqaqIp = async () => {
     const token = csqaqToken.trim();
@@ -147,8 +150,11 @@ export function SettingsAccountsPage({
           <Switch
             value={steamImportNewItems}
             onValueChange={setSteamImportNewItems}
-            trackColor={{ false: COLORS.border, true: COLORS.green }}
-            thumbColor="#FFFFFF"
+            trackColor={{
+              false: isDark ? colors.border : colors.borderActive,
+              true: colors.green,
+            }}
+            thumbColor={colors.onColorText}
           />
         </View>
         {steamAccounts.map((acc) => (
@@ -195,7 +201,7 @@ export function SettingsAccountsPage({
               }}
               style={styles.miniAction}
             >
-              <Text style={[styles.miniActionText, { color: COLORS.red }]}>
+              <Text style={[styles.miniActionText, { color: colors.red }]}>
                 {t(copy.delete)}
               </Text>
             </Pressable>
@@ -206,14 +212,14 @@ export function SettingsAccountsPage({
             value={newSteamLabel}
             onChangeText={setNewSteamLabel}
             placeholder={t(copy.accountLabelHint)}
-            placeholderTextColor={COLORS.textMuted}
+            placeholderTextColor={colors.textMuted}
             style={[styles.input, { flex: 0.9 }]}
           />
           <TextInput
             value={newSteamId64}
             onChangeText={setNewSteamId64}
             placeholder={t(copy.steamIdHint)}
-            placeholderTextColor={COLORS.textMuted}
+            placeholderTextColor={colors.textMuted}
             keyboardType="number-pad"
             style={[styles.input, { flex: 1.4 }]}
           />
@@ -244,7 +250,7 @@ export function SettingsAccountsPage({
           value={steamDtKey}
           onChangeText={setSteamDtKey}
           placeholder="Bearer API Key"
-          placeholderTextColor={COLORS.textMuted}
+          placeholderTextColor={colors.textMuted}
           secureTextEntry
           style={styles.input}
         />
@@ -258,7 +264,7 @@ export function SettingsAccountsPage({
             setCsqaqBinding(null);
           }}
           placeholder="CSQAQ ApiToken"
-          placeholderTextColor={COLORS.textMuted}
+          placeholderTextColor={colors.textMuted}
           accessibilityLabel={t(copy.csqaqToken)}
           autoCapitalize="none"
           autoCorrect={false}
@@ -279,7 +285,7 @@ export function SettingsAccountsPage({
           ]}
         >
           {isBindingCsqaqIp ? (
-            <ActivityIndicator size="small" color={COLORS.textPrimary} />
+            <ActivityIndicator size="small" color={colors.textPrimary} />
           ) : null}
           <Text style={styles.ghostBtnText}>
             {t(isBindingCsqaqIp ? copy.csqaqBindingIp : copy.csqaqBindIp)}

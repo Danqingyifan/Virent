@@ -16,7 +16,8 @@ import { formatCents } from '@/engine/finance';
 import type { TradeOrderGroup } from '@/engine/orderGrouping';
 import { orderMessages as copy } from '@/i18n/messages/orders';
 import { useTranslation } from '@/i18n/useTranslation';
-import { COLORS, RADIUS, SPACING } from '@/theme/tokens';
+import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
+import { RADIUS, SPACING, type ThemeColors } from '@/theme/tokens';
 import type { AssetRecord, TradeOrderRecord } from '@/types/domain';
 
 const FEE_PRESETS = [0, 5, 10, 20] as const;
@@ -48,6 +49,8 @@ export function DateRangeFilterModal({
   onApply,
 }: DateRangeFilterModalProps) {
   const { t } = useTranslation();
+  const { colors } = useTheme();
+  const styles = useThemedStyles(createStyles);
 
   return (
     <Modal
@@ -61,7 +64,7 @@ export function DateRangeFilterModal({
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>{t(copy.dateRangeTitle)}</Text>
             <Pressable hitSlop={8} onPress={onClose}>
-              <Ionicons name="close" size={22} color={COLORS.textSecondary} />
+              <Ionicons name="close" size={22} color={colors.textSecondary} />
             </Pressable>
           </View>
           <View style={styles.presetRow}>
@@ -155,6 +158,8 @@ export function BatchRentalFeeModal({
   onApply,
 }: BatchRentalFeeModalProps) {
   const { t } = useTranslation();
+  const { colors } = useTheme();
+  const styles = useThemedStyles(createStyles);
 
   return (
     <Modal
@@ -170,7 +175,7 @@ export function BatchRentalFeeModal({
               {t(copy.batchFeeModalTitle, selectedCount)}
             </Text>
             <Pressable hitSlop={8} onPress={onClose}>
-              <Ionicons name="close" size={22} color={COLORS.textSecondary} />
+              <Ionicons name="close" size={22} color={colors.textSecondary} />
             </Pressable>
           </View>
           <Text style={styles.subMeta}>
@@ -204,7 +209,7 @@ export function BatchRentalFeeModal({
             onChangeText={onChangeBatchBaseFeePct}
             keyboardType="decimal-pad"
             placeholder="0"
-            placeholderTextColor={COLORS.textMuted}
+            placeholderTextColor={colors.textMuted}
             style={styles.modalInput}
           />
           {selectedC5SubleasedCount > 0 ? (
@@ -216,8 +221,8 @@ export function BatchRentalFeeModal({
                 <Switch
                   value={batchApplyC5Sublease}
                   onValueChange={onChangeBatchApplyC5Sublease}
-                  trackColor={{ false: COLORS.border, true: COLORS.green }}
-                  thumbColor="#FFFFFF"
+                  trackColor={{ false: colors.border, true: colors.green }}
+                  thumbColor={colors.onColorText}
                 />
               </View>
               {batchApplyC5Sublease ? (
@@ -270,6 +275,8 @@ export function BatchOrderDetailModal({
   onEditSubOrder,
 }: BatchOrderDetailModalProps) {
   const { t } = useTranslation();
+  const { colors } = useTheme();
+  const styles = useThemedStyles(createStyles);
 
   return (
     <Modal
@@ -287,7 +294,7 @@ export function BatchOrderDetailModal({
                 : ''}
             </Text>
             <Pressable hitSlop={8} onPress={onClose}>
-              <Ionicons name="close" size={22} color={COLORS.textSecondary} />
+              <Ionicons name="close" size={22} color={colors.textSecondary} />
             </Pressable>
           </View>
           {inspectingBatch ? (
@@ -336,10 +343,10 @@ export function BatchOrderDetailModal({
                         onEditSubOrder(sub);
                       }}
                     >
-                      <Ionicons name="create-outline" size={15} color={COLORS.textSecondary} />
+                      <Ionicons name="create-outline" size={15} color={colors.textSecondary} />
                     </Pressable>
                     {linked ? (
-                      <Ionicons name="chevron-forward" size={16} color={COLORS.textMuted} />
+                      <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
                     ) : null}
                   </Pressable>
                 );
@@ -377,6 +384,8 @@ export function BatchSellFeeModal({
   onApply,
 }: BatchSellFeeModalProps) {
   const { t } = useTranslation();
+  const { colors } = useTheme();
+  const styles = useThemedStyles(createStyles);
 
   return (
     <Modal
@@ -392,7 +401,7 @@ export function BatchSellFeeModal({
               {t(copy.batchSellFeeModalTitle, selectedCount)}
             </Text>
             <Pressable hitSlop={8} onPress={onClose}>
-              <Ionicons name="close" size={22} color={COLORS.textSecondary} />
+              <Ionicons name="close" size={22} color={colors.textSecondary} />
             </Pressable>
           </View>
           <Text style={styles.subMeta}>
@@ -426,7 +435,7 @@ export function BatchSellFeeModal({
             onChangeText={onChangeBatchSellFeePct}
             keyboardType="decimal-pad"
             placeholder="2"
-            placeholderTextColor={COLORS.textMuted}
+            placeholderTextColor={colors.textMuted}
             style={styles.modalInput}
           />
           <View style={styles.previewBox}>
@@ -448,12 +457,13 @@ export function BatchSellFeeModal({
   );
 }
 
-const styles = StyleSheet.create({
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.7)',
-    justifyContent: 'flex-end',
-  },
+const createStyles = (COLORS: ThemeColors) =>
+  StyleSheet.create({
+    modalBackdrop: {
+      flex: 1,
+      backgroundColor: COLORS.overlay,
+      justifyContent: 'flex-end',
+    },
   modalCard: {
     backgroundColor: COLORS.surface,
     borderTopLeftRadius: 20,
@@ -506,6 +516,8 @@ const styles = StyleSheet.create({
   },
   modalCloseBtn: {
     backgroundColor: COLORS.surfaceElevated,
+    borderWidth: 1,
+    borderColor: COLORS.border,
     borderRadius: RADIUS.md,
     paddingVertical: 12,
     alignItems: 'center',
@@ -563,7 +575,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   modalPrimaryBtnText: {
-    color: '#06121E',
+    color: COLORS.accentText,
     fontSize: 13,
     fontWeight: '700',
   },
@@ -593,6 +605,8 @@ const styles = StyleSheet.create({
   },
   previewBox: {
     backgroundColor: COLORS.surfaceSoft,
+    borderWidth: 1,
+    borderColor: COLORS.border,
     borderRadius: RADIUS.sm,
     padding: 10,
     gap: 4,

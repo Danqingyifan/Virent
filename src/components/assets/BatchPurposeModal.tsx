@@ -3,7 +3,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { holdingsMessages as copy } from '@/i18n/messages/holdings';
 import { useTranslation } from '@/i18n/useTranslation';
-import { COLORS, RADIUS, SPACING } from '@/theme/tokens';
+import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
+import { RADIUS, SPACING, type ThemeColors } from '@/theme/tokens';
 import type {
   AssetHoldingPurpose,
   AssetPurposeChoice,
@@ -26,6 +27,8 @@ export function BatchPurposeModal({
   title,
   onSelect,
 }: BatchPurposeModalProps) {
+  const { colors: COLORS } = useTheme();
+  const styles = useThemedStyles(createStyles);
   const { t } = useTranslation();
 
   const modalTitle =
@@ -157,103 +160,112 @@ export function BatchPurposeModal({
   );
 }
 
-const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.72)',
-    justifyContent: 'flex-end',
-  },
-  card: {
-    backgroundColor: COLORS.surface,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    borderTopWidth: 1,
-    borderColor: COLORS.border,
-    paddingTop: 10,
-  },
-  grabber: {
-    alignSelf: 'center',
-    width: 36,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: COLORS.borderActive,
-    marginBottom: 8,
-  },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: SPACING.lg,
-    paddingBottom: SPACING.md,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
-    gap: 10,
-  },
-  title: {
-    flex: 1,
-    color: COLORS.textPrimary,
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  closeBtn: {
-    width: 30,
-    height: 30,
-    borderRadius: RADIUS.pill,
-    backgroundColor: COLORS.surfaceElevated,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  body: {
-    padding: SPACING.lg,
-    paddingBottom: 28,
-    gap: 10,
-  },
-  optionCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    padding: 13,
-    borderRadius: RADIUS.md,
-    backgroundColor: COLORS.bg,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  optionCardActive: {
-    borderColor: COLORS.borderActive,
-    backgroundColor: COLORS.surfaceElevated,
-  },
-  optionCardAmberActive: {
-    borderColor: 'rgba(245, 158, 11, 0.45)',
-    backgroundColor: 'rgba(245, 158, 11, 0.06)',
-  },
-  optionCardDanger: {
-    borderColor: 'rgba(239, 68, 68, 0.28)',
-    backgroundColor: 'rgba(239, 68, 68, 0.05)',
-  },
-  optionCardPressed: {
-    opacity: 0.82,
-  },
-  iconWrap: {
-    width: 36,
-    height: 36,
-    borderRadius: RADIUS.sm,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  textCol: {
-    flex: 1,
-    gap: 2,
-  },
-  optionLabel: {
-    color: COLORS.textPrimary,
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  optionDesc: {
-    color: COLORS.textSecondary,
-    fontSize: 11.5,
-    lineHeight: 16,
-  },
-});
+const createStyles = (COLORS: ThemeColors, isDark: boolean) =>
+  StyleSheet.create({
+    backdrop: {
+      flex: 1,
+      backgroundColor: COLORS.overlay,
+      justifyContent: 'flex-end',
+    },
+    card: {
+      backgroundColor: COLORS.surface,
+      borderTopLeftRadius: 24,
+      borderTopRightRadius: 24,
+      borderTopWidth: 1,
+      borderColor: COLORS.border,
+      paddingTop: 10,
+    },
+    grabber: {
+      alignSelf: 'center',
+      width: 36,
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: COLORS.borderActive,
+      marginBottom: 8,
+    },
+    header: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      paddingHorizontal: SPACING.lg,
+      paddingBottom: SPACING.md,
+      borderBottomWidth: 1,
+      borderBottomColor: COLORS.border,
+      gap: 10,
+    },
+    title: {
+      flex: 1,
+      color: COLORS.textPrimary,
+      fontSize: 16,
+      fontWeight: '700',
+    },
+    closeBtn: {
+      width: 30,
+      height: 30,
+      borderRadius: RADIUS.pill,
+      backgroundColor: COLORS.surfaceElevated,
+      borderWidth: 1,
+      borderColor: COLORS.border,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    body: {
+      padding: SPACING.lg,
+      paddingBottom: 28,
+      gap: 10,
+    },
+    optionCard: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      padding: 13,
+      borderRadius: RADIUS.md,
+      backgroundColor: COLORS.bg,
+      borderWidth: 1,
+      borderColor: COLORS.border,
+    },
+    optionCardActive: {
+      borderColor: COLORS.borderActive,
+      backgroundColor: COLORS.surfaceElevated,
+    },
+    optionCardAmberActive: {
+      borderColor: isDark
+        ? 'rgba(245, 158, 11, 0.45)'
+        : 'rgba(217, 119, 6, 0.40)',
+      backgroundColor: isDark
+        ? 'rgba(245, 158, 11, 0.08)'
+        : 'rgba(217, 119, 6, 0.06)',
+    },
+    optionCardDanger: {
+      borderColor: isDark
+        ? 'rgba(239, 68, 68, 0.28)'
+        : 'rgba(220, 38, 38, 0.25)',
+      backgroundColor: isDark
+        ? 'rgba(239, 68, 68, 0.05)'
+        : 'rgba(220, 38, 38, 0.05)',
+    },
+    optionCardPressed: {
+      opacity: 0.82,
+    },
+    iconWrap: {
+      width: 36,
+      height: 36,
+      borderRadius: RADIUS.sm,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    textCol: {
+      flex: 1,
+      gap: 2,
+    },
+    optionLabel: {
+      color: COLORS.textPrimary,
+      fontSize: 14,
+      fontWeight: '700',
+    },
+    optionDesc: {
+      color: COLORS.textSecondary,
+      fontSize: 11.5,
+      lineHeight: 16,
+    },
+  });

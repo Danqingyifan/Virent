@@ -1,7 +1,8 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
-import { COLORS } from '@/theme/tokens';
+import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
+import type { ThemeColors } from '@/theme/tokens';
 
 interface PositionDonutRingProps {
   /** 0..1 progress fraction */
@@ -16,9 +17,12 @@ export function PositionDonutRing({
   ratio,
   primaryText,
   secondaryText,
-  accentColor = COLORS.green,
+  accentColor,
   size = 104,
 }: PositionDonutRingProps) {
+  const { colors: COLORS } = useTheme();
+  const styles = useThemedStyles(createStyles);
+  const resolvedAccentColor = accentColor ?? COLORS.green;
   const strokeWidth = 5;
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
@@ -34,7 +38,7 @@ export function PositionDonutRing({
           cx={size / 2}
           cy={size / 2}
           r={radius}
-          stroke="rgba(255, 255, 255, 0.08)"
+          stroke={COLORS.chartGrid}
           strokeWidth={strokeWidth}
           fill="none"
         />
@@ -43,7 +47,7 @@ export function PositionDonutRing({
             cx={size / 2}
             cy={size / 2}
             r={radius}
-            stroke={accentColor}
+            stroke={resolvedAccentColor}
             strokeWidth={strokeWidth}
             strokeDasharray={`${circumference} ${circumference}`}
             strokeDashoffset={strokeDashoffset}
@@ -65,29 +69,30 @@ export function PositionDonutRing({
   );
 }
 
-const styles = StyleSheet.create({
-  wrap: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-  },
-  center: {
-    position: 'absolute',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 10,
-    gap: 2,
-  },
-  primary: {
-    color: COLORS.textPrimary,
-    fontSize: 12.5,
-    fontWeight: '700',
-    fontVariant: ['tabular-nums'],
-  },
-  secondary: {
-    color: COLORS.textMuted,
-    fontSize: 11,
-    fontWeight: '600',
-    fontVariant: ['tabular-nums'],
-  },
-});
+const createStyles = (COLORS: ThemeColors) =>
+  StyleSheet.create({
+    wrap: {
+      alignItems: 'center',
+      justifyContent: 'center',
+      flexShrink: 0,
+    },
+    center: {
+      position: 'absolute',
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingHorizontal: 10,
+      gap: 2,
+    },
+    primary: {
+      color: COLORS.textPrimary,
+      fontSize: 12.5,
+      fontWeight: '700',
+      fontVariant: ['tabular-nums'],
+    },
+    secondary: {
+      color: COLORS.textMuted,
+      fontSize: 11,
+      fontWeight: '600',
+      fontVariant: ['tabular-nums'],
+    },
+  });

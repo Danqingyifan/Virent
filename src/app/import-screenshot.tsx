@@ -60,7 +60,13 @@ import {
   OcrCatalogPickerModal,
 } from '@/components/ocr/OcrAssetPickerModal';
 import { VlmConfigPanel } from '@/components/ocr/VlmConfigPanel';
-import { COLORS, PLATFORM_META, RADIUS, SPACING } from '@/theme/tokens';
+import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
+import {
+  PLATFORM_META,
+  RADIUS,
+  SPACING,
+  type ThemeColors,
+} from '@/theme/tokens';
 import { screenshotMessages as copy } from '@/i18n/messages/screenshot';
 import { useTranslation } from '@/i18n/useTranslation';
 import { localizeErrorMessage } from '@/i18n/storedText';
@@ -156,6 +162,8 @@ function loadSavedVlmConfig(): VlmConfig {
 
 export default function ImportScreenshotScreen() {
   const { language, t } = useTranslation();
+  const { colors: COLORS } = useTheme();
+  const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const {
     assets,
@@ -972,9 +980,9 @@ export default function ImportScreenshotScreen() {
               onPress={() => void handlePickAndRecognize()}
             >
               {isRecognizing ? (
-                <ActivityIndicator size="small" color="#06121E" />
+                <ActivityIndicator size="small" color={COLORS.accentText} />
               ) : (
-                <Ionicons name="images-outline" size={18} color="#06121E" />
+                <Ionicons name="images-outline" size={18} color={COLORS.accentText} />
               )}
               <Text style={styles.primaryBtnText}>
                 {isRecognizing ? t(copy.scanning) : t(copy.chooseImages)}
@@ -1784,7 +1792,8 @@ export default function ImportScreenshotScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (COLORS: ThemeColors, isDark: boolean) =>
+  StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.bg },
   scroll: { flex: 1 },
   scrollContent: { padding: SPACING.md, gap: SPACING.md, paddingBottom: 40 },
@@ -1833,7 +1842,7 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.sm,
   },
   enginePillActive: {
-    backgroundColor: COLORS.surfaceElevated,
+    backgroundColor: isDark ? COLORS.surfaceElevated : COLORS.surface,
     borderWidth: 1,
     borderColor: COLORS.borderActive,
   },
@@ -1877,7 +1886,7 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
   },
   chipActive: {
-    backgroundColor: 'rgba(56, 189, 248, 0.16)',
+    backgroundColor: COLORS.accentSoft,
     borderColor: COLORS.accent,
   },
   chipText: { color: COLORS.textSecondary, fontSize: 12, fontWeight: '600' },
@@ -1898,7 +1907,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 12,
   },
-  primaryBtnText: { color: '#06121E', fontSize: 14, fontWeight: '700' },
+  primaryBtnText: { color: COLORS.accentText, fontSize: 14, fontWeight: '700' },
   cancelScanBtn: {
     paddingHorizontal: 14,
     paddingVertical: 12,
@@ -1988,7 +1997,7 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
   },
   inlineTagActive: {
-    backgroundColor: 'rgba(56, 189, 248, 0.14)',
+    backgroundColor: COLORS.accentSoft,
     borderColor: COLORS.accent,
   },
   inlineTagText: {
@@ -2025,13 +2034,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 6,
     borderRadius: RADIUS.sm,
-    backgroundColor: 'rgba(34, 197, 94, 0.10)',
+    backgroundColor: COLORS.greenSoft,
     borderWidth: 1,
-    borderColor: 'rgba(34, 197, 94, 0.30)',
+    borderColor: isDark
+      ? 'rgba(16, 185, 129, 0.30)'
+      : 'rgba(5, 150, 105, 0.28)',
   },
   matchBtnWarn: {
-    backgroundColor: 'rgba(245, 158, 11, 0.12)',
-    borderColor: 'rgba(245, 158, 11, 0.35)',
+    backgroundColor: COLORS.amberSoft,
+    borderColor: isDark
+      ? 'rgba(245, 158, 11, 0.35)'
+      : 'rgba(217, 119, 6, 0.32)',
   },
   matchBtnText: { fontSize: 11, fontWeight: '600', flex: 1 },
   draftInputsRow: { flexDirection: 'row', gap: 8 },
@@ -2067,7 +2080,11 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     alignItems: 'center',
   },
-  commitBtnText: { color: '#052E16', fontSize: 14, fontWeight: '700' },
+  commitBtnText: {
+    color: isDark ? '#052E16' : COLORS.onColorText,
+    fontSize: 14,
+    fontWeight: '700',
+  },
   previewBackdrop: {
     flex: 1,
     backgroundColor: 'rgba(0, 0, 0, 0.94)',

@@ -1,7 +1,8 @@
 import { StyleSheet } from 'react-native';
 import type { Message } from '@/i18n/language';
 import { rentalMessages as copy } from '@/i18n/messages/rental';
-import { COLORS, RADIUS, SPACING } from '@/theme/tokens';
+import { useThemedStyles } from '@/theme/ThemeProvider';
+import { RADIUS, SPACING, type ThemeColors } from '@/theme/tokens';
 
 export type ManualOrderKind = 'RENTAL' | 'BUY' | 'SELL';
 
@@ -48,12 +49,13 @@ export const QUICK_DAYS = ['8', '10', '30'] as const;
 export const FEE_RATE_PRESETS = ['0', '5', '10', '15', '20'] as const;
 export const SUBLEASE_REWARD_PRESETS = ['0', '5', '10'] as const;
 
-export const manualOrderStyles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.72)',
-    justifyContent: 'flex-end',
-  },
+export const createManualOrderStyles = (COLORS: ThemeColors, isDark: boolean) =>
+  StyleSheet.create({
+    backdrop: {
+      flex: 1,
+      backgroundColor: COLORS.overlay,
+      justifyContent: 'flex-end',
+    },
   card: {
     backgroundColor: COLORS.surface,
     borderTopLeftRadius: 24,
@@ -121,7 +123,7 @@ export const manualOrderStyles = StyleSheet.create({
     color: COLORS.textMuted,
   },
   kindTabTextActive: {
-    color: COLORS.bg,
+    color: COLORS.accentText,
     fontWeight: '700',
   },
   scrollArea: {
@@ -222,7 +224,7 @@ export const manualOrderStyles = StyleSheet.create({
     fontWeight: '600',
   },
   chipTextActive: {
-    color: COLORS.bg,
+    color: COLORS.accentText,
     fontWeight: '700',
   },
   twoCol: {
@@ -248,7 +250,7 @@ export const manualOrderStyles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   miniChipTextActive: {
-    color: COLORS.bg,
+    color: COLORS.accentText,
     fontWeight: '700',
   },
   helperText: {
@@ -316,7 +318,7 @@ export const manualOrderStyles = StyleSheet.create({
     alignItems: 'center',
   },
   saveText: {
-    color: COLORS.bg,
+    color: COLORS.accentText,
     fontWeight: '700',
     fontSize: 14,
   },
@@ -342,7 +344,7 @@ export const manualOrderStyles = StyleSheet.create({
     marginTop: 12,
     padding: 12,
     borderRadius: RADIUS.md,
-    backgroundColor: COLORS.bg,
+    backgroundColor: isDark ? COLORS.bg : COLORS.surfaceSoft,
     borderWidth: 1,
     borderColor: COLORS.border,
     gap: 10,
@@ -370,4 +372,8 @@ export const manualOrderStyles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: COLORS.border,
   },
-});
+  });
+
+export function useManualOrderStyles() {
+  return useThemedStyles(createManualOrderStyles);
+}

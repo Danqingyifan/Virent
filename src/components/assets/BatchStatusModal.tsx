@@ -11,7 +11,8 @@ import {
 } from 'react-native';
 import { holdingsMessages as copy } from '@/i18n/messages/holdings';
 import { useTranslation } from '@/i18n/useTranslation';
-import { COLORS, RADIUS, SPACING } from '@/theme/tokens';
+import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
+import { RADIUS, SPACING, type ThemeColors } from '@/theme/tokens';
 
 export type BatchAssetStatusChoice = 'IN_INVENTORY' | 'LISTED' | 'COOLDOWN';
 
@@ -36,6 +37,8 @@ export function BatchStatusModal({
   onChangeCooldownDays,
   onApply,
 }: BatchStatusModalProps) {
+  const { colors: COLORS } = useTheme();
+  const styles = useThemedStyles(createStyles);
   const { t } = useTranslation();
 
   return (
@@ -113,119 +116,120 @@ export function BatchStatusModal({
   );
 }
 
-const styles = StyleSheet.create({
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.68)',
-    justifyContent: 'flex-end',
-  },
-  modalCard: {
-    backgroundColor: COLORS.surface,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    maxHeight: '88%',
-    borderTopWidth: 1,
-    borderColor: COLORS.border,
-    paddingTop: 10,
-  },
-  grabber: {
-    alignSelf: 'center',
-    width: 36,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: COLORS.borderActive,
-    marginBottom: 8,
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: SPACING.lg,
-    paddingBottom: SPACING.md,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
-    gap: 10,
-  },
-  modalTitle: {
-    flex: 1,
-    color: COLORS.textPrimary,
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  closeBtn: {
-    width: 30,
-    height: 30,
-    borderRadius: RADIUS.pill,
-    backgroundColor: COLORS.surfaceElevated,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  batchModalBody: {
-    padding: SPACING.lg,
-    paddingBottom: 28,
-    gap: 12,
-  },
-  batchModalHint: {
-    color: COLORS.textSecondary,
-    fontSize: 12,
-    lineHeight: 17,
-  },
-  batchStatusRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  batchStatusChip: {
-    flex: 1,
-    paddingVertical: 10,
-    borderRadius: RADIUS.sm,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surfaceSoft,
-    alignItems: 'center',
-  },
-  batchStatusChipActive: {
-    borderColor: COLORS.accent,
-    backgroundColor: COLORS.accentSoft,
-  },
-  batchStatusChipText: {
-    color: COLORS.textSecondary,
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  batchStatusChipTextActive: {
-    color: COLORS.accent,
-  },
-  batchCooldownRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
-  },
-  batchCooldownInput: {
-    width: 90,
-    backgroundColor: COLORS.bg,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: RADIUS.sm,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    color: COLORS.textPrimary,
-    fontSize: 13,
-    textAlign: 'right',
-    fontVariant: ['tabular-nums'],
-  },
-  batchPrimaryBtn: {
-    backgroundColor: COLORS.accent,
-    borderRadius: RADIUS.sm,
-    paddingVertical: 12,
-    alignItems: 'center',
-    marginTop: 4,
-  },
-  batchPrimaryBtnText: {
-    color: '#06121E',
-    fontSize: 13,
-    fontWeight: '700',
-  },
-});
+const createStyles = (COLORS: ThemeColors) =>
+  StyleSheet.create({
+    modalBackdrop: {
+      flex: 1,
+      backgroundColor: COLORS.overlay,
+      justifyContent: 'flex-end',
+    },
+    modalCard: {
+      backgroundColor: COLORS.surface,
+      borderTopLeftRadius: 24,
+      borderTopRightRadius: 24,
+      maxHeight: '88%',
+      borderTopWidth: 1,
+      borderColor: COLORS.border,
+      paddingTop: 10,
+    },
+    grabber: {
+      alignSelf: 'center',
+      width: 36,
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: COLORS.borderActive,
+      marginBottom: 8,
+    },
+    modalHeader: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      paddingHorizontal: SPACING.lg,
+      paddingBottom: SPACING.md,
+      borderBottomWidth: 1,
+      borderBottomColor: COLORS.border,
+      gap: 10,
+    },
+    modalTitle: {
+      flex: 1,
+      color: COLORS.textPrimary,
+      fontSize: 16,
+      fontWeight: '700',
+    },
+    closeBtn: {
+      width: 30,
+      height: 30,
+      borderRadius: RADIUS.pill,
+      backgroundColor: COLORS.surfaceElevated,
+      borderWidth: 1,
+      borderColor: COLORS.border,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    batchModalBody: {
+      padding: SPACING.lg,
+      paddingBottom: 28,
+      gap: 12,
+    },
+    batchModalHint: {
+      color: COLORS.textSecondary,
+      fontSize: 12,
+      lineHeight: 17,
+    },
+    batchStatusRow: {
+      flexDirection: 'row',
+      gap: 8,
+    },
+    batchStatusChip: {
+      flex: 1,
+      paddingVertical: 10,
+      borderRadius: RADIUS.sm,
+      borderWidth: 1,
+      borderColor: COLORS.border,
+      backgroundColor: COLORS.surfaceSoft,
+      alignItems: 'center',
+    },
+    batchStatusChipActive: {
+      borderColor: COLORS.accent,
+      backgroundColor: COLORS.accentSoft,
+    },
+    batchStatusChipText: {
+      color: COLORS.textSecondary,
+      fontSize: 12,
+      fontWeight: '600',
+    },
+    batchStatusChipTextActive: {
+      color: COLORS.accent,
+    },
+    batchCooldownRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 10,
+    },
+    batchCooldownInput: {
+      width: 90,
+      backgroundColor: COLORS.bg,
+      borderWidth: 1,
+      borderColor: COLORS.border,
+      borderRadius: RADIUS.sm,
+      paddingHorizontal: 10,
+      paddingVertical: 8,
+      color: COLORS.textPrimary,
+      fontSize: 13,
+      textAlign: 'right',
+      fontVariant: ['tabular-nums'],
+    },
+    batchPrimaryBtn: {
+      backgroundColor: COLORS.accent,
+      borderRadius: RADIUS.sm,
+      paddingVertical: 12,
+      alignItems: 'center',
+      marginTop: 4,
+    },
+    batchPrimaryBtnText: {
+      color: COLORS.accentText,
+      fontSize: 13,
+      fontWeight: '700',
+    },
+  });

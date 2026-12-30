@@ -13,7 +13,8 @@ import { ItemThumbnail } from '@/components/ItemThumbnail';
 import { formatCents } from '@/engine/finance';
 import { detailMessages as copy } from '@/i18n/messages/detail';
 import { useTranslation } from '@/i18n/useTranslation';
-import { COLORS, RADIUS, SPACING } from '@/theme/tokens';
+import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
+import { RADIUS, SPACING, type ThemeColors } from '@/theme/tokens';
 import type { AssetRecord, ItemDictionaryRecord } from '@/types/domain';
 
 export interface StickerGroupOption {
@@ -52,6 +53,8 @@ export function AttachStickerModal({
   stickerSelection,
   onConfirmBind,
 }: AttachStickerModalProps) {
+  const { colors: COLORS } = useTheme();
+  const styles = useThemedStyles(createStyles);
   const { t } = useTranslation();
 
   return (
@@ -207,154 +210,157 @@ export function AttachStickerModal({
   );
 }
 
-const styles = StyleSheet.create({
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.7)',
-    justifyContent: 'flex-end',
-  },
-  modalCard: {
-    backgroundColor: COLORS.surface,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    padding: SPACING.lg,
-    gap: SPACING.sm,
-    borderTopWidth: 1,
-    borderColor: COLORS.border,
-  },
-  modalTitle: {
-    color: COLORS.textPrimary,
-    fontSize: 16,
-    fontWeight: '700',
-    marginBottom: 4,
-  },
-  timelineTitle: {
-    color: COLORS.textPrimary,
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  timelineSub: {
-    color: COLORS.textMuted,
-    fontSize: 11,
-    marginTop: 2,
-  },
-  input: {
-    backgroundColor: COLORS.surfaceSoft,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: RADIUS.sm,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    color: COLORS.textPrimary,
-    fontSize: 14,
-  },
-  chipRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: RADIUS.sm,
-    backgroundColor: COLORS.surfaceSoft,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  chipActive: {
-    borderColor: COLORS.accent,
-    backgroundColor: COLORS.accentSoft,
-  },
-  chipText: {
-    color: COLORS.textSecondary,
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  chipTextActive: {
-    color: COLORS.accent,
-  },
-  modalActions: {
-    flexDirection: 'row',
-    gap: SPACING.md,
-    marginTop: SPACING.md,
-  },
-  cancelBtn: {
-    flex: 1,
-    paddingVertical: 12,
-    borderRadius: RADIUS.md,
-    backgroundColor: COLORS.surfaceSoft,
-    alignItems: 'center',
-  },
-  cancelBtnText: {
-    color: COLORS.textSecondary,
-    fontWeight: '600',
-  },
-  saveBtn: {
-    flex: 1,
-    paddingVertical: 12,
-    borderRadius: RADIUS.md,
-    backgroundColor: COLORS.accent,
-    alignItems: 'center',
-  },
-  saveBtnText: {
-    color: '#06121E',
-    fontWeight: '700',
-  },
-  stickerEmptyText: {
-    color: COLORS.textMuted,
-    fontSize: 12,
-    textAlign: 'center',
-    paddingVertical: SPACING.lg,
-  },
-  stickerOptionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SPACING.sm,
-    paddingVertical: 10,
-    paddingHorizontal: 10,
-    borderRadius: RADIUS.sm,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surfaceSoft,
-    marginBottom: 8,
-  },
-  stickerOptionRowActive: {
-    borderColor: COLORS.accent,
-    backgroundColor: COLORS.accentSoft,
-  },
-  stepperRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  stepperBtn: {
-    width: 26,
-    height: 26,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  stepperBtnText: {
-    color: COLORS.textPrimary,
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  stepperVal: {
-    color: COLORS.textPrimary,
-    fontSize: 13,
-    fontWeight: '700',
-    minWidth: 16,
-    textAlign: 'center',
-    fontVariant: ['tabular-nums'],
-  },
-  stickerSummaryText: {
-    color: COLORS.textSecondary,
-    fontSize: 12,
-    fontWeight: '600',
-    textAlign: 'right',
-    fontVariant: ['tabular-nums'],
-  },
-});
+const createStyles = (COLORS: ThemeColors) =>
+  StyleSheet.create({
+    modalBackdrop: {
+      flex: 1,
+      backgroundColor: COLORS.overlay,
+      justifyContent: 'flex-end',
+    },
+    modalCard: {
+      backgroundColor: COLORS.surface,
+      borderTopLeftRadius: 20,
+      borderTopRightRadius: 20,
+      padding: SPACING.lg,
+      gap: SPACING.sm,
+      borderTopWidth: 1,
+      borderColor: COLORS.border,
+    },
+    modalTitle: {
+      color: COLORS.textPrimary,
+      fontSize: 16,
+      fontWeight: '700',
+      marginBottom: 4,
+    },
+    timelineTitle: {
+      color: COLORS.textPrimary,
+      fontSize: 13,
+      fontWeight: '600',
+    },
+    timelineSub: {
+      color: COLORS.textMuted,
+      fontSize: 11,
+      marginTop: 2,
+    },
+    input: {
+      backgroundColor: COLORS.surfaceSoft,
+      borderWidth: 1,
+      borderColor: COLORS.border,
+      borderRadius: RADIUS.sm,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      color: COLORS.textPrimary,
+      fontSize: 14,
+    },
+    chipRow: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 8,
+    },
+    chip: {
+      paddingHorizontal: 12,
+      paddingVertical: 6,
+      borderRadius: RADIUS.sm,
+      backgroundColor: COLORS.surfaceSoft,
+      borderWidth: 1,
+      borderColor: COLORS.border,
+    },
+    chipActive: {
+      borderColor: COLORS.accent,
+      backgroundColor: COLORS.accentSoft,
+    },
+    chipText: {
+      color: COLORS.textSecondary,
+      fontSize: 12,
+      fontWeight: '600',
+    },
+    chipTextActive: {
+      color: COLORS.accent,
+    },
+    modalActions: {
+      flexDirection: 'row',
+      gap: SPACING.md,
+      marginTop: SPACING.md,
+    },
+    cancelBtn: {
+      flex: 1,
+      paddingVertical: 12,
+      borderRadius: RADIUS.md,
+      backgroundColor: COLORS.surfaceElevated,
+      borderWidth: 1,
+      borderColor: COLORS.border,
+      alignItems: 'center',
+    },
+    cancelBtnText: {
+      color: COLORS.textSecondary,
+      fontWeight: '600',
+    },
+    saveBtn: {
+      flex: 1,
+      paddingVertical: 12,
+      borderRadius: RADIUS.md,
+      backgroundColor: COLORS.accent,
+      alignItems: 'center',
+    },
+    saveBtnText: {
+      color: COLORS.accentText,
+      fontWeight: '700',
+    },
+    stickerEmptyText: {
+      color: COLORS.textMuted,
+      fontSize: 12,
+      textAlign: 'center',
+      paddingVertical: SPACING.lg,
+    },
+    stickerOptionRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: SPACING.sm,
+      paddingVertical: 10,
+      paddingHorizontal: 10,
+      borderRadius: RADIUS.sm,
+      borderWidth: 1,
+      borderColor: COLORS.border,
+      backgroundColor: COLORS.surfaceSoft,
+      marginBottom: 8,
+    },
+    stickerOptionRowActive: {
+      borderColor: COLORS.accent,
+      backgroundColor: COLORS.accentSoft,
+    },
+    stepperRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+    },
+    stepperBtn: {
+      width: 26,
+      height: 26,
+      borderRadius: 6,
+      borderWidth: 1,
+      borderColor: COLORS.border,
+      backgroundColor: COLORS.surface,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    stepperBtnText: {
+      color: COLORS.textPrimary,
+      fontSize: 14,
+      fontWeight: '700',
+    },
+    stepperVal: {
+      color: COLORS.textPrimary,
+      fontSize: 13,
+      fontWeight: '700',
+      minWidth: 16,
+      textAlign: 'center',
+      fontVariant: ['tabular-nums'],
+    },
+    stickerSummaryText: {
+      color: COLORS.textSecondary,
+      fontSize: 12,
+      fontWeight: '600',
+      textAlign: 'right',
+      fontVariant: ['tabular-nums'],
+    },
+  });

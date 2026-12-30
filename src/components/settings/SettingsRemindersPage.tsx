@@ -1,11 +1,11 @@
 import React from 'react';
 import { Alert, Pressable, Switch, Text, View } from 'react-native';
 import { useShallow } from 'zustand/react/shallow';
-import { settingsStyles as styles } from '@/components/settings/settingsShared';
+import { useSettingsStyles } from '@/components/settings/settingsShared';
 import { settingsMessages as copy } from '@/i18n/messages/settings';
 import { useTranslation } from '@/i18n/useTranslation';
 import { usePortfolioStore } from '@/stores/usePortfolioStore';
-import { COLORS } from '@/theme/tokens';
+import { useTheme } from '@/theme/ThemeProvider';
 import {
   type LocalReminderConfig,
   requestAndEnableLocalReminders,
@@ -26,6 +26,8 @@ export function SettingsRemindersPage({
   onReminderConfigChange,
 }: SettingsRemindersPageProps) {
   const { language, t } = useTranslation();
+  const { colors, isDark } = useTheme();
+  const styles = useSettingsStyles();
   const { assets, rentalsByAsset, dictionaryMap } = usePortfolioStore(
     useShallow((s) => ({
       assets: s.assets,
@@ -110,8 +112,11 @@ export function SettingsRemindersPage({
           <Switch
             value={reminderConfig.enabled}
             onValueChange={(v) => void handleToggleReminders(v)}
-            trackColor={{ false: COLORS.border, true: COLORS.green }}
-            thumbColor="#FFFFFF"
+            trackColor={{
+              false: isDark ? colors.border : colors.borderActive,
+              true: colors.green,
+            }}
+            thumbColor={colors.onColorText}
           />
         </View>
         <Text style={styles.fieldLabel}>{t(copy.reminderTime)}</Text>

@@ -24,12 +24,13 @@ import {
 } from '@/components/sync/SyncModals';
 import { TradingPlatformCode } from '@/types/domain';
 import { formatCents, yuanToCents } from '@/engine/finance';
+import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
 import {
-  COLORS,
   formatShortDate,
   PLATFORM_META,
   RADIUS,
   SPACING,
+  type ThemeColors,
 } from '@/theme/tokens';
 import { syncMessages as copy } from '@/i18n/messages/sync';
 import { localizeAccountLabel, localizeErrorMessage } from '@/i18n/storedText';
@@ -39,6 +40,8 @@ const TRADING_PLATFORMS: TradingPlatformCode[] = ['BUFF', 'UUYP', 'C5', 'ECO'];
 
 export default function SyncScreen() {
   const { language, t } = useTranslation();
+  const { colors: COLORS } = useTheme();
+  const styles = useThemedStyles(createStyles);
   const {
     dictionaryMap,
     rentalsByAsset,
@@ -990,7 +993,7 @@ export default function SyncScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (COLORS: ThemeColors) => StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.bg },
   scroll: { flex: 1 },
   content: { padding: SPACING.lg, gap: SPACING.md, paddingBottom: 40 },
@@ -1150,7 +1153,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.accent,
   },
   solidPillText: {
-    color: '#09090B',
+    color: COLORS.accentText,
     fontSize: 12,
     fontWeight: '700',
   },

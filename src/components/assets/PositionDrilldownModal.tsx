@@ -15,13 +15,13 @@ import { formatCents, formatPercent } from '@/engine/finance';
 import { itemDisplayName } from '@/i18n/itemName';
 import { holdingsMessages as copy } from '@/i18n/messages/holdings';
 import { useTranslation } from '@/i18n/useTranslation';
+import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
 import {
-  COLORS,
   formatShortDate,
   PLATFORM_META,
   RADIUS,
   SPACING,
-  STATUS_META,
+  type ThemeColors,
 } from '@/theme/tokens';
 import {
   type AssetComputedMetrics,
@@ -48,6 +48,8 @@ export function PositionDrilldownModal({
   onOpenAsset,
   onRemoveAsset,
 }: PositionDrilldownModalProps) {
+  const { colors: COLORS, statusMeta } = useTheme();
+  const styles = useThemedStyles(createStyles);
   const { language, t } = useTranslation();
 
   return (
@@ -147,16 +149,16 @@ export function PositionDrilldownModal({
                   <View
                     style={[
                       styles.statusMixChip,
-                      { backgroundColor: STATUS_META.RENTING.bg },
+                      { backgroundColor: statusMeta.RENTING.bg },
                     ]}
                   >
                     <Text
                       style={[
                         styles.statusMixText,
-                        { color: STATUS_META.RENTING.color },
+                        { color: statusMeta.RENTING.color },
                       ]}
                     >
-                      {t(STATUS_META.RENTING.label)} {inspectingStack.rentingCount}
+                      {t(statusMeta.RENTING.label)} {inspectingStack.rentingCount}
                     </Text>
                   </View>
                 ) : null}
@@ -164,16 +166,16 @@ export function PositionDrilldownModal({
                   <View
                     style={[
                       styles.statusMixChip,
-                      { backgroundColor: STATUS_META.COOLDOWN.bg },
+                      { backgroundColor: statusMeta.COOLDOWN.bg },
                     ]}
                   >
                     <Text
                       style={[
                         styles.statusMixText,
-                        { color: STATUS_META.COOLDOWN.color },
+                        { color: statusMeta.COOLDOWN.color },
                       ]}
                     >
-                      {t(STATUS_META.COOLDOWN.label)} {inspectingStack.cooldownCount}
+                      {t(statusMeta.COOLDOWN.label)} {inspectingStack.cooldownCount}
                     </Text>
                   </View>
                 ) : null}
@@ -181,16 +183,16 @@ export function PositionDrilldownModal({
                   <View
                     style={[
                       styles.statusMixChip,
-                      { backgroundColor: STATUS_META.IN_INVENTORY.bg },
+                      { backgroundColor: statusMeta.IN_INVENTORY.bg },
                     ]}
                   >
                     <Text
                       style={[
                         styles.statusMixText,
-                        { color: STATUS_META.IN_INVENTORY.color },
+                        { color: statusMeta.IN_INVENTORY.color },
                       ]}
                     >
-                      {t(STATUS_META.IN_INVENTORY.label)}{' '}
+                      {t(statusMeta.IN_INVENTORY.label)}{' '}
                       {inspectingStack.availableCount}
                     </Text>
                   </View>
@@ -199,16 +201,16 @@ export function PositionDrilldownModal({
                   <View
                     style={[
                       styles.statusMixChip,
-                      { backgroundColor: STATUS_META.SETTLED.bg },
+                      { backgroundColor: statusMeta.SETTLED.bg },
                     ]}
                   >
                     <Text
                       style={[
                         styles.statusMixText,
-                        { color: STATUS_META.SETTLED.color },
+                        { color: statusMeta.SETTLED.color },
                       ]}
                     >
-                      {t(STATUS_META.SETTLED.label)} {inspectingStack.settledCount}
+                      {t(statusMeta.SETTLED.label)} {inspectingStack.settledCount}
                     </Text>
                   </View>
                 ) : null}
@@ -246,7 +248,7 @@ export function PositionDrilldownModal({
               <View style={styles.lotGrid}>
                 {inspectingStack.items.map((it, idx) => {
                   const lotMetrics = metricsByAssetId?.[it.id];
-                  const statusMeta = STATUS_META[it.status];
+                  const lotStatusMeta = statusMeta[it.status];
                   const stickers = parseAttachedStickers(it.stickersJson);
                   const stickerCostCents = stickers.reduce(
                     (sum, s) => sum + Math.max(0, s.costCents),
@@ -281,17 +283,17 @@ export function PositionDrilldownModal({
                         <View
                           style={[
                             styles.lotStatusPill,
-                            { backgroundColor: statusMeta.bg },
+                            { backgroundColor: lotStatusMeta.bg },
                           ]}
                         >
                           <Text
                             style={[
                               styles.lotStatusText,
-                              { color: statusMeta.color },
+                              { color: lotStatusMeta.color },
                             ]}
                             numberOfLines={1}
                           >
-                            {t(statusMeta.label)}
+                            {t(lotStatusMeta.label)}
                           </Text>
                         </View>
                         <View style={styles.lotSeedPill}>
@@ -446,305 +448,312 @@ export function PositionDrilldownModal({
   );
 }
 
-const styles = StyleSheet.create({
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.72)',
-    justifyContent: 'flex-end',
-  },
-  modalCard: {
-    backgroundColor: COLORS.surface,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    maxHeight: '90%',
-    borderTopWidth: 1,
-    borderColor: COLORS.border,
-    paddingTop: 10,
-  },
-  grabber: {
-    alignSelf: 'center',
-    width: 36,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: COLORS.borderActive,
-    marginBottom: 8,
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: SPACING.lg,
-    paddingBottom: SPACING.md,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
-    gap: 10,
-  },
-  modalTitle: {
-    flex: 1,
-    color: COLORS.textPrimary,
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  closeBtn: {
-    width: 30,
-    height: 30,
-    borderRadius: RADIUS.pill,
-    backgroundColor: COLORS.surfaceElevated,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  stackModalBody: {
-    paddingHorizontal: SPACING.lg,
-    paddingTop: SPACING.md,
-    paddingBottom: 28,
-    gap: SPACING.md,
-  },
-  kpiGrid: {
-    gap: SPACING.sm,
-  },
-  kpiRow: {
-    flexDirection: 'row',
-    gap: SPACING.sm,
-  },
-  kpiBox: {
-    flex: 1,
-    backgroundColor: COLORS.bg,
-    borderRadius: RADIUS.md,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    paddingHorizontal: 11,
-    paddingVertical: 9,
-    gap: 2,
-  },
-  kpiLabel: {
-    color: COLORS.textMuted,
-    fontSize: 10.5,
-  },
-  kpiValue: {
-    color: COLORS.textPrimary,
-    fontSize: 15,
-    fontWeight: '700',
-    fontVariant: ['tabular-nums'],
-  },
-  kpiSub: {
-    color: COLORS.textSecondary,
-    fontSize: 10.5,
-    fontVariant: ['tabular-nums'],
-  },
-  statusMixRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  statusMixLabel: {
-    color: COLORS.textMuted,
-    fontSize: 11,
-    marginRight: 2,
-  },
-  statusMixChip: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-  },
-  statusMixText: {
-    fontSize: 10.5,
-    fontWeight: '600',
-    fontVariant: ['tabular-nums'],
-  },
-  historicalBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    borderRadius: RADIUS.sm,
-    backgroundColor: COLORS.bg,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  historicalBannerText: {
-    flex: 1,
-    color: COLORS.textSecondary,
-    fontSize: 11,
-    fontVariant: ['tabular-nums'],
-  },
-  lotSectionTitle: {
-    color: COLORS.textMuted,
-    fontSize: 11,
-    fontWeight: '600',
-    letterSpacing: 0.2,
-  },
-  lotGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    rowGap: 10,
-  },
-  lotCard: {
-    width: '48.6%',
-    backgroundColor: COLORS.bg,
-    borderRadius: RADIUS.md,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    overflow: 'hidden',
-  },
-  lotCardPressed: {
-    opacity: 0.82,
-  },
-  lotStage: {
-    height: 88,
-    backgroundColor: '#0E0E12',
-    alignItems: 'center',
-    justifyContent: 'center',
-    position: 'relative',
-  },
-  lotStatusPill: {
-    position: 'absolute',
-    top: 6,
-    left: 6,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 5,
-  },
-  lotStatusText: {
-    fontSize: 9.5,
-    fontWeight: '700',
-  },
-  lotSeedPill: {
-    position: 'absolute',
-    top: 6,
-    right: 6,
-    paddingHorizontal: 5,
-    paddingVertical: 2,
-    borderRadius: 5,
-    backgroundColor: 'rgba(9,9,11,0.72)',
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  lotSeedText: {
-    color: COLORS.textSecondary,
-    fontSize: 9.5,
-    fontWeight: '600',
-    fontVariant: ['tabular-nums'],
-  },
-  lotPurposePill: {
-    position: 'absolute',
-    bottom: 6,
-    right: 6,
-    paddingHorizontal: 5,
-    paddingVertical: 2,
-    borderRadius: 5,
-    backgroundColor: COLORS.amberSoft,
-    borderWidth: 1,
-    borderColor: 'rgba(245, 158, 11, 0.35)',
-  },
-  lotPurposeRentalPill: {
-    backgroundColor: 'rgba(56, 189, 248, 0.14)',
-    borderColor: 'rgba(56, 189, 248, 0.35)',
-  },
-  lotPurposeText: {
-    color: COLORS.amber,
-    fontSize: 9,
-    fontWeight: '700',
-  },
-  lotPurposeRentalText: {
-    color: '#38BDF8',
-  },
-  wearSection: {
-    paddingHorizontal: 8,
-    paddingTop: 6,
-    paddingBottom: 4,
-    gap: 3,
-  },
-  floatText: {
-    color: COLORS.textSecondary,
-    fontSize: 10,
-    fontVariant: ['tabular-nums'],
-  },
-  floatMutedText: {
-    color: COLORS.textMuted,
-    fontSize: 10,
-  },
-  stickerStrip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(34,34,38,0.7)',
-    backgroundColor: COLORS.surfaceSoft,
-    gap: 4,
-  },
-  stickerIcons: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    flex: 1,
-  },
-  stickerMore: {
-    color: COLORS.textMuted,
-    fontSize: 9.5,
-    fontWeight: '700',
-  },
-  stickerCostText: {
-    color: COLORS.amber,
-    fontSize: 9.5,
-    fontWeight: '700',
-    fontVariant: ['tabular-nums'],
-  },
-  lotFooter: {
-    paddingHorizontal: 8,
-    paddingTop: 5,
-    paddingBottom: 8,
-    gap: 2,
-  },
-  lotName: {
-    color: COLORS.textPrimary,
-    fontSize: 11.5,
-    fontWeight: '600',
-  },
-  lotPriceRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    justifyContent: 'space-between',
-    gap: 4,
-    marginTop: 1,
-  },
-  lotCostVal: {
-    color: COLORS.textPrimary,
-    fontSize: 13,
-    fontWeight: '700',
-    fontVariant: ['tabular-nums'],
-    flex: 1,
-  },
-  lotAprVal: {
-    color: COLORS.green,
-    fontSize: 11,
-    fontWeight: '700',
-    fontVariant: ['tabular-nums'],
-  },
-  lotSubMeta: {
-    color: COLORS.textMuted,
-    fontSize: 10,
-    fontVariant: ['tabular-nums'],
-  },
-  stackRemoveAllBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 11,
-    borderRadius: RADIUS.md,
-    backgroundColor: COLORS.redSoft,
-    marginTop: 2,
-  },
-  stackRemoveAllText: {
-    color: COLORS.red,
-    fontSize: 12.5,
-    fontWeight: '700',
-  },
-});
+const createStyles = (COLORS: ThemeColors, isDark: boolean) =>
+  StyleSheet.create({
+    modalBackdrop: {
+      flex: 1,
+      backgroundColor: COLORS.overlay,
+      justifyContent: 'flex-end',
+    },
+    modalCard: {
+      backgroundColor: COLORS.surface,
+      borderTopLeftRadius: 24,
+      borderTopRightRadius: 24,
+      maxHeight: '90%',
+      borderTopWidth: 1,
+      borderColor: COLORS.border,
+      paddingTop: 10,
+    },
+    grabber: {
+      alignSelf: 'center',
+      width: 36,
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: COLORS.borderActive,
+      marginBottom: 8,
+    },
+    modalHeader: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      paddingHorizontal: SPACING.lg,
+      paddingBottom: SPACING.md,
+      borderBottomWidth: 1,
+      borderBottomColor: COLORS.border,
+      gap: 10,
+    },
+    modalTitle: {
+      flex: 1,
+      color: COLORS.textPrimary,
+      fontSize: 16,
+      fontWeight: '700',
+    },
+    closeBtn: {
+      width: 30,
+      height: 30,
+      borderRadius: RADIUS.pill,
+      backgroundColor: COLORS.surfaceElevated,
+      borderWidth: 1,
+      borderColor: COLORS.border,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    stackModalBody: {
+      paddingHorizontal: SPACING.lg,
+      paddingTop: SPACING.md,
+      paddingBottom: 28,
+      gap: SPACING.md,
+    },
+    kpiGrid: {
+      gap: SPACING.sm,
+    },
+    kpiRow: {
+      flexDirection: 'row',
+      gap: SPACING.sm,
+    },
+    kpiBox: {
+      flex: 1,
+      backgroundColor: COLORS.bg,
+      borderRadius: RADIUS.md,
+      borderWidth: 1,
+      borderColor: COLORS.border,
+      paddingHorizontal: 11,
+      paddingVertical: 9,
+      gap: 2,
+    },
+    kpiLabel: {
+      color: COLORS.textMuted,
+      fontSize: 10.5,
+    },
+    kpiValue: {
+      color: COLORS.textPrimary,
+      fontSize: 15,
+      fontWeight: '700',
+      fontVariant: ['tabular-nums'],
+    },
+    kpiSub: {
+      color: COLORS.textSecondary,
+      fontSize: 10.5,
+      fontVariant: ['tabular-nums'],
+    },
+    statusMixRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      flexWrap: 'wrap',
+      gap: 6,
+    },
+    statusMixLabel: {
+      color: COLORS.textMuted,
+      fontSize: 11,
+      marginRight: 2,
+    },
+    statusMixChip: {
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+      borderRadius: 6,
+    },
+    statusMixText: {
+      fontSize: 10.5,
+      fontWeight: '600',
+      fontVariant: ['tabular-nums'],
+    },
+    historicalBanner: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      paddingHorizontal: 10,
+      paddingVertical: 8,
+      borderRadius: RADIUS.sm,
+      backgroundColor: COLORS.bg,
+      borderWidth: 1,
+      borderColor: COLORS.border,
+    },
+    historicalBannerText: {
+      flex: 1,
+      color: COLORS.textSecondary,
+      fontSize: 11,
+      fontVariant: ['tabular-nums'],
+    },
+    lotSectionTitle: {
+      color: COLORS.textMuted,
+      fontSize: 11,
+      fontWeight: '600',
+      letterSpacing: 0.2,
+    },
+    lotGrid: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      justifyContent: 'space-between',
+      rowGap: 10,
+    },
+    lotCard: {
+      width: '48.6%',
+      backgroundColor: isDark ? COLORS.bg : COLORS.surface,
+      borderRadius: RADIUS.md,
+      borderWidth: 1,
+      borderColor: COLORS.border,
+      overflow: 'hidden',
+    },
+    lotCardPressed: {
+      opacity: 0.82,
+    },
+    lotStage: {
+      height: 88,
+      backgroundColor: COLORS.imageStage,
+      alignItems: 'center',
+      justifyContent: 'center',
+      position: 'relative',
+    },
+    lotStatusPill: {
+      position: 'absolute',
+      top: 6,
+      left: 6,
+      paddingHorizontal: 6,
+      paddingVertical: 2,
+      borderRadius: 5,
+    },
+    lotStatusText: {
+      fontSize: 9.5,
+      fontWeight: '700',
+    },
+    lotSeedPill: {
+      position: 'absolute',
+      top: 6,
+      right: 6,
+      paddingHorizontal: 5,
+      paddingVertical: 2,
+      borderRadius: 5,
+      backgroundColor: isDark
+        ? 'rgba(9, 9, 11, 0.72)'
+        : 'rgba(255, 255, 255, 0.90)',
+      borderWidth: 1,
+      borderColor: COLORS.border,
+    },
+    lotSeedText: {
+      color: COLORS.textSecondary,
+      fontSize: 9.5,
+      fontWeight: '600',
+      fontVariant: ['tabular-nums'],
+    },
+    lotPurposePill: {
+      position: 'absolute',
+      bottom: 6,
+      right: 6,
+      paddingHorizontal: 5,
+      paddingVertical: 2,
+      borderRadius: 5,
+      backgroundColor: COLORS.amberSoft,
+      borderWidth: 1,
+      borderColor: isDark
+        ? 'rgba(245, 158, 11, 0.35)'
+        : 'rgba(217, 119, 6, 0.32)',
+    },
+    lotPurposeRentalPill: {
+      backgroundColor: COLORS.skySoft,
+      borderColor: isDark
+        ? 'rgba(56, 189, 248, 0.35)'
+        : 'rgba(2, 132, 199, 0.30)',
+    },
+    lotPurposeText: {
+      color: COLORS.amber,
+      fontSize: 9,
+      fontWeight: '700',
+    },
+    lotPurposeRentalText: {
+      color: COLORS.sky,
+    },
+    wearSection: {
+      paddingHorizontal: 8,
+      paddingTop: 6,
+      paddingBottom: 4,
+      gap: 3,
+    },
+    floatText: {
+      color: COLORS.textSecondary,
+      fontSize: 10,
+      fontVariant: ['tabular-nums'],
+    },
+    floatMutedText: {
+      color: COLORS.textMuted,
+      fontSize: 10,
+    },
+    stickerStrip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 8,
+      paddingVertical: 4,
+      borderTopWidth: 1,
+      borderTopColor: COLORS.border,
+      backgroundColor: COLORS.surfaceSoft,
+      gap: 4,
+    },
+    stickerIcons: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 3,
+      flex: 1,
+    },
+    stickerMore: {
+      color: COLORS.textMuted,
+      fontSize: 9.5,
+      fontWeight: '700',
+    },
+    stickerCostText: {
+      color: COLORS.amber,
+      fontSize: 9.5,
+      fontWeight: '700',
+      fontVariant: ['tabular-nums'],
+    },
+    lotFooter: {
+      paddingHorizontal: 8,
+      paddingTop: 5,
+      paddingBottom: 8,
+      gap: 2,
+    },
+    lotName: {
+      color: COLORS.textPrimary,
+      fontSize: 11.5,
+      fontWeight: '600',
+    },
+    lotPriceRow: {
+      flexDirection: 'row',
+      alignItems: 'baseline',
+      justifyContent: 'space-between',
+      gap: 4,
+      marginTop: 1,
+    },
+    lotCostVal: {
+      color: COLORS.textPrimary,
+      fontSize: 13,
+      fontWeight: '700',
+      fontVariant: ['tabular-nums'],
+      flex: 1,
+    },
+    lotAprVal: {
+      color: COLORS.green,
+      fontSize: 11,
+      fontWeight: '700',
+      fontVariant: ['tabular-nums'],
+    },
+    lotSubMeta: {
+      color: COLORS.textMuted,
+      fontSize: 10,
+      fontVariant: ['tabular-nums'],
+    },
+    stackRemoveAllBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 6,
+      paddingVertical: 11,
+      borderRadius: RADIUS.md,
+      backgroundColor: COLORS.redSoft,
+      marginTop: 2,
+    },
+    stackRemoveAllText: {
+      color: COLORS.red,
+      fontSize: 12.5,
+      fontWeight: '700',
+    },
+  });

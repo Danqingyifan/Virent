@@ -47,7 +47,8 @@ import { AssetStructureBar } from '@/components/charts/AssetStructureBar';
 import { MonthlyRentChart } from '@/components/charts/MonthlyRentChart';
 import { NavTrendChart } from '@/components/charts/NavTrendChart';
 import { TradingPlatformCode } from '@/types/domain';
-import { COLORS, PLATFORM_META, RADIUS, SPACING } from '@/theme/tokens';
+import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
+import { PLATFORM_META, RADIUS, SPACING, type ThemeColors } from '@/theme/tokens';
 import { dashboardMessages as copy } from '@/i18n/messages/dashboard';
 import { navigationMessages as navCopy } from '@/i18n/messages/navigation';
 import { useTranslation } from '@/i18n/useTranslation';
@@ -62,6 +63,8 @@ const CASH_PLATFORMS: TradingPlatformCode[] = ['BUFF', 'UUYP', 'C5', 'ECO'];
 
 export default function DashboardScreen() {
   const { language, t } = useTranslation();
+  const { colors: COLORS } = useTheme();
+  const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const {
     isReady,
@@ -318,11 +321,13 @@ export default function DashboardScreen() {
         </View>
       ),
     [
+      COLORS,
       handleApplyAvailableUpdate,
       isApplyingUpdate,
       isEditingLayout,
       router,
       showUpdateAction,
+      styles,
       t,
     ],
   );
@@ -1187,7 +1192,8 @@ export default function DashboardScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (COLORS: ThemeColors, isDark: boolean) =>
+  StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.bg },
   content: { padding: SPACING.lg, gap: SPACING.md, paddingBottom: 40 },
   loadingWrap: {
@@ -1203,7 +1209,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderRadius: RADIUS.sm,
   },
-  retryBtnText: { color: '#09090B', fontWeight: '700' },
+  retryBtnText: { color: COLORS.accentText, fontWeight: '700' },
   headerNormalActions: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1231,7 +1237,7 @@ const styles = StyleSheet.create({
     borderRadius: 4,
     backgroundColor: COLORS.green,
     borderWidth: 1.5,
-    borderColor: COLORS.bg,
+    borderColor: isDark ? COLORS.bg : COLORS.surface,
   },
   demoBanner: {
     flexDirection: 'row',
@@ -1251,7 +1257,7 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
     borderRadius: RADIUS.sm,
   },
-  demoCtaText: { color: '#09090B', fontSize: 12, fontWeight: '700' },
+  demoCtaText: { color: COLORS.accentText, fontSize: 12, fontWeight: '700' },
   sectionCard: {
     backgroundColor: 'transparent',
     gap: 12,

@@ -4,46 +4,36 @@ import { StatusBar } from 'expo-status-bar';
 import { Stack } from 'expo-router';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { usePortfolioStore } from '@/stores/usePortfolioStore';
-import { COLORS } from '@/theme/tokens';
+import { ThemeProvider, useTheme } from '@/theme/ThemeProvider';
 import { navigationMessages as copy } from '@/i18n/messages/navigation';
 import { useTranslation } from '@/i18n/useTranslation';
+import { syncAndroidHomeWidgets } from '@/widgets/syncAndroidWidgets';
 
-export default function RootLayout() {
+function RootNavigation() {
   const { t } = useTranslation();
-  const initialize = usePortfolioStore((s) => s.initialize);
-  const appStateRef = useRef<string>(AppState.currentState ?? 'active');
+  const { colors, isDark, resolvedTheme } = useTheme();
+  const isReady = usePortfolioStore((s) => s.isReady);
+  const prevResolvedRef = useRef(resolvedTheme);
 
   useEffect(() => {
-    void initialize();
-  }, [initialize]);
-
-  useEffect(() => {
-    const sub = AppState.addEventListener('change', (nextState) => {
-      const prevState = appStateRef.current;
-      appStateRef.current = nextState;
-      if (
-        (prevState === 'background' || prevState === 'inactive') &&
-        nextState === 'active'
-      ) {
-        void usePortfolioStore
-          .getState()
-          .runBackgroundAutoSync({ reason: 'FOREGROUND' })
-          .catch(() => {});
+    if (prevResolvedRef.current !== resolvedTheme) {
+      prevResolvedRef.current = resolvedTheme;
+      if (isReady) {
+        syncAndroidHomeWidgets();
       }
-    });
-    return () => {
-      sub.remove();
-    };
-  }, []);
+    }
+  }, [resolvedTheme, isReady]);
+
+  const headerBg = isDark ? colors.bg : colors.surface;
 
   return (
-    <SafeAreaProvider>
-      <StatusBar style="light" />
+    <>
+      <StatusBar style={isDark ? 'light' : 'dark'} />
       <Stack
         screenOptions={{
-          headerStyle: { backgroundColor: COLORS.bg },
-          headerTintColor: COLORS.textPrimary,
-          contentStyle: { backgroundColor: COLORS.bg },
+          headerStyle: { backgroundColor: headerBg },
+          headerTintColor: colors.textPrimary,
+          contentStyle: { backgroundColor: colors.bg },
           headerShadowVisible: false,
         }}
       >
@@ -85,6 +75,42 @@ export default function RootLayout() {
           }}
         />
       </Stack>
+    </>
+  );
+}
+
+export default function RootLayout() {
+  const initialize = usePortfolioStore((s) => s.initialize);
+  const appStateRef = useRef<string>(AppState.currentState ?? 'active');
+
+  useEffect(() => {
+    void initialize();
+  }, [initialize]);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (nextState) => {
+      const prevState = appStateRef.current;
+      appStateRef.current = nextState;
+      if (
+        (prevState === 'background' || prevState === 'inactive') &&
+        nextState === 'active'
+      ) {
+        void usePortfolioStore
+          .getState()
+          .runBackgroundAutoSync({ reason: 'FOREGROUND' })
+          .catch(() => {});
+      }
+    });
+    return () => {
+      sub.remove();
+    };
+  }, []);
+
+  return (
+    <SafeAreaProvider>
+      <ThemeProvider>
+        <RootNavigation />
+      </ThemeProvider>
     </SafeAreaProvider>
   );
 }

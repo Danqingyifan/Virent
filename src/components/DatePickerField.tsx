@@ -12,7 +12,8 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { useTranslation } from '@/i18n/useTranslation';
-import { COLORS, RADIUS, SPACING } from '@/theme/tokens';
+import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
+import { RADIUS, SPACING, type ThemeColors } from '@/theme/tokens';
 import {
   buildCalendarMonthCells,
   formatDateYmd,
@@ -55,6 +56,8 @@ export function DatePickerField({
   compact = false,
   style,
 }: DatePickerFieldProps) {
+  const { colors: COLORS } = useTheme();
+  const styles = useThemedStyles(createStyles);
   const { language } = useTranslation();
   const isEn = language === 'en';
   const now = useMemo(() => new Date(), []);
@@ -357,219 +360,220 @@ export function DatePickerField({
   );
 }
 
-const styles = StyleSheet.create({
-  trigger: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: COLORS.surfaceSoft,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: RADIUS.sm,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    minHeight: 40,
-  },
-  triggerCompact: {
-    gap: 5,
-    paddingHorizontal: 8,
-    paddingVertical: 6,
-    minHeight: 32,
-    borderRadius: 6,
-    backgroundColor: COLORS.surface,
-  },
-  triggerPressed: {
-    opacity: 0.78,
-  },
-  triggerText: {
-    flex: 1,
-    color: COLORS.textPrimary,
-    fontSize: 13.5,
-    fontVariant: ['tabular-nums'],
-  },
-  triggerTextCompact: {
-    fontSize: 12,
-  },
-  triggerPlaceholder: {
-    color: COLORS.textMuted,
-  },
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.72)',
-    justifyContent: 'center',
-    padding: SPACING.lg,
-  },
-  card: {
-    backgroundColor: COLORS.surface,
-    borderRadius: RADIUS.lg,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    padding: SPACING.lg,
-    gap: 12,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  headerRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  title: {
-    flex: 1,
-    color: COLORS.textPrimary,
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  todayBtn: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: RADIUS.pill,
-    backgroundColor: COLORS.accentSoft,
-    borderWidth: 1,
-    borderColor: COLORS.accent,
-  },
-  todayBtnText: {
-    color: COLORS.accent,
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  navRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  navArrow: {
-    width: 34,
-    height: 34,
-    borderRadius: RADIUS.sm,
-    backgroundColor: COLORS.surfaceSoft,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  monthToggle: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: RADIUS.sm,
-    backgroundColor: COLORS.surfaceSoft,
-  },
-  monthLabel: {
-    color: COLORS.textPrimary,
-    fontSize: 15,
-    fontWeight: '700',
-    fontVariant: ['tabular-nums'],
-  },
-  ymPanel: {
-    gap: 10,
-    paddingVertical: 4,
-  },
-  yearRow: {
-    gap: 6,
-    paddingHorizontal: 2,
-  },
-  ymChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: RADIUS.sm,
-    backgroundColor: COLORS.surfaceSoft,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  ymChipActive: {
-    backgroundColor: COLORS.accent,
-    borderColor: COLORS.accent,
-  },
-  ymChipText: {
-    color: COLORS.textSecondary,
-    fontSize: 13,
-    fontWeight: '600',
-    fontVariant: ['tabular-nums'],
-  },
-  ymChipTextActive: {
-    color: '#06121E',
-    fontWeight: '700',
-  },
-  monthGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  monthCell: {
-    width: '23%',
-    flexGrow: 1,
-    paddingVertical: 10,
-    borderRadius: RADIUS.sm,
-    backgroundColor: COLORS.surfaceSoft,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    alignItems: 'center',
-  },
-  weekRow: {
-    flexDirection: 'row',
-  },
-  weekCell: {
-    width: '14.285%',
-    textAlign: 'center',
-    color: COLORS.textMuted,
-    fontSize: 12,
-    fontWeight: '600',
-    paddingVertical: 4,
-  },
-  daysGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-  },
-  dayCellWrap: {
-    width: '14.285%',
-    aspectRatio: 1.05,
-    padding: 2,
-  },
-  dayCell: {
-    flex: 1,
-    borderRadius: RADIUS.sm,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  dayCellToday: {
-    borderWidth: 1,
-    borderColor: COLORS.accent,
-  },
-  dayCellSelected: {
-    backgroundColor: COLORS.accent,
-  },
-  dayText: {
-    color: COLORS.textPrimary,
-    fontSize: 14,
-    fontWeight: '500',
-    fontVariant: ['tabular-nums'],
-  },
-  dayTextToday: {
-    color: COLORS.accent,
-    fontWeight: '700',
-  },
-  dayTextSelected: {
-    color: '#06121E',
-    fontWeight: '700',
-  },
-  clearBtn: {
-    paddingVertical: 9,
-    borderRadius: RADIUS.sm,
-    backgroundColor: COLORS.surfaceSoft,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    alignItems: 'center',
-  },
-  clearBtnText: {
-    color: COLORS.textSecondary,
-    fontSize: 13,
-    fontWeight: '600',
-  },
-});
+const createStyles = (COLORS: ThemeColors) =>
+  StyleSheet.create({
+    trigger: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      backgroundColor: COLORS.surfaceSoft,
+      borderWidth: 1,
+      borderColor: COLORS.border,
+      borderRadius: RADIUS.sm,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      minHeight: 40,
+    },
+    triggerCompact: {
+      gap: 5,
+      paddingHorizontal: 8,
+      paddingVertical: 6,
+      minHeight: 32,
+      borderRadius: 6,
+      backgroundColor: COLORS.surface,
+    },
+    triggerPressed: {
+      opacity: 0.78,
+    },
+    triggerText: {
+      flex: 1,
+      color: COLORS.textPrimary,
+      fontSize: 13.5,
+      fontVariant: ['tabular-nums'],
+    },
+    triggerTextCompact: {
+      fontSize: 12,
+    },
+    triggerPlaceholder: {
+      color: COLORS.textMuted,
+    },
+    backdrop: {
+      flex: 1,
+      backgroundColor: COLORS.overlay,
+      justifyContent: 'center',
+      padding: SPACING.lg,
+    },
+    card: {
+      backgroundColor: COLORS.surface,
+      borderRadius: RADIUS.lg,
+      borderWidth: 1,
+      borderColor: COLORS.border,
+      padding: SPACING.lg,
+      gap: 12,
+    },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 8,
+    },
+    headerRight: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+    },
+    title: {
+      flex: 1,
+      color: COLORS.textPrimary,
+      fontSize: 16,
+      fontWeight: '700',
+    },
+    todayBtn: {
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+      borderRadius: RADIUS.pill,
+      backgroundColor: COLORS.accentSoft,
+      borderWidth: 1,
+      borderColor: COLORS.accent,
+    },
+    todayBtnText: {
+      color: COLORS.accent,
+      fontSize: 12,
+      fontWeight: '600',
+    },
+    navRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+    },
+    navArrow: {
+      width: 34,
+      height: 34,
+      borderRadius: RADIUS.sm,
+      backgroundColor: COLORS.surfaceSoft,
+      borderWidth: 1,
+      borderColor: COLORS.border,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    monthToggle: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      paddingHorizontal: 12,
+      paddingVertical: 6,
+      borderRadius: RADIUS.sm,
+      backgroundColor: COLORS.surfaceSoft,
+    },
+    monthLabel: {
+      color: COLORS.textPrimary,
+      fontSize: 15,
+      fontWeight: '700',
+      fontVariant: ['tabular-nums'],
+    },
+    ymPanel: {
+      gap: 10,
+      paddingVertical: 4,
+    },
+    yearRow: {
+      gap: 6,
+      paddingHorizontal: 2,
+    },
+    ymChip: {
+      paddingHorizontal: 12,
+      paddingVertical: 7,
+      borderRadius: RADIUS.sm,
+      backgroundColor: COLORS.surfaceSoft,
+      borderWidth: 1,
+      borderColor: COLORS.border,
+    },
+    ymChipActive: {
+      backgroundColor: COLORS.accent,
+      borderColor: COLORS.accent,
+    },
+    ymChipText: {
+      color: COLORS.textSecondary,
+      fontSize: 13,
+      fontWeight: '600',
+      fontVariant: ['tabular-nums'],
+    },
+    ymChipTextActive: {
+      color: COLORS.accentText,
+      fontWeight: '700',
+    },
+    monthGrid: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 6,
+    },
+    monthCell: {
+      width: '23%',
+      flexGrow: 1,
+      paddingVertical: 10,
+      borderRadius: RADIUS.sm,
+      backgroundColor: COLORS.surfaceSoft,
+      borderWidth: 1,
+      borderColor: COLORS.border,
+      alignItems: 'center',
+    },
+    weekRow: {
+      flexDirection: 'row',
+    },
+    weekCell: {
+      width: '14.285%',
+      textAlign: 'center',
+      color: COLORS.textMuted,
+      fontSize: 12,
+      fontWeight: '600',
+      paddingVertical: 4,
+    },
+    daysGrid: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+    },
+    dayCellWrap: {
+      width: '14.285%',
+      aspectRatio: 1.05,
+      padding: 2,
+    },
+    dayCell: {
+      flex: 1,
+      borderRadius: RADIUS.sm,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    dayCellToday: {
+      borderWidth: 1,
+      borderColor: COLORS.accent,
+    },
+    dayCellSelected: {
+      backgroundColor: COLORS.accent,
+    },
+    dayText: {
+      color: COLORS.textPrimary,
+      fontSize: 14,
+      fontWeight: '500',
+      fontVariant: ['tabular-nums'],
+    },
+    dayTextToday: {
+      color: COLORS.accent,
+      fontWeight: '700',
+    },
+    dayTextSelected: {
+      color: COLORS.accentText,
+      fontWeight: '700',
+    },
+    clearBtn: {
+      paddingVertical: 9,
+      borderRadius: RADIUS.sm,
+      backgroundColor: COLORS.surfaceSoft,
+      borderWidth: 1,
+      borderColor: COLORS.border,
+      alignItems: 'center',
+    },
+    clearBtnText: {
+      color: COLORS.textSecondary,
+      fontSize: 13,
+      fontWeight: '600',
+    },
+  });

@@ -1,10 +1,12 @@
 import React from 'react';
+import { Appearance } from 'react-native';
 import {
   FlexWidget,
   TextWidget,
   type WidgetTaskHandlerProps,
 } from 'react-native-android-widget';
 import { syncMarketPrices } from '@/adapters/market/marketService';
+import { resolveTheme, type ResolvedTheme } from '@/theme/themePreference';
 import { CSNavWidget } from './CSNavWidget';
 import { buildWidgetSnapshotFromDb } from './widgetData';
 
@@ -33,10 +35,17 @@ async function renderAndSyncWidgets(
     await refreshLivePricesSafelyForWidget();
   }
   const { width, height } = props.widgetInfo;
+  const systemScheme = Appearance.getColorScheme();
   try {
     const data = buildWidgetSnapshotFromDb();
+    const resolvedTheme = resolveTheme(data.themePreference, systemScheme);
     props.renderWidget(
-      <CSNavWidget data={data} widgetWidth={width} widgetHeight={height} />,
+      <CSNavWidget
+        data={data}
+        widgetWidth={width}
+        widgetHeight={height}
+        resolvedTheme={resolvedTheme}
+      />,
     );
     try {
       const { updateNativeHoldingsWidget } = await import(
@@ -44,6 +53,7 @@ async function renderAndSyncWidgets(
       );
       await updateNativeHoldingsWidget({
         emptyText: data.emptyHoldingsText,
+        themePreference: data.themePreference,
         holdings: data.holdings.map((row) => ({
           id: row.id,
           title: row.title,
@@ -51,17 +61,21 @@ async function renderAndSyncWidgets(
           valueText: row.valueText,
           pnlText: row.pnlText,
           pnlColor: row.pnlColor,
+          pnlTone: row.pnlTone,
         })),
       });
     } catch {
       // Ignore when native holdings widget module is unavailable
     }
   } catch {
-    props.renderWidget(renderFallbackWidget());
+    const fallbackTheme: ResolvedTheme =
+      systemScheme === 'light' ? 'light' : 'dark';
+    props.renderWidget(renderFallbackWidget(fallbackTheme));
   }
 }
 
-function renderFallbackWidget() {
+function renderFallbackWidget(resolvedTheme: ResolvedTheme) {
+  const isLight = resolvedTheme === 'light';
   return (
     <FlexWidget
       style={{
@@ -69,8 +83,8 @@ function renderFallbackWidget() {
         width: 'match_parent',
         justifyContent: 'center',
         alignItems: 'center',
-        backgroundColor: '#111419',
-        borderRadius: 16,
+        backgroundColor: isLight ? '#FFFFFF' : '#111114',
+        borderRadius: 22,
         padding: 12,
       }}
       clickAction="OPEN_APP"
@@ -80,14 +94,14 @@ function renderFallbackWidget() {
         style={{
           fontSize: 14,
           fontWeight: '700',
-          color: '#E5E7EB',
+          color: isLight ? '#09090B' : '#FAFAFA',
         }}
       />
       <TextWidget
         text="Tap to refresh"
         style={{
           fontSize: 11,
-          color: '#9CA3AF',
+          color: '#71717A',
           marginTop: 4,
         }}
       />

@@ -8,7 +8,8 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, RADIUS, SPACING } from '@/theme/tokens';
+import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
+import { RADIUS, SPACING, type ThemeColors } from '@/theme/tokens';
 
 export interface MinimalDropdownOption<T extends string> {
   value: T;
@@ -42,6 +43,8 @@ export function MinimalDropdown<T extends string>({
   flex = 1,
   compact = false,
 }: MinimalDropdownProps<T>) {
+  const { colors: COLORS } = useTheme();
+  const styles = useThemedStyles(createStyles);
   const [open, setOpen] = useState(false);
   const selectedOption = options.find((opt) => opt.value === value);
   const triggerText = displayLabel ?? selectedOption?.label ?? title;
@@ -152,118 +155,119 @@ export function MinimalDropdown<T extends string>({
   );
 }
 
-const styles = StyleSheet.create({
-  trigger: {
-    height: 34,
-    minWidth: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 4,
-    paddingHorizontal: 10,
-    borderRadius: RADIUS.sm,
-    backgroundColor: COLORS.surface,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  triggerCompact: {
-    gap: 3,
-    paddingHorizontal: 8,
-  },
-  triggerAuto: {
-    flexGrow: 0,
-    flexShrink: 0,
-  },
-  triggerActive: {
-    borderColor: COLORS.borderActive,
-    backgroundColor: COLORS.surfaceElevated,
-  },
-  triggerPressed: {
-    opacity: 0.78,
-  },
-  triggerText: {
-    color: COLORS.textSecondary,
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  triggerTextFlex: {
-    flex: 1,
-    minWidth: 0,
-  },
-  triggerTextCompact: {
-    fontSize: 11.5,
-  },
-  triggerTextActive: {
-    color: COLORS.textPrimary,
-  },
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.65)',
-    justifyContent: 'flex-end',
-  },
-  sheet: {
-    backgroundColor: COLORS.surface,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    borderTopWidth: 1,
-    borderColor: COLORS.border,
-    paddingHorizontal: SPACING.lg,
-    paddingTop: 10,
-    paddingBottom: 24,
-  },
-  grabber: {
-    alignSelf: 'center',
-    width: 36,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: COLORS.borderActive,
-    marginBottom: 14,
-  },
-  sheetTitle: {
-    color: COLORS.textPrimary,
-    fontSize: 15,
-    fontWeight: '700',
-    marginBottom: 8,
-  },
-  optionScroll: {
-    maxHeight: 360,
-  },
-  optionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingVertical: 13,
-  },
-  optionDivider: {
-    borderTopWidth: 1,
-    borderTopColor: COLORS.border,
-  },
-  optionPressed: {
-    opacity: 0.7,
-  },
-  optionTextCol: {
-    flex: 1,
-    gap: 2,
-  },
-  optionLabel: {
-    color: COLORS.textSecondary,
-    fontSize: 14,
-    fontWeight: '500',
-  },
-  optionLabelSelected: {
-    color: COLORS.textPrimary,
-    fontWeight: '700',
-  },
-  optionSubtitle: {
-    color: COLORS.textMuted,
-    fontSize: 11,
-  },
-  optionBadge: {
-    color: COLORS.textMuted,
-    fontSize: 12,
-    fontVariant: ['tabular-nums'],
-  },
-  checkPlaceholder: {
-    width: 17,
-  },
-});
+const createStyles = (COLORS: ThemeColors) =>
+  StyleSheet.create({
+    trigger: {
+      height: 34,
+      minWidth: 0,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 4,
+      paddingHorizontal: 10,
+      borderRadius: RADIUS.sm,
+      backgroundColor: COLORS.surface,
+      borderWidth: 1,
+      borderColor: COLORS.border,
+    },
+    triggerCompact: {
+      gap: 3,
+      paddingHorizontal: 8,
+    },
+    triggerAuto: {
+      flexGrow: 0,
+      flexShrink: 0,
+    },
+    triggerActive: {
+      borderColor: COLORS.borderActive,
+      backgroundColor: COLORS.surfaceElevated,
+    },
+    triggerPressed: {
+      opacity: 0.78,
+    },
+    triggerText: {
+      color: COLORS.textSecondary,
+      fontSize: 12,
+      fontWeight: '600',
+    },
+    triggerTextFlex: {
+      flex: 1,
+      minWidth: 0,
+    },
+    triggerTextCompact: {
+      fontSize: 11.5,
+    },
+    triggerTextActive: {
+      color: COLORS.textPrimary,
+    },
+    backdrop: {
+      flex: 1,
+      backgroundColor: COLORS.overlay,
+      justifyContent: 'flex-end',
+    },
+    sheet: {
+      backgroundColor: COLORS.surface,
+      borderTopLeftRadius: 20,
+      borderTopRightRadius: 20,
+      borderTopWidth: 1,
+      borderColor: COLORS.border,
+      paddingHorizontal: SPACING.lg,
+      paddingTop: 10,
+      paddingBottom: 24,
+    },
+    grabber: {
+      alignSelf: 'center',
+      width: 36,
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: COLORS.borderActive,
+      marginBottom: 14,
+    },
+    sheetTitle: {
+      color: COLORS.textPrimary,
+      fontSize: 15,
+      fontWeight: '700',
+      marginBottom: 8,
+    },
+    optionScroll: {
+      maxHeight: 360,
+    },
+    optionRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      paddingVertical: 13,
+    },
+    optionDivider: {
+      borderTopWidth: 1,
+      borderTopColor: COLORS.border,
+    },
+    optionPressed: {
+      opacity: 0.7,
+    },
+    optionTextCol: {
+      flex: 1,
+      gap: 2,
+    },
+    optionLabel: {
+      color: COLORS.textSecondary,
+      fontSize: 14,
+      fontWeight: '500',
+    },
+    optionLabelSelected: {
+      color: COLORS.textPrimary,
+      fontWeight: '700',
+    },
+    optionSubtitle: {
+      color: COLORS.textMuted,
+      fontSize: 11,
+    },
+    optionBadge: {
+      color: COLORS.textMuted,
+      fontSize: 12,
+      fontVariant: ['tabular-nums'],
+    },
+    checkPlaceholder: {
+      width: 17,
+    },
+  });

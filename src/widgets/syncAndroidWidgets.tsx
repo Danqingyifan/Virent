@@ -1,5 +1,6 @@
 import React from 'react';
 import { loadDashboardNavRange } from '@/engine/dashboardWidgets';
+import { resolveTheme } from '@/theme/themePreference';
 import {
   buildWidgetSnapshotFromDb,
   buildWidgetSnapshotFromState,
@@ -36,7 +37,7 @@ export function syncAndroidHomeWidgets(source?: PreloadedWidgetSource): void {
 
     void (async () => {
       try {
-        const { Platform } = await import('react-native');
+        const { Appearance, Platform } = await import('react-native');
         if (Platform.OS !== 'android') return;
 
         const [
@@ -56,9 +57,15 @@ export function syncAndroidHomeWidgets(source?: PreloadedWidgetSource): void {
             })
           : buildWidgetSnapshotFromDb();
 
+        const resolvedTheme = resolveTheme(
+          data.themePreference,
+          Appearance.getColorScheme(),
+        );
+
         await Promise.all([
           updateNativeHoldingsWidget({
             emptyText: data.emptyHoldingsText,
+            themePreference: data.themePreference,
             holdings: data.holdings.map((row) => ({
               id: row.id,
               title: row.title,
@@ -66,6 +73,7 @@ export function syncAndroidHomeWidgets(source?: PreloadedWidgetSource): void {
               valueText: row.valueText,
               pnlText: row.pnlText,
               pnlColor: row.pnlColor,
+              pnlTone: row.pnlTone,
             })),
           }),
           requestWidgetUpdate({
@@ -75,6 +83,7 @@ export function syncAndroidHomeWidgets(source?: PreloadedWidgetSource): void {
                 data={data}
                 widgetWidth={widgetInfo.width}
                 widgetHeight={widgetInfo.height}
+                resolvedTheme={resolvedTheme}
               />
             ),
             widgetNotFound: () => {},

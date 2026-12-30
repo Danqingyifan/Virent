@@ -48,7 +48,13 @@ open class VirentHoldingsWidgetProvider : AppWidgetProvider() {
       appWidgetId: Int,
     ) {
       val payload = VirentHoldingsWidgetStore.loadPayload(context)
-      val views = RemoteViews(context.packageName, R.layout.virent_holdings_widget)
+      val isDark = VirentHoldingsWidgetStore.resolveIsDark(context, payload.themePreference)
+      val layoutId = if (isDark) {
+        R.layout.virent_holdings_widget
+      } else {
+        R.layout.virent_holdings_widget_light
+      }
+      val views = RemoteViews(context.packageName, layoutId)
 
       views.setTextViewText(R.id.virent_holdings_empty, payload.emptyText)
       views.setEmptyView(R.id.virent_holdings_list, R.id.virent_holdings_empty)
@@ -91,7 +97,7 @@ open class VirentHoldingsWidgetProvider : AppWidgetProvider() {
           }
           builder.addItem(
             itemId,
-            VirentHoldingsWidgetStore.buildRowRemoteViews(context.packageName, row),
+            VirentHoldingsWidgetStore.buildRowRemoteViews(context.packageName, row, isDark),
           )
         }
         views.setRemoteAdapter(R.id.virent_holdings_list, builder.build())

@@ -5,7 +5,8 @@ import { ManualAssetPicker } from '@/components/manual-order/ManualAssetPicker';
 import { formatCents, yuanToCents } from '@/engine/finance';
 import { rentalMessages as copy } from '@/i18n/messages/rental';
 import { useTranslation } from '@/i18n/useTranslation';
-import { COLORS, PLATFORM_META } from '@/theme/tokens';
+import { useTheme } from '@/theme/ThemeProvider';
+import { PLATFORM_META } from '@/theme/tokens';
 import type {
   AssetRecord,
   ItemDictionaryRecord,
@@ -16,9 +17,9 @@ import {
   FEE_RATE_PRESETS,
   LEASE_PLATFORMS,
   LEASE_STATUSES,
-  manualOrderStyles as styles,
   QUICK_DAYS,
   SUBLEASE_REWARD_PRESETS,
+  useManualOrderStyles,
 } from './manualOrderStyles';
 
 interface ManualRentalFormProps {
@@ -93,6 +94,8 @@ export function ManualRentalForm({
   previewNetCents,
 }: ManualRentalFormProps) {
   const { t } = useTranslation();
+  const { colors } = useTheme();
+  const styles = useManualOrderStyles();
 
   return (
     <>
@@ -153,7 +156,7 @@ export function ManualRentalForm({
           onChangeText={onChangeRentDays}
           keyboardType="number-pad"
           placeholder={t(copy.durationExample)}
-          placeholderTextColor={COLORS.textMuted}
+          placeholderTextColor={colors.textMuted}
           style={[styles.input, { flex: 1 }]}
         />
         <View style={[styles.chipRow, { alignItems: 'center' }]}>
@@ -184,7 +187,7 @@ export function ManualRentalForm({
             onChangeText={onChangeDailyRentYuan}
             keyboardType="decimal-pad"
             placeholder={t(copy.dailyRentExample)}
-            placeholderTextColor={COLORS.textMuted}
+            placeholderTextColor={colors.textMuted}
             style={styles.input}
           />
         </View>
@@ -195,7 +198,7 @@ export function ManualRentalForm({
             onChangeText={onChangeTotalGrossYuan}
             keyboardType="decimal-pad"
             placeholder={t(copy.netRentExample)}
-            placeholderTextColor={COLORS.textMuted}
+            placeholderTextColor={colors.textMuted}
             style={styles.input}
           />
         </View>
@@ -218,7 +221,7 @@ export function ManualRentalForm({
             onChangeText={onChangeFeePctStr}
             keyboardType="decimal-pad"
             placeholder="0"
-            placeholderTextColor={COLORS.textMuted}
+            placeholderTextColor={colors.textMuted}
             style={styles.input}
           />
         </View>
@@ -229,7 +232,7 @@ export function ManualRentalForm({
             onChangeText={onChangeCompYuan}
             keyboardType="decimal-pad"
             placeholder="0"
-            placeholderTextColor={COLORS.textMuted}
+            placeholderTextColor={colors.textMuted}
             style={styles.input}
           />
         </View>
@@ -271,8 +274,8 @@ export function ManualRentalForm({
           <Switch
             value={isSubleased}
             onValueChange={onChangeIsSubleased}
-            trackColor={{ false: COLORS.border, true: COLORS.green }}
-            thumbColor="#FFFFFF"
+            trackColor={{ false: colors.border, true: colors.green }}
+            thumbColor={colors.onColorText}
           />
         </View>
         {isSubleased ? (
@@ -284,7 +287,7 @@ export function ManualRentalForm({
                 onChangeText={onChangeSubleaseRewardPctStr}
                 keyboardType="decimal-pad"
                 placeholder="5"
-                placeholderTextColor={COLORS.textMuted}
+                placeholderTextColor={colors.textMuted}
                 style={[styles.input, { flex: 1 }]}
               />
               <View style={[styles.chipRow, { alignItems: 'center' }]}>

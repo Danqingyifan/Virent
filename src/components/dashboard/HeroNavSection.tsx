@@ -10,7 +10,8 @@ import {
 } from '@/engine/navHistory';
 import type { HistorySyncProgress } from '@/adapters/market/historySyncService';
 import type { PortfolioSummary } from '@/types/domain';
-import { COLORS, RADIUS, SPACING } from '@/theme/tokens';
+import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
+import { RADIUS, SPACING, type ThemeColors } from '@/theme/tokens';
 import { dashboardMessages as copy } from '@/i18n/messages/dashboard';
 import { useTranslation } from '@/i18n/useTranslation';
 
@@ -48,6 +49,8 @@ export const HeroNavSection = React.memo(function HeroNavSection({
   onScrubActiveChange,
 }: HeroNavSectionProps) {
   const { t } = useTranslation();
+  const { colors: COLORS } = useTheme();
+  const styles = useThemedStyles(createStyles);
   const [scrubIndex, setScrubIndex] = useState<number | null>(null);
 
   const scrubPoint =
@@ -299,160 +302,161 @@ export const HeroNavSection = React.memo(function HeroNavSection({
   );
 });
 
-const styles = StyleSheet.create({
-  heroCard: {
-    backgroundColor: 'transparent',
-    paddingTop: 2,
-    paddingBottom: 4,
-    gap: 12,
-  },
-  heroHeader: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    columnGap: 8,
-    rowGap: 6,
-  },
-  sourceWrap: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 6 },
-  sourceDot: { width: 6, height: 6, borderRadius: 3 },
-  priceSourceText: { color: COLORS.textMuted, fontSize: 11, flexShrink: 1 },
-  heroCenter: {
-    alignItems: 'center',
-    gap: 5,
-    paddingTop: 6,
-  },
-  heroCaption: {
-    color: COLORS.textMuted,
-    fontSize: 10.5,
-    fontWeight: '600',
-    letterSpacing: 0.6,
-  },
-  heroValue: {
-    color: COLORS.textPrimary,
-    fontSize: 38,
-    fontWeight: '800',
-    letterSpacing: -1.0,
-    fontVariant: ['tabular-nums'],
-  },
-  heroValueFrac: {
-    color: COLORS.textSecondary,
-    fontSize: 23,
-    fontWeight: '700',
-    fontVariant: ['tabular-nums'],
-  },
-  heroDelta: {
-    fontSize: 13,
-    fontWeight: '700',
-    fontVariant: ['tabular-nums'],
-  },
-  heroOpenPnl: {
-    color: COLORS.textSecondary,
-    fontSize: 12,
-    fontVariant: ['tabular-nums'],
-  },
-  rangeRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: 4,
-    marginTop: 2,
-  },
-  rangePill: {
-    flex: 1,
-    alignItems: 'center',
-    paddingVertical: 6,
-    borderRadius: RADIUS.sm,
-  },
-  rangePillText: {
-    color: COLORS.textSecondary,
-    fontSize: 11.5,
-    fontWeight: '600',
-  },
-  historySyncBox: {
-    gap: 6,
-    paddingTop: 2,
-  },
-  historySyncRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  historySyncText: {
-    flex: 1,
-    color: COLORS.textSecondary,
-    fontSize: 11,
-    fontVariant: ['tabular-nums'],
-  },
-  historyStopText: {
-    color: COLORS.amber,
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  historyTrack: {
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: COLORS.surface,
-    overflow: 'hidden',
-  },
-  historyFill: {
-    height: '100%',
-    borderRadius: 2,
-    backgroundColor: COLORS.accent,
-  },
-  historySyncBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 8,
-    borderRadius: RADIUS.sm,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surfaceSoft,
-  },
-  historySyncBtnText: {
-    color: COLORS.textSecondary,
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  metricStrip: {
-    flexGrow: 0,
-    marginTop: 4,
-  },
-  metricStripFullBleed: {
-    flexGrow: 0,
-    marginTop: 4,
-    marginHorizontal: -SPACING.lg,
-  },
-  metricStripContentFullBleed: {
-    paddingHorizontal: SPACING.lg,
-    gap: 10,
-  },
-  metricStripContentEditing: {
-    gap: 8,
-  },
-  metricTile: {
-    minWidth: 126,
-    backgroundColor: COLORS.surface,
-    borderRadius: RADIUS.md,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    justifyContent: 'space-between',
-    gap: 6,
-  },
-  tileLabel: {
-    color: COLORS.textMuted,
-    fontSize: 11.5,
-    fontWeight: '500',
-  },
-  tileVal: {
-    color: COLORS.textPrimary,
-    fontSize: 15,
-    fontWeight: '700',
-    fontVariant: ['tabular-nums'],
-  },
-});
+const createStyles = (COLORS: ThemeColors, isDark: boolean) =>
+  StyleSheet.create({
+    heroCard: {
+      backgroundColor: 'transparent',
+      paddingTop: 2,
+      paddingBottom: 4,
+      gap: 12,
+    },
+    heroHeader: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      columnGap: 8,
+      rowGap: 6,
+    },
+    sourceWrap: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 6 },
+    sourceDot: { width: 6, height: 6, borderRadius: 3 },
+    priceSourceText: { color: COLORS.textMuted, fontSize: 11, flexShrink: 1 },
+    heroCenter: {
+      alignItems: 'center',
+      gap: 5,
+      paddingTop: 6,
+    },
+    heroCaption: {
+      color: COLORS.textMuted,
+      fontSize: 10.5,
+      fontWeight: '600',
+      letterSpacing: 0.6,
+    },
+    heroValue: {
+      color: COLORS.textPrimary,
+      fontSize: 38,
+      fontWeight: '800',
+      letterSpacing: -1.0,
+      fontVariant: ['tabular-nums'],
+    },
+    heroValueFrac: {
+      color: COLORS.textSecondary,
+      fontSize: 23,
+      fontWeight: '700',
+      fontVariant: ['tabular-nums'],
+    },
+    heroDelta: {
+      fontSize: 13,
+      fontWeight: '700',
+      fontVariant: ['tabular-nums'],
+    },
+    heroOpenPnl: {
+      color: COLORS.textSecondary,
+      fontSize: 12,
+      fontVariant: ['tabular-nums'],
+    },
+    rangeRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      gap: 4,
+      marginTop: 2,
+    },
+    rangePill: {
+      flex: 1,
+      alignItems: 'center',
+      paddingVertical: 6,
+      borderRadius: RADIUS.sm,
+    },
+    rangePillText: {
+      color: COLORS.textSecondary,
+      fontSize: 11.5,
+      fontWeight: '600',
+    },
+    historySyncBox: {
+      gap: 6,
+      paddingTop: 2,
+    },
+    historySyncRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 8,
+    },
+    historySyncText: {
+      flex: 1,
+      color: COLORS.textSecondary,
+      fontSize: 11,
+      fontVariant: ['tabular-nums'],
+    },
+    historyStopText: {
+      color: COLORS.amber,
+      fontSize: 11,
+      fontWeight: '600',
+    },
+    historyTrack: {
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: isDark ? COLORS.surface : COLORS.border,
+      overflow: 'hidden',
+    },
+    historyFill: {
+      height: '100%',
+      borderRadius: 2,
+      backgroundColor: COLORS.accent,
+    },
+    historySyncBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 6,
+      paddingVertical: 8,
+      borderRadius: RADIUS.sm,
+      borderWidth: 1,
+      borderColor: COLORS.border,
+      backgroundColor: COLORS.surfaceSoft,
+    },
+    historySyncBtnText: {
+      color: COLORS.textSecondary,
+      fontSize: 12,
+      fontWeight: '600',
+    },
+    metricStrip: {
+      flexGrow: 0,
+      marginTop: 4,
+    },
+    metricStripFullBleed: {
+      flexGrow: 0,
+      marginTop: 4,
+      marginHorizontal: -SPACING.lg,
+    },
+    metricStripContentFullBleed: {
+      paddingHorizontal: SPACING.lg,
+      gap: 10,
+    },
+    metricStripContentEditing: {
+      gap: 8,
+    },
+    metricTile: {
+      minWidth: 126,
+      backgroundColor: COLORS.surface,
+      borderRadius: RADIUS.md,
+      borderWidth: 1,
+      borderColor: COLORS.border,
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+      justifyContent: 'space-between',
+      gap: 6,
+    },
+    tileLabel: {
+      color: COLORS.textMuted,
+      fontSize: 11.5,
+      fontWeight: '500',
+    },
+    tileVal: {
+      color: COLORS.textPrimary,
+      fontSize: 15,
+      fontWeight: '700',
+      fontVariant: ['tabular-nums'],
+    },
+  });

@@ -4,20 +4,33 @@ import {
   SvgWidget,
   TextWidget,
 } from 'react-native-android-widget';
+import type { ResolvedTheme } from '@/theme/themePreference';
 import { buildSparklineSvg, WidgetPortfolioSnapshot } from './widgetData';
 
 interface CSNavWidgetProps {
   data: WidgetPortfolioSnapshot;
   widgetWidth?: number;
   widgetHeight?: number;
+  resolvedTheme?: ResolvedTheme;
 }
 
 export function CSNavWidget({
   data,
   widgetWidth,
   widgetHeight,
+  resolvedTheme = 'dark',
 }: CSNavWidgetProps) {
-  const accentColor = data.isPositive ? '#22C55E' : '#EF4444';
+  const isLight = resolvedTheme === 'light';
+  const bgColor = isLight ? '#FFFFFF' : '#111114';
+  const primaryTextColor = isLight ? '#09090B' : '#FAFAFA';
+  const mutedTextColor = '#71717A';
+  const accentColor = data.isPositive
+    ? isLight
+      ? '#059669'
+      : '#22C55E'
+    : isLight
+      ? '#DC2626'
+      : '#EF4444';
   const trendGlyph = data.isPositive ? '↗' : '↘';
   const safeWidth = Math.max(180, Math.round(widgetWidth ?? 340));
   const chartHeight =
@@ -41,7 +54,7 @@ export function CSNavWidget({
       style={{
         height: 'match_parent',
         width: 'match_parent',
-        backgroundColor: '#111114',
+        backgroundColor: bgColor,
         borderRadius: 22,
         overflow: 'hidden',
         flexDirection: 'column',
@@ -86,7 +99,7 @@ export function CSNavWidget({
               style={{
                 fontSize: 10,
                 fontWeight: '600',
-                color: '#71717A',
+                color: mutedTextColor,
               }}
             />
           </FlexWidget>
@@ -97,7 +110,7 @@ export function CSNavWidget({
           style={{
             fontSize: 28,
             fontWeight: '700',
-            color: '#FAFAFA',
+            color: primaryTextColor,
             marginTop: 4,
           }}
         />

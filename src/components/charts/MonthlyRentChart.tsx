@@ -3,7 +3,8 @@ import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Rect, Text as SvgText } from 'react-native-svg';
 import { MonthlyRentPoint } from '@/types/domain';
 import { formatCents } from '@/engine/finance';
-import { COLORS, SPACING } from '@/theme/tokens';
+import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
+import { SPACING, type ThemeColors } from '@/theme/tokens';
 import { chartsMessages as copy } from '@/i18n/messages/charts';
 import { useTranslation } from '@/i18n/useTranslation';
 
@@ -18,6 +19,8 @@ const BAR_BOTTOM = 128;
 
 export function MonthlyRentChart({ series }: MonthlyRentChartProps) {
   const { language, t } = useTranslation();
+  const { colors: COLORS, isDark } = useTheme();
+  const styles = useThemedStyles(createStyles);
   const monthFormatter = new Intl.DateTimeFormat(language, { month: 'short', timeZone: 'UTC' });
   const maxCents = Math.max(...series.map((s) => s.netRentCents), 100);
   const totalCents = series.reduce((sum, s) => sum + s.netRentCents, 0);
@@ -56,7 +59,7 @@ export function MonthlyRentChart({ series }: MonthlyRentChartProps) {
                   height={barH}
                   rx={6}
                   fill={COLORS.green}
-                  fillOpacity={0.85}
+                  fillOpacity={isDark ? 0.85 : 0.9}
                 />
                 <SvgText
                   x={x + barW / 2}
@@ -86,35 +89,36 @@ export function MonthlyRentChart({ series }: MonthlyRentChartProps) {
   );
 }
 
-const styles = StyleSheet.create({
-  card: {
-    backgroundColor: 'transparent',
-  },
-  headerRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: SPACING.sm,
-  },
-  title: {
-    color: COLORS.textPrimary,
-    fontSize: 17,
-    fontWeight: '700',
-    letterSpacing: -0.2,
-  },
-  totalLabel: {
-    color: COLORS.green,
-    fontSize: 12,
-    fontWeight: '600',
-    fontVariant: ['tabular-nums'],
-  },
-  emptyBox: {
-    height: 120,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  emptyText: {
-    color: COLORS.textMuted,
-    fontSize: 13,
-  },
-});
+const createStyles = (COLORS: ThemeColors) =>
+  StyleSheet.create({
+    card: {
+      backgroundColor: 'transparent',
+    },
+    headerRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      marginBottom: SPACING.sm,
+    },
+    title: {
+      color: COLORS.textPrimary,
+      fontSize: 17,
+      fontWeight: '700',
+      letterSpacing: -0.2,
+    },
+    totalLabel: {
+      color: COLORS.green,
+      fontSize: 12,
+      fontWeight: '600',
+      fontVariant: ['tabular-nums'],
+    },
+    emptyBox: {
+      height: 120,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    emptyText: {
+      color: COLORS.textMuted,
+      fontSize: 13,
+    },
+  });

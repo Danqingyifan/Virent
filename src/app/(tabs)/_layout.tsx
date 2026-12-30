@@ -2,23 +2,26 @@ import React from 'react';
 import { Pressable } from 'react-native';
 import { router, Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS } from '@/theme/tokens';
+import { useTheme } from '@/theme/ThemeProvider';
 import { navigationMessages as copy } from '@/i18n/messages/navigation';
 import { useTranslation } from '@/i18n/useTranslation';
 
 export default function TabsLayout() {
   const { t } = useTranslation();
+  const { colors, isDark } = useTheme();
+  const chromeBg = isDark ? colors.bg : colors.surface;
+
   return (
     <Tabs
       screenOptions={{
         freezeOnBlur: true,
         headerStyle: {
-          backgroundColor: COLORS.bg,
+          backgroundColor: chromeBg,
           borderBottomWidth: 1,
-          borderBottomColor: COLORS.border,
+          borderBottomColor: colors.border,
         },
         headerTitleStyle: {
-          color: COLORS.textPrimary,
+          color: colors.textPrimary,
           fontSize: 17,
           fontWeight: '700',
         },
@@ -33,20 +36,20 @@ export default function TabsLayout() {
             <Ionicons
               name="settings-outline"
               size={20}
-              color={COLORS.textSecondary}
+              color={colors.textSecondary}
             />
           </Pressable>
         ),
         tabBarStyle: {
-          backgroundColor: COLORS.bg,
-          borderTopColor: COLORS.border,
+          backgroundColor: chromeBg,
+          borderTopColor: colors.border,
           borderTopWidth: 1,
           height: 60,
           paddingBottom: 6,
           paddingTop: 6,
         },
-        tabBarActiveTintColor: COLORS.textPrimary,
-        tabBarInactiveTintColor: COLORS.textMuted,
+        tabBarActiveTintColor: colors.textPrimary,
+        tabBarInactiveTintColor: colors.textMuted,
         tabBarLabelStyle: {
           fontSize: 11,
           fontWeight: '600',
@@ -62,7 +65,7 @@ export default function TabsLayout() {
             <Ionicons
               name="grid-outline"
               size={size - 2}
-              color={typeof color === 'string' ? color : COLORS.textMuted}
+              color={typeof color === 'string' ? color : colors.textMuted}
             />
           ),
         }}
@@ -76,7 +79,7 @@ export default function TabsLayout() {
             <Ionicons
               name="layers-outline"
               size={size - 2}
-              color={typeof color === 'string' ? color : COLORS.textMuted}
+              color={typeof color === 'string' ? color : colors.textMuted}
             />
           ),
         }}
@@ -89,7 +92,7 @@ export default function TabsLayout() {
             <Ionicons
               name="receipt-outline"
               size={size - 2}
-              color={typeof color === 'string' ? color : COLORS.textMuted}
+              color={typeof color === 'string' ? color : colors.textMuted}
             />
           ),
         }}
@@ -103,7 +106,7 @@ export default function TabsLayout() {
             <Ionicons
               name="sync-outline"
               size={size - 1}
-              color={typeof color === 'string' ? color : COLORS.textMuted}
+              color={typeof color === 'string' ? color : colors.textMuted}
             />
           ),
         }}

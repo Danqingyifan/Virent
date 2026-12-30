@@ -21,6 +21,7 @@ import {
 import { buildPortfolioXirrCashflows, calculateXirr } from '@/engine/xirr';
 import type { Translate } from '@/i18n/language';
 import { loadLanguagePreference } from '@/i18n/languagePreference';
+import { loadThemePreference } from '@/theme/themePreference';
 import { syncFeedbackMessages as syncCopy } from '@/i18n/messages/syncFeedback';
 import type {
   ItemDictionaryRecord,
@@ -147,6 +148,7 @@ export function buildDerivedState(nowSec: number) {
     itemIntradayPrices: snap.itemIntradayPrices,
     feeConfig: snap.feeConfig,
     appLanguage: loadLanguagePreference(snap.appLanguage),
+    themePreference: loadThemePreference(snap.themePreference),
     displayCurrency: snap.displayCurrency,
     usdCnyRate: snap.usdCnyRate,
     usdCnyRateUpdatedAt: snap.usdCnyRateUpdatedAt,

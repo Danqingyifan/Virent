@@ -18,6 +18,7 @@ import { DEFAULT_FEE_CONFIG } from '@/engine/platformFees';
 import { DEFAULT_USD_CNY_RATE } from '@/engine/finance/formatters';
 import { recoverOrphanedWebViewProfiles } from '@/engine/platformSubAccounts';
 import { readInitialAppLanguage } from '@/i18n/languagePreference';
+import { readInitialThemePreference } from '@/theme/themePreference';
 import { getVaultSecret } from '@/infra/security/vault';
 import { buildDerivedState } from '@/stores/portfolioDerived';
 import type { PortfolioStoreState } from '@/stores/portfolioStoreTypes';
@@ -36,6 +37,7 @@ function buildWidgetSource(
   state: Pick<
     PortfolioStoreState,
     | 'appLanguage'
+    | 'themePreference'
     | 'displayCurrency'
     | 'usdCnyRate'
     | 'primaryValuationPlatform'
@@ -54,6 +56,7 @@ function buildWidgetSource(
   if (!state.summary) return undefined;
   return {
     appLanguage: state.appLanguage,
+    themePreference: state.themePreference,
     displayCurrency: state.displayCurrency,
     usdCnyRate: state.usdCnyRate,
     primaryValuationPlatform: state.primaryValuationPlatform,
@@ -92,6 +95,7 @@ export const usePortfolioStore = create<PortfolioStoreState>((set, get) => ({
   itemIntradayPrices: {},
   feeConfig: DEFAULT_FEE_CONFIG,
   appLanguage: readInitialAppLanguage(),
+  themePreference: readInitialThemePreference(),
   displayCurrency: 'CNY',
   usdCnyRate: DEFAULT_USD_CNY_RATE,
   usdCnyRateUpdatedAt: null,

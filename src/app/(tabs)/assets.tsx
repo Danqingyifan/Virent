@@ -37,10 +37,11 @@ import { MinimalDropdown } from '@/components/MinimalDropdown';
 import { BatchPurposeModal } from '@/components/assets/BatchPurposeModal';
 import { BatchStatusModal } from '@/components/assets/BatchStatusModal';
 import { PositionDrilldownModal } from '@/components/assets/PositionDrilldownModal';
+import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
 import {
-  COLORS,
   RADIUS,
   SPACING,
+  type ThemeColors,
 } from '@/theme/tokens';
 import { holdingsMessages as copy } from '@/i18n/messages/holdings';
 import { useTranslation } from '@/i18n/useTranslation';
@@ -114,6 +115,7 @@ const HoldingsGridRow = React.memo(function HoldingsGridRow({
   onPressIndex,
   onLongPressIndex,
 }: HoldingsGridRowProps) {
+  const styles = useThemedStyles(createStyles);
   return (
     <View style={styles.gridRow}>
       <AssetGridCard
@@ -199,6 +201,8 @@ const HoldingsListRow = React.memo(function HoldingsListRow({
 
 export default function AssetsScreen() {
   const { language, t } = useTranslation();
+  const { colors: COLORS } = useTheme();
+  const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const assets = usePortfolioStore((s) => s.assets);
   const dictionaryMap = usePortfolioStore((s) => s.dictionaryMap);
@@ -716,7 +720,7 @@ export default function AssetsScreen() {
         <Text style={styles.emptyText}>{t(copy.noMatches)}</Text>
       </View>
     ),
-    [t],
+    [COLORS, styles, t],
   );
 
   const handleToggleSelectAll = () => {
@@ -1075,7 +1079,7 @@ export default function AssetsScreen() {
         </View>
       ) : (
         <Pressable style={styles.fab} onPress={() => setShowAddModal(true)}>
-          <Ionicons name="add" size={22} color="#06121E" />
+          <Ionicons name="add" size={22} color={COLORS.accentText} />
           <Text style={styles.fabLabel}>{t(copy.addItem)}</Text>
         </Pressable>
       )}
@@ -1128,7 +1132,8 @@ export default function AssetsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (COLORS: ThemeColors, isDark: boolean) =>
+  StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: COLORS.bg,
@@ -1238,7 +1243,7 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   fabLabel: {
-    color: '#06121E',
+    color: COLORS.accentText,
     fontSize: 14,
     fontWeight: '700',
   },
@@ -1304,12 +1309,12 @@ const styles = StyleSheet.create({
     gap: 6,
     padding: 8,
     borderRadius: RADIUS.lg,
-    backgroundColor: COLORS.surfaceElevated,
+    backgroundColor: isDark ? COLORS.surfaceElevated : COLORS.surface,
     borderWidth: 1,
     borderColor: COLORS.borderActive,
     shadowColor: '#000000',
     shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.45,
+    shadowOpacity: isDark ? 0.45 : 0.14,
     shadowRadius: 12,
     elevation: 10,
   },
@@ -1328,8 +1333,10 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
   },
   batchBtnDanger: {
-    backgroundColor: 'rgba(239, 68, 68, 0.12)',
-    borderColor: 'rgba(239, 68, 68, 0.35)',
+    backgroundColor: COLORS.redSoft,
+    borderColor: isDark
+      ? 'rgba(239, 68, 68, 0.35)'
+      : 'rgba(220, 38, 38, 0.30)',
   },
   batchBtnDisabled: {
     opacity: 0.4,
