@@ -51,7 +51,9 @@ All releases follow **SemVer 2.0.0 (`MAJOR.MINOR.PATCH`)**:
 - **OTA vs. APK Build (`runtimeVersion.policy = "fingerprint"`)**:
   - Pure JS/TS `PATCH` or `MINOR` releases do **not** change the native fingerprint and may ship directly via EAS OTA (`npm run ota:prod`).
   - Any native change (`modules/`, `plugins/`, new native dependencies, icons, permissions, or Expo SDK upgrades) or major milestone APK release **must** increment `android.versionCode` in `app.json`, build a new APK (`npm run build:prod`), and publish it to GitHub Releases.
-- **Branching & GitHub Sync (`preview` + `main`)**:
+- **Branching & GitHub Sync (`preview` + `main`) — STRICT Preview-First & Docs Sync**:
   - `main` strictly tracks **Production** releases (`production` EAS channel + annotated `vX.Y.Z` tags).
-  - `preview` tracks **Preview** test iterations (`preview` EAS channel, `APP_VARIANT=preview`). Every time a Preview version is bumped and pushed via OTA, immediately commit and push to `origin/preview`.
-  - Once verified and approved for production, merge `preview` into `main`, tag `vX.Y.Z`, push `main` + tag to `origin`, and publish the `production` EAS OTA.
+  - `preview` tracks **Preview** test iterations (`preview` EAS channel, `APP_VARIANT=preview`, Pre-release APKs tagged `vX.Y.Z-preview`).
+  - **ALWAYS ship to Preview first**: whether a release is pure JS/TS OTA or a native APK build, ALWAYS publish to `preview` first (and commit + push `origin/preview`) so the user can test on device. NEVER merge to `main`, push Production OTA, or publish a Production Release APK until the user explicitly confirms verification on Preview.
+  - **ALWAYS review & sync docs on every release**: before shipping any feature or version bump, audit `README.md`, `README.zh-CN.md`, `docs/USER_GUIDE.md`, `docs/USER_GUIDE.zh-CN.md`, `docs/ARCHITECTURE.md`, `docs/ARCHITECTURE.zh-CN.md`, `SECURITY.md`, and `SECURITY.zh-CN.md` and update outdated version labels, feature lists, screenshots, or architecture notes in the same release.
+  - Once verified and approved for production, merge `preview` into `main`, tag `vX.Y.Z`, push `main` + tag to `origin`, and publish the `production` EAS OTA / Production Release APK.

@@ -2,7 +2,7 @@
 
 [English](./ARCHITECTURE.md) | **简体中文**
 
-> 本文档按**数据流方向**说明 Virent（截至 **v1.4.10**）的 Local-First 分层边界与扩展方式，帮助开发者快速上手。
+> 本文档按**数据流方向**说明 Virent（截至 **v1.6.0**）的 Local-First 分层边界与扩展方式，帮助开发者快速上手。
 
 ## 整体依赖金字塔
 
@@ -208,14 +208,15 @@ flowchart TD
 
 ### 2. UI 模块与交互基础设施
 
-- **设置分屏（`src/components/settings/`）**：独立拆分为 `SettingsAccountsPage`、`SettingsFeesPage`、`SettingsWithdrawalsPage`、`SettingsRemindersPage`、`SettingsBackupPage`、`SettingsMaintenancePage`、`SettingsSystemPage`（仅 Preview/Dev 展示，正式版通过首页顶部自动检查的 Update 图标完成更新）。
+- **动态主题引擎（`src/theme/`）**：`ThemeProvider` + `useTheme` + `WeakMap` 全局缓存的 `useThemedStyles` 驱动语义化双色板 `DARK_COLORS` / `LIGHT_COLORS`（`src/theme/tokens.ts`），冷启动同步读取 `themePreference.ts`（默认 `system`），并联动 `Appearance.setColorScheme` 与 `expo-system-ui`（`"userInterfaceStyle": "automatic"`）。
+- **设置分屏（`src/components/settings/`）**：独立拆分为 `SettingsAccountsPage`、`SettingsFeesPage`、`SettingsWithdrawalsPage`、`SettingsRemindersPage`、`SettingsBackupPage`、`SettingsMaintenancePage`、`SettingsAboutPage`（社区交流群、开源仓库与折叠赞赏码）及 `SettingsSystemPage`（仅 Preview/Dev 展示；全渠道均提供统一「检查更新」行，正式版另在首页顶部提供自动检查的 Update 图标）。
 - **拖拽多选 Hook（`src/hooks/useDragMultiSelect.ts` & `dragMultiSelectMath.ts`）**：Holdings / Orders / Sync / Recycle Bin 四处共享；拖拽自动滚动期间由 JS 侧独占 `scrollOffset` 权威值，杜绝延迟异步 `onScroll` 造成的画面回弹。
 - **截图识图页（`src/app/import-screenshot.tsx` & `src/components/ocr/`）**：支持 On-device OCR / AI Vision 双引擎、自动识别订单类型与平台，以及 `VlmConfigPanel`。
 
 ### 3. Android 原生扩展模块与构建治理
 
 - `modules/virent-ocr/`：内置离线 Google ML Kit 中英文 OCR 原生模块（`com.google.mlkit:text-recognition-chinese:16.0.1`），支持长截屏自动重叠纵向切片。
-- `modules/virent-holdings-widget/` + `plugins/withNativeHoldingsWidget.js`：纯原生可滚动桌面小组件 `Virent · Holdings`（`android:exported="false"`）。
+- `modules/virent-holdings-widget/` + `plugins/withNativeHoldingsWidget.js`：纯原生可滚动桌面小组件 `Virent · Holdings`（`android:exported="false"`），内置浅色 / 深色双套布局资源并原生解析 `system` / `light` / `dark` 主题偏好。
 - `modules/virent-webview-profile/` + `plugins/withWebViewMultiProfile.js`：为 `react-native-webview` 注入 `ProfileStore` 多 Profile 隔离，实现同平台多账号常驻登录。
 - **公开 / 私有构建配置分离**：`app.json` 不含个人 `owner`、`projectId` 或 `updates.url`，由 `app.config.js` 动态读取环境变量或 `.env.local` 并结合 `APP_VARIANT`（`production` / `preview` / `development`）切换包名与通道，配合 `runtimeVersion.policy = "fingerprint"` 实现精准 OTA 路由。
 - **开源协议**：根目录 `LICENSE` 与 `package.json` 统一采用 **GNU AGPL-3.0-only**。

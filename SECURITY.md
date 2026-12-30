@@ -90,4 +90,4 @@ Please report:
 - Privacy leaks in backup encryption, sanitization, OCR, or file export;
 - Logic bugs risking data corruption or severe accounting distortion.
 
-Include reproduction steps, app version (e.g., `v1.4.10`), and relevant source line numbers where possible. Thank you for helping keep Virent safe and transparent.
+Include reproduction steps, app version (e.g., `v1.6.0`), and relevant source line numbers where possible. Thank you for helping keep Virent safe and transparent.

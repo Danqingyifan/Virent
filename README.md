@@ -28,7 +28,7 @@ All trade and rental histories, SQLite records, and platform credentials stay st
 
 ## 3-Minute Quick Start (Users)
 
-1. **Install the APK**: Download and install the latest Release APK (`Virent v1.4.9`, with `v1.4.10` OTA update available in-app) from [GitHub Releases](https://github.com/Danqingyifan/Virent/releases).
+1. **Install the APK**: Download and install the latest Release APK (`Virent v1.6.0`) from [GitHub Releases](https://github.com/Danqingyifan/Virent/releases).
 2. **Explore & Clear Demo Data**: Browse the built-in showcase portfolio on first launch (1-year K-lines, `1D` intraday curves, Rental + Hold pools, stacked positions, attached stickers, C5 sublease rewards, and withdrawals). When ready for your own ledger, open **Settings → Health & Recycle Bin** and clear the local ledger (your signed-in platform WebView sessions remain untouched).
 3. **Sync Orders (Web Sync or Offline Screenshot OCR)**:
    - **Marketplace Web Sync**: Open the **Sync** tab, tap **Add Account** for **BUFF163 / Youpin898 (UUYP) / C5GAME / ECOSteam**, sign in inside the read-only WebView, and tap **One-Tap Sync All**.
@@ -42,7 +42,7 @@ See [docs/USER_GUIDE.md](./docs/USER_GUIDE.md) for the complete walkthrough and 
 
 ## Security & Privacy Pledge
 
-CS2 inventories and marketplace sessions are high-value targets. Virent v1.4 eliminates password sharing and ledger uploads at the architecture level:
+CS2 inventories and marketplace sessions are high-value targets. Virent v1.x eliminates password sharing and ledger uploads at the architecture level:
 
 | Pledge | Implementation | Auditable Source |
 | :--- | :--- | :--- |
@@ -57,7 +57,7 @@ See [SECURITY.md](./SECURITY.md) for the full outbound network allowlist, storag
 
 ---
 
-## Core Features (v1.4.x Local-First)
+## Core Features (v1.6 Local-First)
 
 - **Cross-Platform Read-Only Web Sync (No OpenAPI Keys Required)**: Built-in WebView sync for **BUFF163 / Youpin898 (UUYP) / C5GAME / ECOSteam** buy, sell, and rental orders plus wallet balances, driven by a unified declarative `PLATFORM_REGISTRY` with isolated Android WebView Profiles for multi-account logins.
 - **On-Device Offline OCR + Optional AI Vision Screenshot Import**: Built-in `modules/virent-ocr` (bundled ML Kit Chinese + Latin) tiles scrolling screenshots automatically and parses BUFF / UUYP / C5 / ECO buy, sell, and rental orders with auto-detected marketplace & order type — plus an optional generic **AI Vision** engine (Cloud API or Local PC) with zero vendor lock-in.
@@ -71,7 +71,8 @@ See [SECURITY.md](./SECURITY.md) for the full outbound network allowlist, storag
   - **ROI**, **Realized Rental APR**, **Total APR**, and payback progress accounting for cooldown & idle days;
   - Cashflow-weighted **XIRR** derived from `cashflow_ledger`, withdrawal fee tracking, and a 6-invariant ledger integrity audit.
 - **Encrypted Backup, Excel (`.xlsx`) & CSV Export**: Progress-tracked `.cszbackup.json` backup/restore, zero-dependency multi-sheet **Excel (`.xlsx`)** workbooks (Holdings / Cashflows / Summary), and UTF-8 BOM CSV export.
-- **Native Android Home Widgets**: Edge-to-edge `Virent · NAV` widget synced with your selected chart timeframe (`1D` through `MAX`) and native scrollable `Virent · Holdings` widget.
+- **Light / Dark / Follow System Theme & Native System UI**: Full semantic dual-theme support across every screen, modal, K-line chart, and settings page (defaulting to **Follow System** under **Settings → Appearance**), backed by `expo-system-ui` (`userInterfaceStyle: "automatic"`) for zero-flash cold launches and synchronized status bars & system dialogs.
+- **Native Android Home Widgets**: Edge-to-edge `Virent · NAV` widget synced with your selected chart timeframe (`1D` through `MAX`) and native scrollable `Virent · Holdings` widget — both automatically matching your Light / Dark / Follow System theme.
 
 ---
 
@@ -90,7 +91,7 @@ Virent/
 │   ├── widgets/          Android widget snapshot builder and React Native NAV widget
 │   ├── i18n/             Full English & Simplified Chinese strings, item names, and error localization
 │   ├── hooks/            Drag multi-select, back handler, and WebView sync hooks
-│   ├── theme/            Minimalist dark theme design tokens
+│   ├── theme/            Dynamic Light / Dark / Follow System ThemeProvider, preference store & semantic tokens
 │   ├── types/            Domain models and shared TypeScript contracts
 │   └── utils/            Pure-TS OOXML .xlsx writer, file export, reminders, versioning, and redacted logger
 ├── modules/
@@ -166,7 +167,7 @@ npm run ota:prod      # production OTA update (pure JS/TS changes)
 
 | Generation | Scope | License |
 | :--- | :--- | :--- |
-| **v1.x (Current: v1.5.1)** | Local-first ledger: read-only Web Sync, bundled offline OCR + optional AI Vision import, real 1D & multi-year K-line charts, CNY/USD display, ROI/APR/XIRR, encrypted backups, Excel/CSV export, native Android widgets, community & in-app updates | `AGPL-3.0-only` |
+| **v1.x (Current: v1.6.0)** | Local-first ledger: Light/Dark/Follow System theme + themed native Android widgets, read-only Web Sync, bundled offline OCR + optional AI Vision import, real 1D & multi-year K-line charts, CNY/USD display, ROI/APR/XIRR, encrypted backups, Excel/CSV export, community & in-app updates | `AGPL-3.0-only` |
 | **v2.0 (Planned)** | Optional cloud capabilities (encrypted cross-device sync, market rental yield rankings, liquidity insights) | Planned |
 
 ---

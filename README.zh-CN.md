@@ -28,7 +28,7 @@
 
 ## 3 分钟快速开始（普通用户）
 
-1. **安装应用**：前往 [GitHub Releases](https://github.com/Danqingyifan/Virent/releases) 下载并安装最新的正式版 Android APK（`Virent v1.4.9`，安装后可在应用内直接热更至最新 `v1.4.10`）。
+1. **安装应用**：前往 [GitHub Releases](https://github.com/Danqingyifan/Virent/releases) 下载并安装最新的正式版 Android APK（`Virent v1.6.0`）。
 2. **体验并清空演示数据**：首次打开即可体验内置全功能演示账本（含 1 年历史 K 线、今日 `1D` 分时曲线、租赁/增值双池、同款堆叠下钻、贴纸成本、C5 转租与提现记录）。准备记账时前往 **设置 → 账本健康与回收站（Health & Recycle Bin）** 清空本地账本（不会退出已登录的平台网页账号）。
 3. **同步订单（网页同步 / 离线截图识图）**：
    - **网页端只读同步**：在 **同步（Sync）** 页添加 **网易 BUFF / 悠悠有品 / C5GAME / ECOSteam** 账户，内置浏览器登录后点击 **一键同步全部** 幂等入库。
@@ -42,7 +42,7 @@
 
 ## 安全与隐私承诺
 
-我们理解 CS2 饰品玩家的账号与资产高度敏感。Virent v1.4 在架构层面直接消除了“交出密码 / 上传账本”的风险：
+我们理解 CS2 饰品玩家的账号与资产高度敏感。Virent v1.x 在架构层面直接消除了“交出密码 / 上传账本”的风险：
 
 | 承诺 | 具体实现 | 可审计源码 |
 | :--- | :--- | :--- |
@@ -57,7 +57,7 @@
 
 ---
 
-## 核心特性（v1.4.x Local-First）
+## 核心特性（v1.6 Local-First）
 
 - **跨平台只读网页同步（零 OpenAPI 密钥）**：内置安全 WebView 一键同步 **网易 BUFF / 悠悠有品 / C5GAME / ECOSteam** 买单、卖单、租单与钱包余额；所有平台规则统一收口在声明式 `PLATFORM_REGISTRY`，Android 端通过独立 WebView Profile 隔离同平台多账号登录态。
 - **端侧离线 OCR + 可选通用 AI Vision 识图导入**：内置 `modules/virent-ocr`（Google ML Kit 中英文离线模型），支持长截屏自动分段与去重，自动识别四大平台及买/卖/租订单类型；同时支持切换无厂商锁定的通用 **AI Vision**（自定义 Cloud API 或局域网 Local PC）。
@@ -71,7 +71,8 @@
   - 完整计入冷却与空置期的 **ROI**、**纯租金真实年化（Realized APR）**、**综合年化** 与回本进度；
   - 基于 `cashflow_ledger` 的账户级 **XIRR**、提现记录与费率扣减，以及 6 项不变量一致性体检。
 - **加密备份、原生 Excel（`.xlsx`）与 CSV 导出**：带进度条的 `.cszbackup.json` 加密备份/恢复、零依赖原生三表 **Excel（`.xlsx`）**（持仓明细 / 现金流台账 / 资产总览）及 UTF-8 BOM CSV 导出。
-- **Android 原生桌面小组件**：曲线贴边对齐且与 App 所选时间周期（`1D`~`MAX`）联动的 `Virent · NAV` 小组件，以及原生可上下滑动的 `Virent · Holdings` 小组件。
+- **浅色 / 深色 / 跟随系统外观主题**：全站页面、弹窗、K 线走势图与设置页全面支持双语义色板（默认 **跟随系统**，可在 **设置 → 外观主题** 随时切换），接入 `expo-system-ui`（`"userInterfaceStyle": "automatic"`）实现冷启动无闪烁、系统弹窗与状态栏同步变色。
+- **Android 原生桌面小组件**：曲线贴边对齐且与 App 所选时间周期（`1D`~`MAX`）联动的 `Virent · NAV` 小组件，以及原生可上下滑动的 `Virent · Holdings` 小组件，均已支持跟随 App 切换浅色 / 深色外观。
 
 ---
 
@@ -90,7 +91,7 @@ Virent/
 │   ├── widgets/          Android 桌面小组件数据快照与 React Native NAV 小组件
 │   ├── i18n/             中英文全量国际化词条、饰品名与错误本地化
 │   ├── hooks/            拖拽多选、返回键与 WebView 同步辅助 Hooks
-│   ├── theme/            极简深色主题设计 Token
+│   ├── theme/            浅色 / 深色 / 跟随系统 ThemeProvider、偏好持久化与双语义色板 Token
 │   ├── types/            领域模型与共享类型
 │   └── utils/            零依赖 OOXML .xlsx 导出、文件分享、本地提醒、版本与脱敏日志工具
 ├── modules/
@@ -167,7 +168,7 @@ npm run ota:prod      # production 通道热更新（纯 JS/TS 变更）
 
 | 阶段 | 定位 | 授权 |
 | :--- | :--- | :--- |
-| **v1.x（当前：v1.5.1）** | 端侧闭环账本：只读 Web Sync、离线 OCR + 可选 AI Vision 识图、1D 分时与长期 K 线、CNY/USD 双币种、ROI/APR/XIRR、加密备份、Excel/CSV 导出、原生桌面小组件、社区反馈与版本热更新 | `AGPL-3.0-only` 开源 |
+| **v1.x（当前：v1.6.0）** | 端侧闭环账本：浅色/深色/跟随系统主题 + 双主题桌面小组件、只读 Web Sync、离线 OCR + 可选 AI Vision 识图、1D 分时与长期 K 线、CNY/USD 双币种、ROI/APR/XIRR、加密备份、Excel/CSV 导出、社区反馈与版本热更新 | `AGPL-3.0-only` 开源 |
 | **v2.0（规划中）** | 可选云端扩展（端到端加密多设备同步、全市场租金榜、流动性洞察） | 规划中 |
 
 ---

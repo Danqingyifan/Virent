@@ -2,7 +2,7 @@
 
 **English** | [简体中文](./USER_GUIDE.zh-CN.md)
 
-Welcome to **Virent v1.4** — a **local-first, privacy-preserving** portfolio ledger built for CS2 skin rental landlords and collectors. Every record lives inside SQLite on your phone with zero centralized servers.
+Welcome to **Virent v1.6** — a **local-first, privacy-preserving** portfolio ledger built for CS2 skin rental landlords and collectors. Every record lives inside SQLite on your phone with zero centralized servers.
 
 > **Suggested Reading Path**: Complete sections **1 → 2/3 → 5 → 9** (~3 minutes) to run the full loop: import orders → view `1D` & multi-year K-line NAV → create an encrypted backup or Excel export.  
 > For security guarantees and network allowlists, see [SECURITY.md](../SECURITY.md).
@@ -82,6 +82,7 @@ Virent **never fabricates historical curves** without real price data, and **str
 - **Press & drag across the curve** to summon the vertical white crosshair and inspect historical NAV, period change, and open P&L.
 - Swipe the metric strip beneath the curve to browse Platform Cash, Cumulative Net Rent, and Account XIRR.
 - **Holdings Performance (Movers)** displays mini sparklines, current value, and real period gain/loss per skin (strictly clamped to your holding period so pre-purchase market swings never distort personal P&L).
+- **Appearance Theme (Follow System / Light / Dark)**: Defaults to **Follow System**; switch anytime under **Settings → Appearance** (`System / Light / Dark`) with instant updates across all screens, charts, system dialogs, and both Android desktop widgets.
 - **CNY / USD Display Currency**: Toggle between **CNY (`¥`)** and **USD (`$`)** in **Settings** (with editable & refreshable reference FX rate). Display conversion never alters your underlying CNY ledger records.
 
 ---
@@ -129,8 +130,8 @@ Virent **never fabricates historical curves** without real price data, and **str
 
 Long-press your home screen → Widgets → **Virent** to add either minimalist widget:
 
-1. **Virent · NAV** (`CSNavWidget`): Edge-to-edge curve synced automatically with your selected Overview timeframe (`1D / 1W / 1M / 3M / YTD / 1Y / MAX`), total NAV, and period change.
-2. **Virent · Holdings** (`virent-holdings-widget`): Native Android scrollable list (no scrollbar) showing holdings, market values, and real period changes right on the home screen.
+1. **Virent · NAV** (`CSNavWidget`): Edge-to-edge curve synced automatically with your selected Overview timeframe (`1D / 1W / 1M / 3M / YTD / 1Y / MAX`), total NAV, and period change — automatically themed for Light and Dark modes.
+2. **Virent · Holdings** (`virent-holdings-widget`): Native Android scrollable list (no scrollbar) showing holdings, market values, and real period changes right on the home screen — also supporting Light / Dark / Follow System appearance.
 
 > **Tip**: Widgets refresh automatically on ledger updates and periodically (~30 min). If an aggressive Android OEM power saver pauses background updates, open Virent once to refresh snapshots immediately.
 

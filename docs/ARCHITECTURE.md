@@ -2,7 +2,7 @@
 
 **English** | [简体中文](./ARCHITECTURE.zh-CN.md)
 
-> This guide documents Virent's **data-flow-oriented** Local-First architecture (as of **v1.4.10**) so contributors can quickly understand layer boundaries and extension points.
+> This guide documents Virent's **data-flow-oriented** Local-First architecture (as of **v1.6.0**) so contributors can quickly understand layer boundaries and extension points.
 
 ## Dependency Pyramid
 
@@ -205,14 +205,15 @@ flowchart TD
 
 ### 2. Modular UI & Shared Interaction Hooks
 
-- **Settings (`src/components/settings/`)**: Dedicated sub-pages for `SettingsAccountsPage`, `SettingsFeesPage`, `SettingsWithdrawalsPage`, `SettingsRemindersPage`, `SettingsBackupPage`, `SettingsMaintenancePage`, and `SettingsSystemPage` (visible only in Preview/Dev builds; Production surfaces an auto-checked header Update button).
+- **Dynamic Theme Engine (`src/theme/`)**: `ThemeProvider` + `useTheme` + `WeakMap`-cached `useThemedStyles` drive semantic `DARK_COLORS` / `LIGHT_COLORS` tokens (`src/theme/tokens.ts`) with synchronous boot preference reads (`themePreference.ts`, default `system`), `Appearance.setColorScheme`, and `expo-system-ui` (`userInterfaceStyle: "automatic"`).
+- **Settings (`src/components/settings/`)**: Dedicated sub-pages for `SettingsAccountsPage`, `SettingsFeesPage`, `SettingsWithdrawalsPage`, `SettingsRemindersPage`, `SettingsBackupPage`, `SettingsMaintenancePage`, `SettingsAboutPage` (community, open-source repo, and collapsed sponsor QR sheet), and `SettingsSystemPage` (visible only in Preview/Dev builds; both channels expose a unified **Check for Updates** row, and Production also surfaces an auto-checked header Update button).
 - **Drag Multi-Select (`src/hooks/useDragMultiSelect.ts` & `dragMultiSelectMath.ts`)**: Shared across Holdings, Orders, Sync pending queue, and Recycle Bin; JS owns `scrollOffset` authoritatively during active drag auto-scroll to eliminate async native `onScroll` snap-back.
 - **Screenshot Import (`src/app/import-screenshot.tsx` & `src/components/ocr/`)**: Dual-engine On-device OCR / AI Vision review screen with Auto-detect platform & order type and `VlmConfigPanel`.
 
 ### 3. Android Native Modules & Config Plugins
 
 - `modules/virent-ocr/`: Bundled offline Google ML Kit Chinese + Latin OCR module (`com.google.mlkit:text-recognition-chinese:16.0.1`) with automatic overlapping vertical bitmap tiling for scrolling screenshots.
-- `modules/virent-holdings-widget/` + `plugins/withNativeHoldingsWidget.js`: Native scrollable `Virent · Holdings` home widget (`android:exported="false"`).
+- `modules/virent-holdings-widget/` + `plugins/withNativeHoldingsWidget.js`: Native scrollable `Virent · Holdings` home widget (`android:exported="false"`) with native Light & Dark layouts (`virent_holdings_widget_light.xml` / `virent_holdings_widget.xml`) resolving `system` / `light` / `dark` preferences dynamically.
 - `modules/virent-webview-profile/` + `plugins/withWebViewMultiProfile.js`: Injects `ProfileStore` multi-profile isolation into `react-native-webview` for persistent multi-account logins.
 - **Build & Release Separation**: `app.json` contains no personal EAS `owner`, `projectId`, or `updates.url`. `app.config.js` dynamically injects `EXPO_OWNER`, `EAS_PROJECT_ID`, `EXPO_UPDATES_URL`, and `APP_VARIANT` (`production` / `preview` / `development`), with `runtimeVersion.policy = "fingerprint"`.
 - **License**: `AGPL-3.0-only` across `LICENSE` and `package.json`.
