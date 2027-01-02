@@ -124,6 +124,29 @@ describe('English mode localization completeness', () => {
       localizeStoredNote('en', '由 UUYP 租单自动创建，待同步买单或补录成本'),
     ).toBe('Auto-created from UUYP rental; sync buy order or add cost');
     expect(localizeStoredNote('en', '手动建档买入 (C5)')).toBe('Manual buy (C5)');
+    expect(localizeStoredNote('en', 'C5 同步租金 (8天)')).toBe('C5 synced rent (8d)');
+    expect(localizeStoredNote('en', 'ECO 同步租金 (10天)')).toBe('ECO synced rent (10d)');
+    expect(localizeStoredNote('en', 'C5 同步赔偿收入')).toBe('C5 synced compensation');
+    expect(localizeStoredNote('en', 'C5 租金 (8天) · 赔付')).toBe('C5 rent (8d) · compensation');
+    expect(localizeStoredNote('en', '赔偿收入')).toBe('Compensation income');
+    expect(localizeStoredNote('en', '补录历史卖单附带购入成本')).toBe(
+      'Purchase cost from historical sale',
+    );
+    expect(localizeStoredNote('en', '手动补录历史卖单 (SOLD)')).toBe(
+      'Manual historical sale (Sold)',
+    );
+    expect(localizeStoredNote('en', '平仓结算 (BOUGHT_OUT)')).toBe(
+      'Settled (Bought out)',
+    );
+    expect(
+      localizeStoredNote('en', '由 Steam [主号] 公开库存扫描导入，待补录购入成本'),
+    ).toBe('Imported via Steam [Primary] inventory scan; cost pending');
+    expect(
+      localizeStoredNote('en', '由 Steam 公开库存自动扫描导入，待补录购入成本'),
+    ).toBe('Imported via Steam public inventory scan; cost pending');
+    expect(localizeStoredNote('en', 'UUYP 提现手续费 (支付宝)')).toBe(
+      'UUYP withdrawal fee (Alipay)',
+    );
     expect(localizeStoredNote('en', '自定义备注保留原样')).toBe('自定义备注保留原样');
     expect(localizeStoredNote('zh-CN', '自用移出账本')).toBe('自用移出账本');
   });

@@ -220,8 +220,11 @@ describe('Milestone 4: Encrypted Backup Crypto & CSV Export', () => {
     expect(csv).toContain('【现金流与租售流水台账】');
     expect(csv).toContain('购入成本(元)');
     expect(csv).toContain('纯租金真实年化(%)');
-    expect(csv).toContain('PURCHASE_OUT');
-    expect(csv).toContain('RENT_IN');
+    expect(csv).toContain('购入支出');
+    expect(csv).toContain('租金收入');
+    expect(csv).not.toContain('PURCHASE_OUT');
+    expect(csv).not.toContain('RENT_IN');
+    expect(csv).not.toContain('RENTING');
   });
 
   it('excludes IGNORED and PENDING_CONFIRM rentals from exported CSV cumulative net rent', () => {
@@ -339,12 +342,20 @@ describe('Milestone 4: Encrypted Backup Crypto & CSV Export', () => {
     expect(zhFiles.get('xl/workbook.xml')).toContain('name="资产总览"');
     expect(zhFiles.get('xl/worksheets/sheet1.xml')).toContain('Butterfly Knife | Doppler');
     expect(zhFiles.get('xl/worksheets/sheet1.xml')).toContain('state="frozen"');
+    expect(zhFiles.get('xl/worksheets/sheet1.xml')).toContain('租赁生息中');
+    expect(zhFiles.get('xl/worksheets/sheet1.xml')).not.toContain('RENTING');
+    expect(zhFiles.get('xl/worksheets/sheet2.xml')).toContain('租金收入');
+    expect(zhFiles.get('xl/worksheets/sheet2.xml')).not.toContain('RENT_IN');
 
     const enBytes = exportPortfolioXlsx(nowSec, 'en');
     const enFiles = unzipStore(enBytes);
     expect(enFiles.get('xl/workbook.xml')).toContain('name="Holdings"');
     expect(enFiles.get('xl/workbook.xml')).toContain('name="Cashflows"');
     expect(enFiles.get('xl/workbook.xml')).toContain('name="Summary"');
+    expect(enFiles.get('xl/worksheets/sheet1.xml')).toContain('Rented');
+    expect(enFiles.get('xl/worksheets/sheet1.xml')).not.toContain('RENTING');
+    expect(enFiles.get('xl/worksheets/sheet2.xml')).toContain('Rental Income');
+    expect(enFiles.get('xl/worksheets/sheet2.xml')).not.toContain('RENT_IN');
     expect(/[\u4e00-\u9fff]/.test(enFiles.get('xl/worksheets/sheet1.xml') ?? '')).toBe(false);
     expect(/[\u4e00-\u9fff]/.test(enFiles.get('xl/worksheets/sheet2.xml') ?? '')).toBe(false);
     expect(/[\u4e00-\u9fff]/.test(enFiles.get('xl/worksheets/sheet3.xml') ?? '')).toBe(false);

@@ -16,11 +16,15 @@ const EXACT_STORED_NOTES_EN: Record<string, string> = {
   从饰品退回仓库: 'Detached back to inventory',
   印花退回仓库: 'Sticker detached back to inventory',
   印花成本并入饰品: 'Sticker cost merged into item',
+  赔偿收入: 'Compensation income',
+  补录历史卖单附带购入成本: 'Purchase cost from historical sale',
   手动补录历史卖单: 'Manual historical sale',
   手动新建归档: 'Manual archive',
   '更新/补录购入成本': 'Updated purchase cost',
   资产购入成本差额对齐: 'Purchase cost reconciliation adjustment',
   'ECO 自动修复误归类买入': 'ECO misclassified buy auto-fix',
+  '由 Steam 公开库存自动扫描导入，待补录购入成本':
+    'Imported via Steam public inventory scan; cost pending',
   // Demo seed notes
   '高光泽粉红 P2，悠悠长短租最稳主力刀':
     'High-gloss Pink Phase 2, steady flagship rental knife on Youpin',
@@ -54,27 +58,70 @@ const EXACT_STORED_NOTES_EN: Record<string, string> = {
   止盈回款部分提现: 'Partial withdrawal of realized profit',
 };
 
+const SETTLED_TYPE_LABELS_EN: Record<string, string> = {
+  SOLD: 'Sold',
+  BOUGHT_OUT: 'Bought out',
+  COMPENSATED: 'Compensated',
+};
+
+const WITHDRAW_CHANNEL_LABELS_EN: Record<string, string> = {
+  支付宝: 'Alipay',
+  '银行卡/支付宝': 'Bank / Alipay',
+  银行卡: 'Bank card',
+  微信: 'WeChat',
+};
+
+function translateSettledTypeEn(raw: string): string {
+  return SETTLED_TYPE_LABELS_EN[raw.trim()] ?? raw;
+}
+
+function translateWithdrawChannelEn(raw: string): string {
+  return WITHDRAW_CHANNEL_LABELS_EN[raw.trim()] ?? raw;
+}
+
 const PATTERN_STORED_NOTES_EN: readonly [RegExp, string | ((...args: string[]) => string)][] = [
   [/^由\s+(\S+)\s+买单自动建档$/, 'Auto-created from $1 buy order'],
   [
     /^由\s+(\S+)\s+租单自动创建，待同步买单或补录成本$/,
     'Auto-created from $1 rental; sync buy order or add cost',
   ],
+  [
+    /^由\s+Steam\s+\[(.+)\]\s+公开库存扫描导入，待补录购入成本$/,
+    (_m, label) =>
+      `Imported via Steam [${localizeAccountLabel('en', label)}] inventory scan; cost pending`,
+  ],
   [/^手动建档买入\s*\((.+)\)$/, 'Manual buy ($1)'],
-  [/^平仓结算\s*\((.+)\)$/, 'Settled ($1)'],
+  [
+    /^手动补录历史卖单\s*\((.+)\)$/,
+    (_m, settledType) => `Manual historical sale (${translateSettledTypeEn(settledType)})`,
+  ],
+  [
+    /^平仓结算\s*\((.+)\)$/,
+    (_m, settledType) => `Settled (${translateSettledTypeEn(settledType)})`,
+  ],
   [/^([A-Z0-9]+)\s+买入\s*\((.+)\)$/, '$1 buy ($2)'],
   [/^([A-Z0-9]+)\s+同步买入\s*\((.+)\)$/, '$1 synced buy ($2)'],
   [/^([A-Z0-9]+)\s+平仓\s*\((.+)\)$/, '$1 settled ($2)'],
   [/^([A-Z0-9]+)\s+同步平仓\s*\((.+)\)$/, '$1 synced settlement ($2)'],
+  [/^([A-Z0-9]+)\s+同步租金\s*\((\d+)天\)$/, '$1 synced rent ($2d)'],
+  [/^([A-Z0-9]+)\s+同步赔偿收入$/, '$1 synced compensation'],
   [/^([A-Z0-9]+)\s+租金\s*\((\d+)天\)$/, '$1 rent ($2d)'],
   [/^([A-Z0-9]+)\s+手动记录租金\s*\((\d+)天\)$/, '$1 manual rent ($2d)'],
   [/^([A-Z0-9]+)\s+租金净到账\s*\((\d+)天\)$/, '$1 net rent ($2d)'],
   [/^([A-Z0-9]+)\s+赔付\s*\((.+)\)$/, '$1 compensation ($2)'],
-  [/^([A-Z0-9]+)\s+提现手续费\s*\((.+)\)$/, '$1 withdrawal fee ($2)'],
+  [
+    /^([A-Z0-9]+)\s+提现手续费\s*\((.+)\)$/,
+    (_m, platform, channel) =>
+      `${platform} withdrawal fee (${translateWithdrawChannelEn(channel)})`,
+  ],
   [/^([A-Z0-9]+)\s+人工确认绑定租金$/, '$1 manually matched rent'],
   [/^([A-Z0-9]+)\s+人工确认赔偿收入$/, '$1 manually matched compensation'],
   [/^([A-Z0-9]+)\s+人工确认绑定买入$/, '$1 manually matched buy'],
   [/^([A-Z0-9]+)\s+人工确认绑定平仓$/, '$1 manually matched settlement'],
+  [
+    /^(.+?)\s*·\s*赔付$/,
+    (_m, base) => `${localizeStoredNote('en', base)} · compensation`,
+  ],
 ];
 
 /**

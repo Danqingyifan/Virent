@@ -28,11 +28,65 @@ import { computeAssetMetrics } from '@/engine/finance';
 import { itemDisplayName } from '@/i18n/itemName';
 import type { AppLanguage } from '@/i18n/language';
 import { localizeStoredNote } from '@/i18n/storedText';
+import type {
+  AssetStatus,
+  CashflowType,
+  PlatformCode,
+} from '@/types/domain';
 import {
   buildXlsxWorkbookBytes,
   type XlsxCellInput,
   type XlsxSheetSpec,
 } from '@/utils/xlsxWriter';
+
+const EXPORT_STATUS_LABELS: Record<AssetStatus, [string, string]> = {
+  RENTING: ['租赁生息中', 'Rented'],
+  COOLDOWN: ['冷却保护期', 'Cooldown'],
+  LISTED: ['上架待租', 'Listed'],
+  IN_INVENTORY: ['在库闲置', 'In Stock'],
+  SETTLED: ['已平仓', 'Closed'],
+};
+
+const EXPORT_CASHFLOW_LABELS: Record<CashflowType, [string, string]> = {
+  PURCHASE_OUT: ['购入支出', 'Purchase'],
+  RENT_IN: ['租金收入', 'Rental Income'],
+  COMPENSATION_IN: ['赔偿收入', 'Compensation'],
+  SELL_IN: ['卖出回款', 'Sale Proceeds'],
+  BUYOUT_IN: ['买断回款', 'Buyout Proceeds'],
+  WITHDRAW_FEE_OUT: ['提现手续费', 'Withdrawal Fee'],
+};
+
+const EXPORT_PLATFORM_LABELS: Record<PlatformCode, [string, string]> = {
+  BUFF: ['网易 BUFF', 'BUFF'],
+  UUYP: ['悠悠有品', 'UUYP'],
+  C5: ['C5GAME', 'C5GAME'],
+  ECO: ['ECOSteam', 'ECOSteam'],
+  STEAM: ['Steam 库存', 'Steam'],
+  OFFLINE: ['线下交易', 'Offline'],
+  MANUAL: ['手动录入', 'Manual'],
+};
+
+function formatExportStatus(status: AssetStatus, language: AppLanguage): string {
+  const pair = EXPORT_STATUS_LABELS[status];
+  return pair ? (language === 'en' ? pair[1] : pair[0]) : status;
+}
+
+function formatExportCashflowType(
+  flowType: CashflowType,
+  language: AppLanguage,
+): string {
+  const pair = EXPORT_CASHFLOW_LABELS[flowType];
+  return pair ? (language === 'en' ? pair[1] : pair[0]) : flowType;
+}
+
+function formatExportPlatform(
+  platform: PlatformCode | null,
+  language: AppLanguage,
+): string {
+  if (!platform) return language === 'en' ? 'Unlinked' : '未关联成本';
+  const pair = EXPORT_PLATFORM_LABELS[platform];
+  return pair ? (language === 'en' ? pair[1] : pair[0]) : platform;
+}
 
 export interface PortfolioBackupPayload {
   schemaVersion: 1;
@@ -437,8 +491,8 @@ export function exportPortfolioCsv(
         dict?.marketHashName ?? asset.canonicalId,
         asset.paintWearRaw ?? '',
         asset.paintSeed ?? '',
-        asset.status,
-        asset.purchasePlatform ?? 'UNLINKED',
+        formatExportStatus(asset.status, language),
+        formatExportPlatform(asset.purchasePlatform, language),
         formatIsoDate(asset.purchaseTime),
         centsToYuanFixed(asset.purchaseCostCents),
         centsToYuanFixed(metrics.marketFloorValueCents),
@@ -476,7 +530,7 @@ export function exportPortfolioCsv(
     lines.push(
       csvRow([
         formatIsoDate(cf.flowTime),
-        cf.flowType,
+        formatExportCashflowType(cf.flowType, language),
         centsToYuanFixed(cf.amountCents),
         cf.assetId ? (assetNameMap.get(cf.assetId) ?? cf.assetId) : '',
         localizeStoredNote(language, cf.notes),
@@ -588,8 +642,8 @@ export function exportPortfolioXlsx(
       asset.paintSeed !== null && asset.paintSeed !== undefined
         ? { value: asset.paintSeed, style: 'integer' }
         : '',
-      asset.status,
-      asset.purchasePlatform ?? 'UNLINKED',
+      formatExportStatus(asset.status, language),
+      formatExportPlatform(asset.purchasePlatform, language),
       formatIsoDate(asset.purchaseTime),
       { value: centsToYuanNum(asset.purchaseCostCents), style: 'currency' },
       { value: centsToYuanNum(metrics.marketFloorValueCents), style: 'currency' },
@@ -618,7 +672,7 @@ export function exportPortfolioXlsx(
   );
   const cashflowRows: XlsxCellInput[][] = sortedCashflows.map((cf) => [
     formatIsoDate(cf.flowTime),
-    cf.flowType,
+    formatExportCashflowType(cf.flowType, language),
     { value: centsToYuanNum(cf.amountCents), style: 'currency' },
     cf.assetId ? (assetNameMap.get(cf.assetId) ?? cf.assetId) : '',
     localizeStoredNote(language, cf.notes),
